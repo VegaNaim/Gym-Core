@@ -3,6 +3,7 @@ package com.gymcore.app.data.repository;
 import android.app.Application;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MediatorLiveData;
@@ -17,6 +18,8 @@ import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.local.WorkoutSessionDao;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -35,14 +38,20 @@ public class GymRepository {
     private final RoutineDao routineDao;
     private final WorkoutSessionDao workoutSessionDao;
     private final SetLogDao setLogDao;
+    private final FirebaseSyncManager syncManager;
     private final ExecutorService writeExecutor = AppDatabase.databaseWriteExecutor;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public GymRepository(Application application) {
-        AppDatabase database = AppDatabase.getInstance(application);
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null) {
+            throw new IllegalStateException("A signed-in Firebase user is required.");
+        }
+        AppDatabase database = AppDatabase.getInstance(application, currentUser.getUid());
         routineDao = database.routineDao();
         workoutSessionDao = database.workoutSessionDao();
         setLogDao = database.setLogDao();
+        syncManager = FirebaseSyncManager.getInstance(application, currentUser.getUid());
     }
 
     public LiveData<List<RoutineEntity>> observeRoutines() {
@@ -109,14 +118,19 @@ public class GymRepository {
         routine.name = name;
         routine.notes = notes != null ? notes : "";
         routine.exerciseNames = String.join(", ", exercises);
+        routine.updatedAt = System.currentTimeMillis();
         writeExecutor.execute(() -> {
             long id = routineDao.insert(routine);
+            syncManager.syncAll(null);
             mainHandler.post(() -> onCreated.accept(id));
         });
     }
 
     public void deleteRoutine(long routineId) {
-        writeExecutor.execute(() -> routineDao.markDeleted(routineId, System.currentTimeMillis()));
+        writeExecutor.execute(() -> {
+            routineDao.markDeleted(routineId, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
     }
 
     public void startWorkoutSession(Long routineId, String sessionName, Consumer<Long> onStarted) {
@@ -124,16 +138,22 @@ public class GymRepository {
         session.routineId = routineId != null && routineId > 0 ? routineId : null;
         session.sessionName = sessionName;
         session.startTimestamp = System.currentTimeMillis();
+        session.updatedAt = System.currentTimeMillis();
         writeExecutor.execute(() -> {
+            if (session.routineId != null) {
+                RoutineEntity routine = routineDao.getById(session.routineId);
+                session.routineUuid = routine == null ? null : routine.uuid;
+            }
             long id = workoutSessionDao.insert(session);
             mainHandler.post(() -> onStarted.accept(id));
         });
     }
 
     public void finishWorkoutSession(long sessionId, long durationSeconds) {
-        writeExecutor.execute(() ->
-                workoutSessionDao.finish(sessionId, durationSeconds, System.currentTimeMillis())
-        );
+        writeExecutor.execute(() -> {
+            workoutSessionDao.finish(sessionId, durationSeconds, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
     }
 
     public void logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
@@ -146,25 +166,34 @@ public class GymRepository {
         setLog.reps = reps;
         setLog.isCompleted = true;
         writeExecutor.execute(() -> {
+            WorkoutSessionEntity session = workoutSessionDao.getById(sessionId);
+            if (session == null) {
+                Log.e("GymRepository", "Cannot log a set for a missing workout session.");
+                mainHandler.post(() -> onLogged.accept(-1L));
+                return;
+            }
+            setLog.sessionUuid = session.uuid;
             long id = setLogDao.insert(setLog);
             mainHandler.post(() -> onLogged.accept(id));
         });
     }
 
     public void updateSet(long setId, double weightKg, int reps, int setNumber) {
-        writeExecutor.execute(() ->
-                setLogDao.update(setId, weightKg, reps, setNumber, System.currentTimeMillis())
-        );
+        writeExecutor.execute(() -> {
+            setLogDao.update(setId, weightKg, reps, setNumber, System.currentTimeMillis());
+        });
     }
 
     public void deleteSet(long setId) {
-        writeExecutor.execute(() -> setLogDao.markDeleted(setId, System.currentTimeMillis()));
+        writeExecutor.execute(() -> {
+            setLogDao.markDeleted(setId, System.currentTimeMillis());
+        });
     }
 
     public void deleteExerciseRecords(String exerciseName) {
-        writeExecutor.execute(() ->
-                setLogDao.markExerciseDeleted(exerciseName.trim(), System.currentTimeMillis())
-        );
+        writeExecutor.execute(() -> {
+            setLogDao.markExerciseDeleted(exerciseName.trim(), System.currentTimeMillis());
+        });
     }
 
     private static List<ExerciseProgress> calculateExerciseProgress(

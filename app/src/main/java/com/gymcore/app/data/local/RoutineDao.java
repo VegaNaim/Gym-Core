@@ -16,8 +16,23 @@ public interface RoutineDao {
     @Query("SELECT * FROM routines WHERE isDeleted = 0 ORDER BY id DESC")
     List<RoutineEntity> getAll();
 
+    @Query("SELECT * FROM routines ORDER BY id ASC")
+    List<RoutineEntity> getAllForSync();
+
+    @Query("SELECT * FROM routines WHERE uuid = :uuid LIMIT 1")
+    RoutineEntity getByUuid(String uuid);
+
+    @Query("SELECT * FROM routines WHERE id = :id LIMIT 1")
+    RoutineEntity getById(long id);
+
     @Insert
     long insert(RoutineEntity routine);
+
+    @Update
+    void updateFromSync(RoutineEntity routine);
+
+    @Query("UPDATE routines SET isSynced = 1 WHERE uuid = :uuid AND updatedAt = :updatedAt")
+    void markSynced(String uuid, long updatedAt);
 
     @Query("UPDATE routines SET name = :name, exercise_names = :exerciseNames, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void update(long id, String name, String exerciseNames, long updatedAt);

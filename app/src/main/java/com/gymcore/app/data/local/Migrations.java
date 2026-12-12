@@ -35,4 +35,21 @@ public final class Migrations {
             database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_set_logs_uuid ON set_logs (uuid)");
         }
     };
+
+    public static final Migration MIGRATION_4_5 = new Migration(4, 5) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE sessions ADD COLUMN routine_uuid TEXT");
+            database.execSQL(
+                    "UPDATE sessions SET routine_uuid = " +
+                            "(SELECT uuid FROM routines WHERE routines.id = sessions.routine_id) " +
+                            "WHERE routine_id IS NOT NULL"
+            );
+            database.execSQL("ALTER TABLE set_logs ADD COLUMN session_uuid TEXT NOT NULL DEFAULT ''");
+            database.execSQL(
+                    "UPDATE set_logs SET session_uuid = " +
+                            "(SELECT uuid FROM sessions WHERE sessions.id = set_logs.session_id)"
+            );
+        }
+    };
 }
