@@ -1,6 +1,7 @@
 package com.gymcore.app.data.repository;
 
 import android.app.Application;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -10,6 +11,9 @@ import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.MealLogDao;
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.data.local.RoutineDao;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogDao;
@@ -20,6 +24,7 @@ import com.gymcore.app.data.local.WorkoutSessionDao;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.SetLog;
+import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.util.PrCalculator;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -41,10 +46,18 @@ public class GymRepository {
     private final RoutineDao routineDao;
     private final WorkoutSessionDao workoutSessionDao;
     private final SetLogDao setLogDao;
+    private final MealLogDao mealLogDao;
     private final AppDatabase database;
     private final FirebaseSyncManager syncManager;
     private final ExecutorService writeExecutor = AppDatabase.databaseWriteExecutor;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final SharedPreferences nutritionPreferences;
+
+    private static final String NUTRITION_PREFERENCES_PREFIX = "nutrition_goals_";
+    private static final double DEFAULT_CALORIES_GOAL = 2000;
+    private static final double DEFAULT_PROTEIN_GOAL = 150;
+    private static final double DEFAULT_CARBS_GOAL = 250;
+    private static final double DEFAULT_FAT_GOAL = 70;
 
     public GymRepository(Application application) {
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
@@ -52,9 +65,13 @@ public class GymRepository {
             throw new IllegalStateException("A signed-in Firebase user is required.");
         }
         database = AppDatabase.getInstance(application, currentUser.getUid());
+        nutritionPreferences = application.getSharedPreferences(
+                NUTRITION_PREFERENCES_PREFIX + currentUser.getUid(), Application.MODE_PRIVATE
+        );
         routineDao = database.routineDao();
         workoutSessionDao = database.workoutSessionDao();
         setLogDao = database.setLogDao();
+        mealLogDao = database.mealLogDao();
         syncManager = FirebaseSyncManager.getInstance(application, currentUser.getUid());
     }
 
@@ -216,6 +233,127 @@ public class GymRepository {
 
     public LiveData<List<RoutineEntity>> observeRoutines() {
         return routineDao.observeAll();
+    }
+
+    public LiveData<List<MealLogEntity>> observeMealsForDay(long dayEpochMillis) {
+        long startOfDay = startOfDay(dayEpochMillis);
+        return mealLogDao.observeForDay(startOfDay, startOfNextDay(startOfDay));
+    }
+
+    public LiveData<MealLogDao.DailyTotals> observeMealTotalsForDay(long dayEpochMillis) {
+        long startOfDay = startOfDay(dayEpochMillis);
+        return mealLogDao.observeTotalsForDay(startOfDay, startOfNextDay(startOfDay));
+    }
+
+    public NutritionGoals getNutritionGoals() {
+        return new NutritionGoals(
+                getPreferenceDouble("calories", DEFAULT_CALORIES_GOAL),
+                getPreferenceDouble("proteinGrams", DEFAULT_PROTEIN_GOAL),
+                getPreferenceDouble("carbsGrams", DEFAULT_CARBS_GOAL),
+                getPreferenceDouble("fatGrams", DEFAULT_FAT_GOAL)
+        );
+    }
+
+    public void saveNutritionGoals(NutritionGoals goals) {
+        if (goals == null || !isPositiveFinite(goals.calories)
+                || !isPositiveFinite(goals.proteinGrams)
+                || !isPositiveFinite(goals.carbsGrams)
+                || !isPositiveFinite(goals.fatGrams)) {
+            throw new IllegalArgumentException("Todas las metas deben ser mayores que cero.");
+        }
+        boolean saved = nutritionPreferences.edit()
+                .putString("calories", Double.toString(goals.calories))
+                .putString("proteinGrams", Double.toString(goals.proteinGrams))
+                .putString("carbsGrams", Double.toString(goals.carbsGrams))
+                .putString("fatGrams", Double.toString(goals.fatGrams))
+                .commit();
+        if (!saved) {
+            throw new IllegalStateException("No se pudieron guardar las metas nutricionales.");
+        }
+    }
+
+    public void addMeal(String mealType, String foodName, double calories, double proteinGrams,
+                        double carbsGrams, double fatGrams, long dateEpochMillis) {
+        MealLogEntity meal = new MealLogEntity();
+        meal.mealType = requireMealType(mealType);
+        meal.foodName = requireFoodName(foodName);
+        meal.calories = calories;
+        meal.proteinGrams = proteinGrams;
+        meal.carbsGrams = carbsGrams;
+        meal.fatGrams = fatGrams;
+        validateNutrients(calories, proteinGrams, carbsGrams, fatGrams);
+        meal.dateEpochMillis = dateEpochMillis;
+        meal.updatedAt = System.currentTimeMillis();
+        writeExecutor.execute(() -> {
+            mealLogDao.insert(meal);
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateMeal(long id, String foodName, double calories, double proteinGrams,
+                           double carbsGrams, double fatGrams) {
+        String cleanFoodName = requireFoodName(foodName);
+        validateNutrients(calories, proteinGrams, carbsGrams, fatGrams);
+        writeExecutor.execute(() -> {
+            mealLogDao.update(id, cleanFoodName, calories, proteinGrams, carbsGrams, fatGrams,
+                    System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void deleteMeal(long id) {
+        writeExecutor.execute(() -> {
+            mealLogDao.markDeleted(id, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
+    private static long startOfDay(long epochMillis) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        calendar.setTimeInMillis(epochMillis);
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        calendar.set(java.util.Calendar.MINUTE, 0);
+        calendar.set(java.util.Calendar.SECOND, 0);
+        calendar.set(java.util.Calendar.MILLISECOND, 0);
+        return calendar.getTimeInMillis();
+    }
+
+    private static long startOfNextDay(long startOfDay) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        calendar.setTimeInMillis(startOfDay);
+        calendar.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        return calendar.getTimeInMillis();
+    }
+
+    private static boolean isPositiveFinite(double value) {
+        return Double.isFinite(value) && value > 0;
+    }
+
+    private double getPreferenceDouble(String key, double defaultValue) {
+        String value = nutritionPreferences.getString(key, null);
+        return value == null ? defaultValue : Double.parseDouble(value);
+    }
+
+    private static void validateNutrients(double calories, double protein, double carbs, double fat) {
+        if (!Double.isFinite(calories) || !Double.isFinite(protein) || !Double.isFinite(carbs)
+                || !Double.isFinite(fat) || calories < 0 || protein < 0 || carbs < 0 || fat < 0) {
+            throw new IllegalArgumentException("Los valores nutricionales deben ser válidos y no negativos.");
+        }
+    }
+
+    private static String requireMealType(String mealType) {
+        try {
+            return MealType.valueOf(mealType).name();
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw new IllegalArgumentException("Tipo de comida no válido.", exception);
+        }
+    }
+
+    private static String requireFoodName(String foodName) {
+        if (foodName == null || foodName.trim().isEmpty()) {
+            throw new IllegalArgumentException("El nombre del alimento es obligatorio.");
+        }
+        return foodName.trim();
     }
 
     public LiveData<List<SetLogEntity>> observeSessionSets(long sessionId) {

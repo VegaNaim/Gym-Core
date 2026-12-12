@@ -94,6 +94,7 @@ public class MainActivity extends AppCompatActivity {
         Button btnForward = findViewById(R.id.btnForward);
         Button btnToggleUnit = findViewById(R.id.btnToggleUnit);
         Button btnBackups = findViewById(R.id.btnBackups);
+        Button btnNutrition = findViewById(R.id.btnNutrition);
         Button btnNewRoutine = findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = findViewById(R.id.btnFreeSession);
         Button btnSignOut = findViewById(R.id.btnSignOut);
@@ -128,6 +129,10 @@ public class MainActivity extends AppCompatActivity {
         btnBackups.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             showBackupOptions();
+        });
+        btnNutrition.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            startActivity(new Intent(this, NutritionActivity.class));
         });
 
         btnNewRoutine.setOnClickListener(v -> {

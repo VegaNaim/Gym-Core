@@ -66,4 +66,20 @@ public final class Migrations {
             database.execSQL("ALTER TABLE set_logs ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
         }
     };
+
+    public static final Migration MIGRATION_7_8 = new Migration(7, 8) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS meal_logs (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "uuid TEXT NOT NULL, dateEpochMillis INTEGER NOT NULL, " +
+                    "mealType TEXT NOT NULL, foodName TEXT NOT NULL, " +
+                    "calories REAL NOT NULL, proteinGrams REAL NOT NULL, " +
+                    "carbsGrams REAL NOT NULL, fatGrams REAL NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, isSynced INTEGER NOT NULL, " +
+                    "isDeleted INTEGER NOT NULL)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_meal_logs_uuid " +
+                    "ON meal_logs (uuid)");
+        }
+    };
 }

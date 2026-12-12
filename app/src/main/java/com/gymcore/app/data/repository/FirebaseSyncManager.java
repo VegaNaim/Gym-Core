@@ -15,6 +15,8 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.Source;
 import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.SetType;
@@ -36,6 +38,7 @@ public final class FirebaseSyncManager {
     private final CollectionReference routines;
     private final CollectionReference sessions;
     private final CollectionReference setLogs;
+    private final CollectionReference meals;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object syncLock = new Object();
     private final List<Consumer<Exception>> callbacks = new ArrayList<>();
@@ -49,6 +52,7 @@ public final class FirebaseSyncManager {
         routines = user.collection("routines");
         sessions = user.collection("sessions");
         setLogs = user.collection("set_logs");
+        meals = user.collection("meals");
     }
 
     public static synchronized FirebaseSyncManager getInstance(Context context, String userId) {
@@ -75,13 +79,15 @@ public final class FirebaseSyncManager {
         Task<QuerySnapshot> routinesTask = routines.get(Source.SERVER);
         Task<QuerySnapshot> sessionsTask = sessions.get(Source.SERVER);
         Task<QuerySnapshot> setLogsTask = setLogs.get(Source.SERVER);
-        Tasks.whenAll(routinesTask, sessionsTask, setLogsTask)
+        Task<QuerySnapshot> mealsTask = meals.get(Source.SERVER);
+        Tasks.whenAll(routinesTask, sessionsTask, setLogsTask, mealsTask)
                 .addOnSuccessListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
                     try {
                         List<Task<Void>> writes = new ArrayList<>();
                         mergeRoutines(routinesTask.getResult(), writes);
                         mergeSessions(sessionsTask.getResult(), writes);
                         mergeSetLogs(setLogsTask.getResult(), writes);
+                        mergeMeals(mealsTask.getResult(), writes);
                         Tasks.whenAll(writes).addOnCompleteListener(task ->
                                 finishSync(task.isSuccessful() ? null : task.getException()));
                     } catch (Exception exception) {
@@ -212,6 +218,51 @@ public final class FirebaseSyncManager {
         }
     }
 
+    private void mergeMeals(QuerySnapshot snapshot, List<Task<Void>> writes) {
+        Map<String, MealLogEntity> localByUuid = new HashMap<>();
+        for (MealLogEntity local : database.mealLogDao().getAllForSync()) {
+            localByUuid.put(local.uuid, local);
+        }
+
+        Set<String> remoteUuids = new HashSet<>();
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            MealLogEntity remote = document.toObject(MealLogEntity.class);
+            if (remote == null) {
+                throw invalidDocument("meal", document.getId());
+            }
+            try {
+                remote.mealType = MealType.valueOf(remote.mealType).name();
+            } catch (IllegalArgumentException | NullPointerException exception) {
+                throw invalidDocument("meal", document.getId());
+            }
+            if (remote.foodName == null || !Double.isFinite(remote.calories)
+                    || !Double.isFinite(remote.proteinGrams) || !Double.isFinite(remote.carbsGrams)
+                    || !Double.isFinite(remote.fatGrams)) {
+                throw invalidDocument("meal", document.getId());
+            }
+            remote.uuid = document.getId();
+            remote.isSynced = true;
+            remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+
+            MealLogEntity local = localByUuid.remove(remote.uuid);
+            if (local == null) {
+                remote.id = database.mealLogDao().insert(remote);
+            } else if (remote.updatedAt >= local.updatedAt) {
+                remote.id = local.id;
+                database.mealLogDao().updateFromSync(remote);
+            } else {
+                writeMeal(local, writes);
+            }
+            remoteUuids.add(remote.uuid);
+        }
+
+        for (MealLogEntity local : localByUuid.values()) {
+            if (!remoteUuids.contains(local.uuid)) {
+                writeMeal(local, writes);
+            }
+        }
+    }
+
     private void writeRoutine(RoutineEntity entity, List<Task<Void>> writes) {
         Map<String, Object> values = new HashMap<>();
         values.put("uuid", entity.uuid);
@@ -258,6 +309,24 @@ public final class FirebaseSyncManager {
         Task<Void> write = setLogs.document(entity.uuid).set(values);
         markSyncedAfterWrite(write, () ->
                 database.setLogDao().markSynced(entity.uuid, entity.updatedAt));
+        writes.add(write);
+    }
+
+    private void writeMeal(MealLogEntity entity, List<Task<Void>> writes) {
+        Map<String, Object> values = new HashMap<>();
+        values.put("uuid", entity.uuid);
+        values.put("dateEpochMillis", entity.dateEpochMillis);
+        values.put("mealType", entity.mealType);
+        values.put("foodName", entity.foodName);
+        values.put("calories", entity.calories);
+        values.put("proteinGrams", entity.proteinGrams);
+        values.put("carbsGrams", entity.carbsGrams);
+        values.put("fatGrams", entity.fatGrams);
+        values.put("updatedAt", entity.updatedAt);
+        values.put("isDeleted", entity.isDeleted);
+        Task<Void> write = meals.document(entity.uuid).set(values);
+        markSyncedAfterWrite(write, () ->
+                database.mealLogDao().markSynced(entity.uuid, entity.updatedAt));
         writes.add(write);
     }
 
