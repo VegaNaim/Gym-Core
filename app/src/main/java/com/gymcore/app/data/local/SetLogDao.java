@@ -38,6 +38,18 @@ public interface SetLogDao {
     @Insert
     long insert(SetLogEntity setLog);
 
+    @Query("SELECT * FROM set_logs ORDER BY id ASC")
+    List<SetLogEntity> getAllForSync();
+
+    @Query("SELECT * FROM set_logs WHERE uuid = :uuid LIMIT 1")
+    SetLogEntity getByUuid(String uuid);
+
+    @Update
+    void updateFromSync(SetLogEntity setLog);
+
+    @Query("UPDATE set_logs SET isSynced = 1 WHERE uuid = :uuid AND updatedAt = :updatedAt")
+    void markSynced(String uuid, long updatedAt);
+
     @Query("UPDATE set_logs SET weight_kg = :weightKg, reps = :reps, set_number = :setNumber, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void update(long id, double weightKg, int reps, int setNumber, long updatedAt);
 

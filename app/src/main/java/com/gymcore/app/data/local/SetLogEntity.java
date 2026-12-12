@@ -17,6 +17,10 @@ public class SetLogEntity {
     public long sessionId;
 
     @NonNull
+    @ColumnInfo(name = "session_uuid", defaultValue = "''")
+    public String sessionUuid = "";
+
+    @NonNull
     @ColumnInfo(name = "exercise_name")
     public String exerciseName = "";
 

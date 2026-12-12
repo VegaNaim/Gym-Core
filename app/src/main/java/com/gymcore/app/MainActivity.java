@@ -18,7 +18,10 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.repository.FirebaseSyncManager;
 import com.gymcore.app.models.Routine;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -33,12 +36,23 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout layoutRoutinesContainer;
     private TextView tvUnitIndicator;
     private String currentUnit;
+    private FirebaseSyncManager syncManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         UiHelper.applyNotchSafePadding(this, findViewById(R.id.rootMain));
+
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) {
+            Intent intent = new Intent(this, AuthActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
+            finish();
+            return;
+        }
+        syncManager = FirebaseSyncManager.getInstance(this, user.getUid());
 
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
         viewModel.getRoutines().observe(this, this::renderRoutines);
@@ -52,6 +66,7 @@ public class MainActivity extends AppCompatActivity {
         Button btnToggleUnit = findViewById(R.id.btnToggleUnit);
         Button btnNewRoutine = findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = findViewById(R.id.btnFreeSession);
+        Button btnSignOut = findViewById(R.id.btnSignOut);
 
         updateUnitLabel();
 
@@ -90,6 +105,14 @@ public class MainActivity extends AppCompatActivity {
             UiHelper.vibrateClick(this);
             launchWorkout(null, "Sesión Libre", new ArrayList<>());
         });
+        btnSignOut.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            FirebaseAuth.getInstance().signOut();
+            Intent intent = new Intent(this, AuthActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
+            finish();
+        });
     }
 
     @Override
@@ -97,6 +120,14 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         currentUnit = UnitConverter.getPreferredUnit(this);
         updateUnitLabel();
+        if (syncManager != null) {
+            syncManager.syncAll(error -> {
+                if (error != null && !isFinishing()) {
+                    Toast.makeText(this, "No se pudo sincronizar. Se reintentará al volver a conectarse.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }
     }
 
     private void updateUnitLabel() {

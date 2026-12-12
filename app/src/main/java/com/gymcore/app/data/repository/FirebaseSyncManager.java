@@ -1,0 +1,293 @@
+package com.gymcore.app.data.repository;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import androidx.annotation.Nullable;
+
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.CollectionReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.Source;
+import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+public final class FirebaseSyncManager {
+    private static final String TAG = "FirebaseSyncManager";
+    private static final Map<String, FirebaseSyncManager> INSTANCES = new HashMap<>();
+
+    private final AppDatabase database;
+    private final CollectionReference routines;
+    private final CollectionReference sessions;
+    private final CollectionReference setLogs;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Object syncLock = new Object();
+    private final List<Consumer<Exception>> callbacks = new ArrayList<>();
+    private boolean syncing;
+    private boolean syncRequested;
+
+    private FirebaseSyncManager(Context context, String userId) {
+        database = AppDatabase.getInstance(context, userId);
+        com.google.firebase.firestore.DocumentReference user =
+                FirebaseFirestore.getInstance().collection("users").document(userId);
+        routines = user.collection("routines");
+        sessions = user.collection("sessions");
+        setLogs = user.collection("set_logs");
+    }
+
+    public static synchronized FirebaseSyncManager getInstance(Context context, String userId) {
+        FirebaseSyncManager manager = INSTANCES.get(userId);
+        if (manager == null) {
+            manager = new FirebaseSyncManager(context.getApplicationContext(), userId);
+            INSTANCES.put(userId, manager);
+        }
+        return manager;
+    }
+
+    public void syncAll(@Nullable Consumer<Exception> callback) {
+        synchronized (syncLock) {
+            if (callback != null) {
+                callbacks.add(callback);
+            }
+            if (syncing) {
+                syncRequested = true;
+                return;
+            }
+            syncing = true;
+        }
+
+        Task<QuerySnapshot> routinesTask = routines.get(Source.SERVER);
+        Task<QuerySnapshot> sessionsTask = sessions.get(Source.SERVER);
+        Task<QuerySnapshot> setLogsTask = setLogs.get(Source.SERVER);
+        Tasks.whenAll(routinesTask, sessionsTask, setLogsTask)
+                .addOnSuccessListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
+                    try {
+                        List<Task<Void>> writes = new ArrayList<>();
+                        mergeRoutines(routinesTask.getResult(), writes);
+                        mergeSessions(sessionsTask.getResult(), writes);
+                        mergeSetLogs(setLogsTask.getResult(), writes);
+                        Tasks.whenAll(writes).addOnCompleteListener(task ->
+                                finishSync(task.isSuccessful() ? null : task.getException()));
+                    } catch (Exception exception) {
+                        finishSync(exception);
+                    }
+                }))
+                .addOnFailureListener(this::finishSync);
+    }
+
+    private void mergeRoutines(QuerySnapshot snapshot, List<Task<Void>> writes) {
+        Map<String, RoutineEntity> localByUuid = new HashMap<>();
+        for (RoutineEntity local : database.routineDao().getAllForSync()) {
+            localByUuid.put(local.uuid, local);
+        }
+
+        Set<String> remoteUuids = new HashSet<>();
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            RoutineEntity remote = document.toObject(RoutineEntity.class);
+            if (remote == null) {
+                throw invalidDocument("routine", document.getId());
+            }
+            remote.uuid = document.getId();
+            remote.isSynced = true;
+            remote.id = 0;
+            remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+
+            RoutineEntity local = localByUuid.remove(remote.uuid);
+            if (local == null) {
+                database.routineDao().insert(remote);
+            } else if (remote.updatedAt >= local.updatedAt) {
+                remote.id = local.id;
+                database.routineDao().updateFromSync(remote);
+            } else {
+                writeRoutine(local, writes);
+            }
+            remoteUuids.add(remote.uuid);
+        }
+
+        for (RoutineEntity local : localByUuid.values()) {
+            if (!remoteUuids.contains(local.uuid)) {
+                writeRoutine(local, writes);
+            }
+        }
+    }
+
+    private void mergeSessions(QuerySnapshot snapshot, List<Task<Void>> writes) {
+        Map<String, WorkoutSessionEntity> localByUuid = new HashMap<>();
+        for (WorkoutSessionEntity local : database.workoutSessionDao().getAllForSync()) {
+            localByUuid.put(local.uuid, local);
+        }
+
+        Set<String> remoteUuids = new HashSet<>();
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            WorkoutSessionEntity remote = document.toObject(WorkoutSessionEntity.class);
+            if (remote == null) {
+                throw invalidDocument("session", document.getId());
+            }
+            remote.uuid = document.getId();
+            remote.isSynced = true;
+            remote.id = 0;
+            remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+            RoutineEntity routine = remote.routineUuid == null
+                    ? null
+                    : database.routineDao().getByUuid(remote.routineUuid);
+            remote.routineId = routine == null ? null : routine.id;
+
+            WorkoutSessionEntity local = localByUuid.remove(remote.uuid);
+            if (local == null) {
+                database.workoutSessionDao().insert(remote);
+            } else if (remote.updatedAt >= local.updatedAt) {
+                remote.id = local.id;
+                database.workoutSessionDao().updateFromSync(remote);
+            } else {
+                writeSession(local, writes);
+            }
+            remoteUuids.add(remote.uuid);
+        }
+
+        for (WorkoutSessionEntity local : localByUuid.values()) {
+            if (!remoteUuids.contains(local.uuid)) {
+                writeSession(local, writes);
+            }
+        }
+    }
+
+    private void mergeSetLogs(QuerySnapshot snapshot, List<Task<Void>> writes) {
+        Map<String, SetLogEntity> localByUuid = new HashMap<>();
+        for (SetLogEntity local : database.setLogDao().getAllForSync()) {
+            localByUuid.put(local.uuid, local);
+        }
+
+        Set<String> remoteUuids = new HashSet<>();
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            SetLogEntity remote = document.toObject(SetLogEntity.class);
+            if (remote == null) {
+                throw invalidDocument("set log", document.getId());
+            }
+            remote.uuid = document.getId();
+            remote.isSynced = true;
+            remote.id = 0;
+            remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+
+            WorkoutSessionEntity session = database.workoutSessionDao().getByUuid(remote.sessionUuid);
+            if (session == null) {
+                throw new IllegalStateException(
+                        "Firestore set log " + document.getId() + " has no matching session."
+                );
+            }
+            remote.sessionId = session.id;
+
+            SetLogEntity local = localByUuid.remove(remote.uuid);
+            if (local == null) {
+                database.setLogDao().insert(remote);
+            } else if (remote.updatedAt >= local.updatedAt) {
+                remote.id = local.id;
+                database.setLogDao().updateFromSync(remote);
+            } else {
+                writeSetLog(local, writes);
+            }
+            remoteUuids.add(remote.uuid);
+        }
+
+        for (SetLogEntity local : localByUuid.values()) {
+            if (!remoteUuids.contains(local.uuid)) {
+                writeSetLog(local, writes);
+            }
+        }
+    }
+
+    private void writeRoutine(RoutineEntity entity, List<Task<Void>> writes) {
+        Map<String, Object> values = new HashMap<>();
+        values.put("uuid", entity.uuid);
+        values.put("name", entity.name);
+        values.put("notes", entity.notes);
+        values.put("exerciseNames", entity.exerciseNames);
+        values.put("updatedAt", entity.updatedAt);
+        values.put("isDeleted", entity.isDeleted);
+        Task<Void> write = routines.document(entity.uuid).set(values);
+        markSyncedAfterWrite(write, () ->
+                database.routineDao().markSynced(entity.uuid, entity.updatedAt));
+        writes.add(write);
+    }
+
+    private void writeSession(WorkoutSessionEntity entity, List<Task<Void>> writes) {
+        Map<String, Object> values = new HashMap<>();
+        values.put("uuid", entity.uuid);
+        values.put("routineUuid", entity.routineUuid);
+        values.put("sessionName", entity.sessionName);
+        values.put("startTimestamp", entity.startTimestamp);
+        values.put("durationSeconds", entity.durationSeconds);
+        values.put("isFinished", entity.isFinished);
+        values.put("updatedAt", entity.updatedAt);
+        values.put("isDeleted", entity.isDeleted);
+        Task<Void> write = sessions.document(entity.uuid).set(values);
+        markSyncedAfterWrite(write, () ->
+                database.workoutSessionDao().markSynced(entity.uuid, entity.updatedAt));
+        writes.add(write);
+    }
+
+    private void writeSetLog(SetLogEntity entity, List<Task<Void>> writes) {
+        Map<String, Object> values = new HashMap<>();
+        values.put("uuid", entity.uuid);
+        values.put("sessionUuid", entity.sessionUuid);
+        values.put("exerciseName", entity.exerciseName);
+        values.put("setNumber", entity.setNumber);
+        values.put("weightKg", entity.weightKg);
+        values.put("reps", entity.reps);
+        values.put("isCompleted", entity.isCompleted);
+        values.put("updatedAt", entity.updatedAt);
+        values.put("isDeleted", entity.isDeleted);
+        Task<Void> write = setLogs.document(entity.uuid).set(values);
+        markSyncedAfterWrite(write, () ->
+                database.setLogDao().markSynced(entity.uuid, entity.updatedAt));
+        writes.add(write);
+    }
+
+    private static void markSyncedAfterWrite(Task<Void> write, Runnable markSynced) {
+        write.addOnSuccessListener(ignored ->
+                AppDatabase.databaseWriteExecutor.execute(markSynced));
+    }
+
+    private static IllegalStateException invalidDocument(String type, String id) {
+        return new IllegalStateException(
+                "Firestore returned an invalid " + type + " document: " + id
+        );
+    }
+
+    private void finishSync(@Nullable Exception error) {
+        if (error != null) {
+            Log.e(TAG, "Firebase synchronization failed.", error);
+        }
+
+        List<Consumer<Exception>> completedCallbacks;
+        boolean runAgain;
+        synchronized (syncLock) {
+            completedCallbacks = new ArrayList<>(callbacks);
+            callbacks.clear();
+            syncing = false;
+            runAgain = syncRequested;
+            syncRequested = false;
+        }
+
+        for (Consumer<Exception> callback : completedCallbacks) {
+            mainHandler.post(() -> callback.accept(error));
+        }
+        if (runAgain) {
+            syncAll(null);
+        }
+    }
+}
