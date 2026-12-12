@@ -7,6 +7,7 @@ import android.os.Looper;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.firebase.auth.FirebaseAuth;
 import com.gymcore.app.utils.UiHelper;
 
 public class SplashActivity extends AppCompatActivity {
@@ -18,7 +19,10 @@ public class SplashActivity extends AppCompatActivity {
         UiHelper.applyNotchSafePadding(this, findViewById(android.R.id.content));
 
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            Intent intent = new Intent(SplashActivity.this, MainActivity.class);
+            Class<?> destination = FirebaseAuth.getInstance().getCurrentUser() == null
+                    ? AuthActivity.class
+                    : MainActivity.class;
+            Intent intent = new Intent(SplashActivity.this, destination);
             startActivity(intent);
             finish();
         }, 1300);

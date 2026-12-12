@@ -8,17 +8,21 @@ import androidx.room.RoomDatabase;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.HashMap;
+import java.util.Map;
 
 @Database(
         entities = {RoutineEntity.class, WorkoutSessionEntity.class, SetLogEntity.class},
-        version = 4,
+        version = 5,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
     public static final String DATABASE_NAME = "gym_core.db";
+    private static final String PREFERENCES_NAME = "account_database";
+    private static final String LEGACY_OWNER_KEY = "legacy_owner_uid";
     public static final ExecutorService databaseWriteExecutor = Executors.newFixedThreadPool(4);
 
-    private static volatile AppDatabase instance;
+    private static final Map<String, AppDatabase> instances = new HashMap<>();
 
     public abstract RoutineDao routineDao();
 
@@ -27,19 +31,49 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract SetLogDao setLogDao();
 
     public static AppDatabase getInstance(Context context) {
-        if (instance == null) {
-            synchronized (AppDatabase.class) {
-                if (instance == null) {
-                    instance = Room.databaseBuilder(
-                                    context.getApplicationContext(),
-                                    AppDatabase.class,
-                                    DATABASE_NAME
-                            )
-                            .addMigrations(Migrations.MIGRATION_3_4)
-                            .build();
+        return getOrCreate(context, DATABASE_NAME);
+    }
+
+    public static AppDatabase getInstance(Context context, String userId) {
+        if (userId == null || userId.trim().isEmpty()) {
+            throw new IllegalArgumentException("A Firebase user ID is required.");
+        }
+
+        Context appContext = context.getApplicationContext();
+        synchronized (AppDatabase.class) {
+            String legacyOwner = appContext.getSharedPreferences(
+                    PREFERENCES_NAME, Context.MODE_PRIVATE
+            ).getString(LEGACY_OWNER_KEY, null);
+            if (legacyOwner == null) {
+                legacyOwner = userId;
+                boolean saved = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(LEGACY_OWNER_KEY, legacyOwner)
+                        .commit();
+                if (!saved) {
+                    throw new IllegalStateException("Could not assign the local database to this account.");
                 }
             }
+
+            String databaseName = userId.equals(legacyOwner)
+                    ? DATABASE_NAME
+                    : "gym_core_" + userId.replaceAll("[^A-Za-z0-9_-]", "_") + ".db";
+            return getOrCreate(appContext, databaseName);
         }
-        return instance;
+    }
+
+    private static synchronized AppDatabase getOrCreate(Context context, String databaseName) {
+        AppDatabase database = instances.get(databaseName);
+        if (database == null) {
+            database = Room.databaseBuilder(
+                            context.getApplicationContext(),
+                            AppDatabase.class,
+                            databaseName
+                    )
+                    .addMigrations(Migrations.MIGRATION_3_4, Migrations.MIGRATION_4_5)
+                    .build();
+            instances.put(databaseName, database);
+        }
+        return database;
     }
 }

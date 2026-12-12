@@ -16,6 +16,9 @@ public class WorkoutSessionEntity {
     @ColumnInfo(name = "routine_id")
     public Long routineId;
 
+    @ColumnInfo(name = "routine_uuid")
+    public String routineUuid;
+
     @ColumnInfo(name = "session_name")
     public String sessionName;
 

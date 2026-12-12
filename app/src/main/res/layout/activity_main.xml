@@ -104,6 +104,17 @@
         android:textColor="@color/pastel_gray"
         android:textSize="12sp" />
 
+    <Button
+        android:id="@+id/btnSignOut"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_gravity="end"
+        android:layout_marginBottom="10dp"
+        android:backgroundTint="@color/surface_dark"
+        android:text="Cerrar sesión"
+        android:textColor="@color/pastel_gray"
+        android:textSize="11sp" />
+
     <!-- Acciones principales (solo + Rutina y Sesión libre) -->
     <LinearLayout
         android:layout_width="match_parent"

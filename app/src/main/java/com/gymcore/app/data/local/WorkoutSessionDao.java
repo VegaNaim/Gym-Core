@@ -4,6 +4,7 @@ import androidx.lifecycle.LiveData;
 import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.Query;
+import androidx.room.Update;
 
 import java.util.List;
 
@@ -14,6 +15,21 @@ public interface WorkoutSessionDao {
 
     @Insert
     long insert(WorkoutSessionEntity session);
+
+    @Query("SELECT * FROM sessions ORDER BY id ASC")
+    List<WorkoutSessionEntity> getAllForSync();
+
+    @Query("SELECT * FROM sessions WHERE uuid = :uuid LIMIT 1")
+    WorkoutSessionEntity getByUuid(String uuid);
+
+    @Query("SELECT * FROM sessions WHERE id = :id LIMIT 1")
+    WorkoutSessionEntity getById(long id);
+
+    @Update
+    void updateFromSync(WorkoutSessionEntity session);
+
+    @Query("UPDATE sessions SET isSynced = 1 WHERE uuid = :uuid AND updatedAt = :updatedAt")
+    void markSynced(String uuid, long updatedAt);
 
     @Query("UPDATE sessions SET duration_seconds = :durationSeconds, is_finished = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void finish(long id, long durationSeconds, long updatedAt);
