@@ -1,19 +1,24 @@
 package com.gymcore.app.data.repository;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
+import androidx.lifecycle.Observer;
 
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.Source;
+import com.gymcore.app.billing.BillingManager;
+import com.gymcore.app.billing.EntitlementsManager;
 import com.gymcore.app.data.local.AppDatabase;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealType;
@@ -35,6 +40,9 @@ public final class FirebaseSyncManager {
     private static final Map<String, FirebaseSyncManager> INSTANCES = new HashMap<>();
 
     private final AppDatabase database;
+    private final SharedPreferences syncPreferences;
+    private final BillingManager billingManager;
+    private final Observer<Boolean> proObserver = this::updateContinuousSync;
     private final CollectionReference routines;
     private final CollectionReference sessions;
     private final CollectionReference setLogs;
@@ -44,15 +52,24 @@ public final class FirebaseSyncManager {
     private final List<Consumer<Exception>> callbacks = new ArrayList<>();
     private boolean syncing;
     private boolean syncRequested;
+    private volatile boolean syncPaused;
+    private ListenerRegistration routinesListener;
+    private ListenerRegistration sessionsListener;
+    private ListenerRegistration setLogsListener;
+    private ListenerRegistration mealsListener;
 
     private FirebaseSyncManager(Context context, String userId) {
         database = AppDatabase.getInstance(context, userId);
+        syncPreferences = context.getSharedPreferences(
+                "cloud_sync_state_" + userId, Context.MODE_PRIVATE);
+        billingManager = BillingManager.getInstance(context);
         com.google.firebase.firestore.DocumentReference user =
                 FirebaseFirestore.getInstance().collection("users").document(userId);
         routines = user.collection("routines");
         sessions = user.collection("sessions");
         setLogs = user.collection("set_logs");
         meals = user.collection("meals");
+        billingManager.getIsProUser().observeForever(proObserver);
     }
 
     public static synchronized FirebaseSyncManager getInstance(Context context, String userId) {
@@ -65,6 +82,9 @@ public final class FirebaseSyncManager {
     }
 
     public void syncAll(@Nullable Consumer<Exception> callback) {
+        if (syncPaused || !isCloudSyncAllowed()) {
+            return;
+        }
         synchronized (syncLock) {
             if (callback != null) {
                 callbacks.add(callback);
@@ -95,6 +115,80 @@ public final class FirebaseSyncManager {
                     }
                 }))
                 .addOnFailureListener(this::finishSync);
+    }
+
+    private boolean isCloudSyncAllowed() {
+        boolean isPro = Boolean.TRUE.equals(billingManager.getIsProUser().getValue());
+        boolean initialBackupComplete = syncPreferences.getBoolean("initial_backup_complete", false);
+        return EntitlementsManager.hasAccess(
+                EntitlementsManager.Feature.INITIAL_CLOUD_BACKUP,
+                isPro,
+                initialBackupComplete
+        ) || EntitlementsManager.hasAccess(
+                EntitlementsManager.Feature.CONTINUOUS_CLOUD_SYNC,
+                isPro,
+                initialBackupComplete
+        );
+    }
+
+    private void updateContinuousSync(Boolean isPro) {
+        if (syncPaused) {
+            stopContinuousListeners();
+            return;
+        }
+        if (Boolean.TRUE.equals(isPro)) {
+            startContinuousListeners();
+            syncAll(null);
+        } else {
+            stopContinuousListeners();
+        }
+    }
+
+    public void pauseSync() {
+        syncPaused = true;
+        stopContinuousListeners();
+    }
+
+    public void resumeSync() {
+        syncPaused = false;
+        if (Boolean.TRUE.equals(billingManager.getIsProUser().getValue())) {
+            startContinuousListeners();
+        }
+    }
+
+    private synchronized void startContinuousListeners() {
+        if (routinesListener != null) {
+            return;
+        }
+        routinesListener = routines.addSnapshotListener(this::onRemoteChange);
+        sessionsListener = sessions.addSnapshotListener(this::onRemoteChange);
+        setLogsListener = setLogs.addSnapshotListener(this::onRemoteChange);
+        mealsListener = meals.addSnapshotListener(this::onRemoteChange);
+    }
+
+    private synchronized void stopContinuousListeners() {
+        removeListener(routinesListener);
+        removeListener(sessionsListener);
+        removeListener(setLogsListener);
+        removeListener(mealsListener);
+        routinesListener = null;
+        sessionsListener = null;
+        setLogsListener = null;
+        mealsListener = null;
+    }
+
+    private void onRemoteChange(QuerySnapshot snapshot, Exception error) {
+        if (error != null) {
+            Log.e(TAG, "Continuous cloud synchronization listener failed.", error);
+        } else if (snapshot != null) {
+            syncAll(null);
+        }
+    }
+
+    private static void removeListener(@Nullable ListenerRegistration listener) {
+        if (listener != null) {
+            listener.remove();
+        }
     }
 
     private void mergeRoutines(QuerySnapshot snapshot, List<Task<Void>> writes) {
@@ -342,6 +436,9 @@ public final class FirebaseSyncManager {
     }
 
     private void finishSync(@Nullable Exception error) {
+        if (error == null && !syncPreferences.getBoolean("initial_backup_complete", false)) {
+            syncPreferences.edit().putBoolean("initial_backup_complete", true).apply();
+        }
         if (error != null) {
             Log.e(TAG, "Firebase synchronization failed.", error);
         }
@@ -356,8 +453,9 @@ public final class FirebaseSyncManager {
             syncRequested = false;
         }
 
+        Exception syncError = error;
         for (Consumer<Exception> callback : completedCallbacks) {
-            mainHandler.post(() -> callback.accept(error));
+            mainHandler.post(() -> callback.accept(syncError));
         }
         if (runAgain) {
             syncAll(null);

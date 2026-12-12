@@ -5,6 +5,9 @@ plugins {
 
 android {
     namespace 'com.gymcore.app'
+    buildFeatures {
+        buildConfig true
+    }
     compileSdk {
         version = release(37)
     }
@@ -41,6 +44,8 @@ dependencies {
     implementation libs.constraintlayout
     implementation libs.material
     implementation libs.room.runtime
+    implementation("com.android.billingclient:billing:7.1.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
     annotationProcessor libs.room.compiler
     testImplementation libs.junit
