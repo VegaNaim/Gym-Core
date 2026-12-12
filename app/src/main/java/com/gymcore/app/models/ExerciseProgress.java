@@ -10,6 +10,7 @@ public class ExerciseProgress {
 
     public List<SetLog> latestSets = new ArrayList<>();
     public List<SetLog> previousSets = new ArrayList<>();
+    public List<AnalyticsData.ProgressPoint> history = new ArrayList<>();
 
     public double latestVolumeKg;
     public double previousVolumeKg;

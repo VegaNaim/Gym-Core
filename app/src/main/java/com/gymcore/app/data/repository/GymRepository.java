@@ -18,6 +18,7 @@ import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.local.WorkoutSessionDao;
 import com.gymcore.app.models.ExerciseProgress;
+import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.util.PrCalculator;
 import com.google.firebase.auth.FirebaseAuth;
@@ -86,8 +87,8 @@ public class GymRepository {
         return result;
     }
 
-    public LiveData<List<ExerciseProgress>> observeExerciseProgress(String period) {
-        MediatorLiveData<List<ExerciseProgress>> result = new MediatorLiveData<>();
+    public LiveData<AnalyticsData> observeAnalyticsData(String period) {
+        MediatorLiveData<AnalyticsData> result = new MediatorLiveData<>();
         LiveData<List<WorkoutSessionEntity>> sessions = workoutSessionDao.observeAll();
         LiveData<List<SetLogEntity>> setLogs = setLogDao.observeAll();
         AtomicReference<List<WorkoutSessionEntity>> latestSessions = new AtomicReference<>();
@@ -100,7 +101,7 @@ public class GymRepository {
             List<WorkoutSessionEntity> sessionSnapshot = new ArrayList<>(latestSessions.get());
             List<SetLogEntity> setLogSnapshot = new ArrayList<>(latestSetLogs.get());
             writeExecutor.execute(() -> result.postValue(
-                    calculateExerciseProgress(period, sessionSnapshot, setLogSnapshot)
+                    calculateAnalyticsData(period, sessionSnapshot, setLogSnapshot)
             ));
         };
 
@@ -217,7 +218,7 @@ public class GymRepository {
         });
     }
 
-    private static List<ExerciseProgress> calculateExerciseProgress(
+    private static AnalyticsData calculateAnalyticsData(
             String period,
             List<WorkoutSessionEntity> sessions,
             List<SetLogEntity> setLogs
@@ -228,6 +229,32 @@ public class GymRepository {
         for (WorkoutSessionEntity session : sessions) {
             sessionsById.put(session.id, session);
         }
+
+        AnalyticsData analyticsData = new AnalyticsData();
+        Map<Long, AnalyticsData.SessionVolume> volumeBySession = new HashMap<>();
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        for (SetLogEntity setLog : setLogs) {
+            WorkoutSessionEntity session = sessionsById.get(setLog.sessionId);
+            if (setLog.isDeleted || !setLog.isCompleted || isWarmup(setLog)
+                    || session == null || session.startTimestamp == null
+                    || session.startTimestamp < cutoffTime || setLog.weightKg <= 0 || setLog.reps <= 0) {
+                continue;
+            }
+            AnalyticsData.SessionVolume volume = volumeBySession.get(session.id);
+            if (volume == null) {
+                volume = new AnalyticsData.SessionVolume();
+                volume.sessionId = session.id;
+                volume.timestamp = session.startTimestamp;
+                volume.date = dateFormat.format(session.startTimestamp);
+                volumeBySession.put(session.id, volume);
+            }
+            volume.volumeKg += setLog.weightKg * setLog.reps;
+        }
+        analyticsData.sessionVolumes.addAll(volumeBySession.values());
+        analyticsData.sessionVolumes.sort((left, right) -> {
+            int timestampOrder = Long.compare(left.timestamp, right.timestamp);
+            return timestampOrder != 0 ? timestampOrder : Long.compare(left.sessionId, right.sessionId);
+        });
 
         Set<String> exerciseNames = new LinkedHashSet<>();
         for (SetLogEntity setLog : setLogs) {
@@ -240,8 +267,6 @@ public class GymRepository {
         List<String> sortedExerciseNames = new ArrayList<>(exerciseNames);
         Collections.sort(sortedExerciseNames);
 
-        List<ExerciseProgress> progressList = new ArrayList<>();
-        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
         for (String exerciseName : sortedExerciseNames) {
             List<WorkoutSessionEntity> matchingSessions = new ArrayList<>();
             for (SetLogEntity setLog : setLogs) {
@@ -276,9 +301,51 @@ public class GymRepository {
             } else {
                 progress.previousDate = "";
             }
-            progressList.add(progress);
+
+            for (WorkoutSessionEntity session : matchingSessions) {
+                if (session.startTimestamp >= cutoffTime) {
+                    AnalyticsData.ProgressPoint point = getProgressPoint(
+                            setLogs, session, exerciseName, dateFormat
+                    );
+                    if (point != null) {
+                        progress.history.add(point);
+                    }
+                }
+            }
+            Collections.reverse(progress.history);
+            analyticsData.exerciseProgress.add(progress);
         }
-        return progressList;
+        return analyticsData;
+    }
+
+    private static AnalyticsData.ProgressPoint getProgressPoint(
+            List<SetLogEntity> setLogs,
+            WorkoutSessionEntity session,
+            String exerciseName,
+            SimpleDateFormat dateFormat
+    ) {
+        AnalyticsData.ProgressPoint point = new AnalyticsData.ProgressPoint();
+        point.sessionId = session.id;
+        point.timestamp = session.startTimestamp;
+        point.date = dateFormat.format(session.startTimestamp);
+        for (SetLogEntity setLog : setLogs) {
+            if (setLog.isDeleted || !setLog.isCompleted || isWarmup(setLog)
+                    || setLog.sessionId != session.id || setLog.exerciseName == null
+                    || !setLog.exerciseName.equalsIgnoreCase(exerciseName)
+                    || setLog.weightKg <= 0 || setLog.reps <= 0) {
+                continue;
+            }
+            point.maxWeightKg = Math.max(point.maxWeightKg, setLog.weightKg);
+            point.estimated1RMKg = Math.max(point.estimated1RMKg,
+                    com.gymcore.app.utils.UnitConverter.calculateEpley1RMKg(
+                            setLog.weightKg, setLog.reps
+                    ));
+        }
+        return point.maxWeightKg > 0 ? point : null;
+    }
+
+    private static boolean isWarmup(SetLogEntity setLog) {
+        return "WARMUP".equalsIgnoreCase(setLog.setType);
     }
 
     private static long periodCutoffTime(String period, long now) {

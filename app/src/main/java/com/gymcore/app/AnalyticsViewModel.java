@@ -9,23 +9,21 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 
 import com.gymcore.app.data.repository.GymRepository;
-import com.gymcore.app.models.ExerciseProgress;
-
-import java.util.List;
+import com.gymcore.app.models.AnalyticsData;
 
 public class AnalyticsViewModel extends AndroidViewModel {
     private final GymRepository repository;
     private final MutableLiveData<String> period = new MutableLiveData<>("DAY");
-    private final LiveData<List<ExerciseProgress>> exerciseProgress;
+    private final LiveData<AnalyticsData> analyticsData;
 
     public AnalyticsViewModel(@NonNull Application application) {
         super(application);
         repository = new GymRepository(application);
-        exerciseProgress = Transformations.switchMap(period, repository::observeExerciseProgress);
+        analyticsData = Transformations.switchMap(period, repository::observeAnalyticsData);
     }
 
-    public LiveData<List<ExerciseProgress>> getExerciseProgress() {
-        return exerciseProgress;
+    public LiveData<AnalyticsData> getAnalyticsData() {
+        return analyticsData;
     }
 
     public void setPeriod(String value) {

@@ -17,11 +17,22 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.github.mikephil.charting.charts.BarChart;
+import com.github.mikephil.charting.charts.LineChart;
+import com.github.mikephil.charting.components.Legend;
+import com.github.mikephil.charting.components.XAxis;
+import com.github.mikephil.charting.data.BarData;
+import com.github.mikephil.charting.data.BarDataSet;
+import com.github.mikephil.charting.data.BarEntry;
+import com.github.mikephil.charting.data.Entry;
+import com.github.mikephil.charting.data.LineData;
+import com.github.mikephil.charting.data.LineDataSet;
+import com.github.mikephil.charting.formatter.ValueFormatter;
+import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
-import com.gymcore.app.views.ProgressChartView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +43,9 @@ public class AnalyticsActivity extends AppCompatActivity {
     private AnalyticsViewModel viewModel;
     private LinearLayout layoutStatsContainer;
     private TextView tvAnalyticsUnit;
+    private TextView tvSessionVolumeUnit;
     private Button btnPeriodToggle;
+    private BarChart chartSessionVolume;
     private String currentUnit;
 
     private final String[] periods = {"DAY", "WEEK", "MONTH", "YEAR"};
@@ -49,11 +62,13 @@ public class AnalyticsActivity extends AppCompatActivity {
         currentUnit = UnitConverter.getPreferredUnit(this);
 
         tvAnalyticsUnit = findViewById(R.id.tvAnalyticsUnit);
+        tvSessionVolumeUnit = findViewById(R.id.tvSessionVolumeUnit);
         layoutStatsContainer = findViewById(R.id.layoutStatsContainer);
+        chartSessionVolume = findViewById(R.id.chartSessionVolume);
         Button btnBack = findViewById(R.id.btnBack);
         Button btnForward = findViewById(R.id.btnForward);
         btnPeriodToggle = findViewById(R.id.btnPeriodToggle);
-        viewModel.getExerciseProgress().observe(this, this::renderExerciseProgress);
+        viewModel.getAnalyticsData().observe(this, this::renderAnalyticsData);
 
         tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
 
@@ -81,6 +96,79 @@ public class AnalyticsActivity extends AppCompatActivity {
     private void updatePeriodView() {
         btnPeriodToggle.setText("Periodo: " + periodLabels[currentPeriodIndex] + "  ↻");
         viewModel.setPeriod(periods[currentPeriodIndex]);
+    }
+
+    private void renderAnalyticsData(AnalyticsData data) {
+        if (data == null) {
+            return;
+        }
+        String unitSuffix = UnitConverter.UNIT_KG.equals(currentUnit) ? "kg" : "lb";
+        tvSessionVolumeUnit.setText("VOLUMEN TOTAL POR SESIÓN • " + unitSuffix.toUpperCase(Locale.US) + " × reps");
+        renderSessionVolumeChart(data.sessionVolumes, unitSuffix);
+        renderExerciseProgress(data.exerciseProgress);
+    }
+
+    private void renderSessionVolumeChart(List<AnalyticsData.SessionVolume> volumes, String unitSuffix) {
+        int labelColor = ContextCompat.getColor(this, R.color.pastel_gray);
+        chartSessionVolume.setNoDataText("Se necesitan al menos dos sesiones para mostrar esta gráfica.");
+        chartSessionVolume.setNoDataTextColor(labelColor);
+        chartSessionVolume.setDescription(null);
+        chartSessionVolume.setDrawGridBackground(false);
+        chartSessionVolume.setDrawBorders(false);
+        chartSessionVolume.setTouchEnabled(true);
+        chartSessionVolume.setScaleEnabled(false);
+        chartSessionVolume.setPinchZoom(false);
+        chartSessionVolume.getAxisRight().setEnabled(false);
+        chartSessionVolume.getAxisLeft().setTextColor(labelColor);
+        chartSessionVolume.getAxisLeft().setTextSize(10f);
+        chartSessionVolume.getAxisLeft().setDrawGridLines(false);
+        chartSessionVolume.getAxisLeft().setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                return String.format(Locale.US, "%.0f", value);
+            }
+        });
+        chartSessionVolume.getXAxis().setPosition(XAxis.XAxisPosition.BOTTOM);
+        chartSessionVolume.getXAxis().setTextColor(labelColor);
+        chartSessionVolume.getXAxis().setTextSize(9f);
+        chartSessionVolume.getXAxis().setDrawGridLines(false);
+        chartSessionVolume.getXAxis().setGranularity(1f);
+        chartSessionVolume.getXAxis().setLabelCount(Math.max(1, Math.min(volumes.size(), 4)), false);
+        chartSessionVolume.getXAxis().setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                int index = Math.round(value);
+                return index >= 0 && index < volumes.size() ? volumes.get(index).date : "";
+            }
+        });
+        chartSessionVolume.getLegend().setEnabled(false);
+        chartSessionVolume.setExtraOffsets(8f, 4f, 8f, 8f);
+
+        if (volumes.size() < 2) {
+            chartSessionVolume.clear();
+            chartSessionVolume.invalidate();
+            return;
+        }
+
+        List<BarEntry> entries = new ArrayList<>();
+        for (int i = 0; i < volumes.size(); i++) {
+            double displayVolume = UnitConverter.fromStorageKg(volumes.get(i).volumeKg, currentUnit);
+            entries.add(new BarEntry(i, (float) displayVolume));
+        }
+        BarDataSet dataSet = new BarDataSet(entries, "Volumen (" + unitSuffix + " × reps)");
+        dataSet.setColor(ContextCompat.getColor(this, R.color.pastel_blue));
+        dataSet.setValueTextColor(ContextCompat.getColor(this, R.color.text_white));
+        dataSet.setValueTextSize(9f);
+        dataSet.setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                return String.format(Locale.US, "%.0f", value);
+            }
+        });
+        chartSessionVolume.setData(new BarData(dataSet));
+        chartSessionVolume.setFitBars(true);
+        chartSessionVolume.animateY(600);
+        chartSessionVolume.invalidate();
     }
 
     private void renderExerciseProgress(List<ExerciseProgress> list) {
@@ -180,21 +268,13 @@ public class AnalyticsActivity extends AppCompatActivity {
                 card.addView(tvBadges);
             }
 
-            // Gráfica de volumen (sesión anterior vs. actual)
-            ProgressChartView chart = new ProgressChartView(this);
-            chart.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(125)));
-            double prevVolDisplay = UnitConverter.fromStorageKg(item.previousVolumeKg, currentUnit);
-            double currVolDisplay = UnitConverter.fromStorageKg(item.latestVolumeKg, currentUnit);
-            chart.setData(
-                    prevVolDisplay,
-                    currVolDisplay,
-                    item.hasPreviousSession(),
-                    item.hasPreviousSession() ? item.previousDate : "Anterior",
-                    item.latestDate,
-                    unitSuffix
-            );
-            card.addView(chart);
+            TextView chartTitle = new TextView(this);
+            chartTitle.setText("Peso máximo / 1RM estimado (" + unitSuffix + ")");
+            chartTitle.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+            chartTitle.setTextSize(12f);
+            chartTitle.setPadding(0, dp(4), 0, dp(2));
+            card.addView(chartTitle);
+            card.addView(createExerciseProgressChart(item));
 
             View divider = new View(this);
             divider.setBackgroundColor(ContextCompat.getColor(this, R.color.surface_elevated));
@@ -265,6 +345,90 @@ public class AnalyticsActivity extends AppCompatActivity {
 
             layoutStatsContainer.addView(card);
         }
+    }
+
+    private LineChart createExerciseProgressChart(ExerciseProgress progress) {
+        LineChart chart = new LineChart(this);
+        chart.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(190)));
+        chart.setNoDataText("Se necesitan al menos dos sesiones para mostrar esta gráfica.");
+        chart.setNoDataTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        chart.setDescription(null);
+        chart.setDrawGridBackground(false);
+        chart.setDrawBorders(false);
+        chart.setTouchEnabled(true);
+        chart.setScaleEnabled(false);
+        chart.setPinchZoom(false);
+        chart.getAxisRight().setEnabled(false);
+        chart.getAxisLeft().setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        chart.getAxisLeft().setTextSize(10f);
+        chart.getAxisLeft().setDrawGridLines(false);
+        chart.getAxisLeft().setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                return String.format(Locale.US, "%.0f", value);
+            }
+        });
+
+        XAxis xAxis = chart.getXAxis();
+        xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
+        xAxis.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        xAxis.setTextSize(9f);
+        xAxis.setDrawGridLines(false);
+        xAxis.setGranularity(1f);
+        xAxis.setLabelCount(Math.max(1, Math.min(progress.history.size(), 4)), false);
+        xAxis.setAvoidFirstLastClipping(true);
+        xAxis.setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                int index = Math.round(value);
+                return index >= 0 && index < progress.history.size()
+                        ? progress.history.get(index).date : "";
+            }
+        });
+
+        Legend legend = chart.getLegend();
+        legend.setEnabled(true);
+        legend.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        legend.setTextSize(10f);
+        legend.setForm(Legend.LegendForm.CIRCLE);
+        chart.setExtraOffsets(8f, 4f, 8f, 8f);
+
+        if (progress.history.size() < 2) {
+            chart.clear();
+            return chart;
+        }
+
+        List<Entry> maxWeightEntries = new ArrayList<>();
+        List<Entry> estimated1RMEntries = new ArrayList<>();
+        for (int i = 0; i < progress.history.size(); i++) {
+            AnalyticsData.ProgressPoint point = progress.history.get(i);
+            maxWeightEntries.add(new Entry(i, (float) UnitConverter.fromStorageKg(
+                    point.maxWeightKg, currentUnit)));
+            estimated1RMEntries.add(new Entry(i, (float) UnitConverter.fromStorageKg(
+                    point.estimated1RMKg, currentUnit)));
+        }
+
+        LineDataSet maxWeightDataSet = new LineDataSet(maxWeightEntries, "Peso máximo");
+        styleProgressLine(maxWeightDataSet, ContextCompat.getColor(this, R.color.pastel_blue));
+        LineDataSet estimated1RMDataSet = new LineDataSet(estimated1RMEntries, "1RM estimado");
+        styleProgressLine(estimated1RMDataSet, ContextCompat.getColor(this, R.color.positive_gain));
+        chart.setData(new LineData(maxWeightDataSet, estimated1RMDataSet));
+        chart.animateX(600);
+        return chart;
+    }
+
+    private void styleProgressLine(LineDataSet dataSet, int color) {
+        dataSet.setColor(color);
+        dataSet.setLineWidth(2f);
+        dataSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+        dataSet.setCubicIntensity(0.15f);
+        dataSet.setDrawCircles(true);
+        dataSet.setCircleRadius(3.5f);
+        dataSet.setCircleColor(color);
+        dataSet.setDrawCircleHole(false);
+        dataSet.setDrawValues(false);
+        dataSet.setHighlightEnabled(false);
     }
 
     private void showEditOrDeleteSetDialog(final SetLog setLog, String exerciseName, int setNumber) {
