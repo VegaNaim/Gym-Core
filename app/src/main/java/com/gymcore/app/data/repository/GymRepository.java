@@ -14,10 +14,12 @@ import com.gymcore.app.data.local.RoutineDao;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogDao;
 import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.local.WorkoutSessionDao;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
+import com.gymcore.app.util.PrCalculator;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
@@ -158,23 +160,36 @@ public class GymRepository {
 
     public void logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
                        Consumer<Long> onLogged) {
+        logSet(sessionId, exerciseName, setNumber, weightKg, reps, SetType.NORMAL.name(),
+                result -> onLogged.accept(result.id));
+    }
+
+    public void logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
+                       String setType, Consumer<LoggedSetResult> onLogged) {
         SetLogEntity setLog = new SetLogEntity();
         setLog.sessionId = sessionId;
         setLog.exerciseName = exerciseName;
         setLog.setNumber = setNumber;
         setLog.weightKg = weightKg;
         setLog.reps = reps;
+        setLog.setType = SetType.fromValue(setType).name();
         setLog.isCompleted = true;
         writeExecutor.execute(() -> {
             WorkoutSessionEntity session = workoutSessionDao.getById(sessionId);
             if (session == null) {
                 Log.e("GymRepository", "Cannot log a set for a missing workout session.");
-                mainHandler.post(() -> onLogged.accept(-1L));
+                mainHandler.post(() -> onLogged.accept(
+                        new LoggedSetResult(-1L, PrCalculator.PersonalRecords.NONE)
+                ));
                 return;
             }
             setLog.sessionUuid = session.uuid;
+            List<SetLogEntity> historicalSets =
+                    setLogDao.getCompletedSetsForPrComparison(exerciseName, sessionId);
+            PrCalculator.PersonalRecords personalRecords =
+                    PrCalculator.detectPersonalRecords(setLog, historicalSets);
             long id = setLogDao.insert(setLog);
-            mainHandler.post(() -> onLogged.accept(id));
+            mainHandler.post(() -> onLogged.accept(new LoggedSetResult(id, personalRecords)));
         });
     }
 
@@ -182,6 +197,12 @@ public class GymRepository {
         writeExecutor.execute(() -> {
             setLogDao.update(setId, weightKg, reps, setNumber, System.currentTimeMillis());
         });
+    }
+
+    public void updateSetType(long setId, String setType) {
+        writeExecutor.execute(() -> setLogDao.updateSetType(
+                setId, SetType.fromValue(setType).name(), System.currentTimeMillis()
+        ));
     }
 
     public void deleteSet(long setId) {
@@ -322,5 +343,15 @@ public class GymRepository {
             progress.previousTotalReps += set.reps;
         }
         progress.previousSetCount = progress.previousSets.size();
+    }
+
+    public static final class LoggedSetResult {
+        public final long id;
+        public final PrCalculator.PersonalRecords personalRecords;
+
+        public LoggedSetResult(long id, PrCalculator.PersonalRecords personalRecords) {
+            this.id = id;
+            this.personalRecords = personalRecords;
+        }
     }
 }

@@ -29,8 +29,10 @@ import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.service.RestTimerService;
+import com.gymcore.app.util.PrCalculator;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -53,6 +55,7 @@ public class WorkoutActivity extends AppCompatActivity {
     private String currentUnit;
 
     private TextView tvChronometer;
+    private TextView tvPrBanner;
     private LinearLayout layoutExercisesContainer;
     private Button btnWorkoutUnit;
 
@@ -127,6 +130,7 @@ public class WorkoutActivity extends AppCompatActivity {
         tvChronometer = findViewById(R.id.tvChronometer);
         layoutExercisesContainer = findViewById(R.id.layoutExercisesContainer);
         layoutRestTimerBar = findViewById(R.id.layoutRestTimerBar);
+        tvPrBanner = findViewById(R.id.tvPrBanner);
         tvRestTimer = findViewById(R.id.tvRestTimer);
         btnRestToggle = findViewById(R.id.btnRestToggle);
 
@@ -711,7 +715,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 : null;
 
         final LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(2), dp(4), dp(2), dp(4));
         row.setTag(-1L);
@@ -787,6 +791,43 @@ public class WorkoutActivity extends AppCompatActivity {
         btnCheck.setLayoutParams(checkParams);
 
         final boolean[] isCompleted = {false};
+        final SetType[] selectedSetType = {SetType.NORMAL};
+        final PrCalculator.PersonalRecords[] rowPersonalRecords = {
+                PrCalculator.PersonalRecords.NONE
+        };
+
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusRow.setPadding(dp(4), dp(2), dp(4), 0);
+
+        TextView tvSetType = new TextView(this);
+        tvSetType.setText(selectedSetType[0].displayName());
+        tvSetType.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+        tvSetType.setTextSize(10f);
+        tvSetType.setGravity(Gravity.CENTER_VERTICAL);
+        tvSetType.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ));
+
+        TextView tvPrBadge = new TextView(this);
+        tvPrBadge.setText("🏆 PR");
+        tvPrBadge.setTextColor(ContextCompat.getColor(this, R.color.positive_gain));
+        tvPrBadge.setTextSize(10f);
+        tvPrBadge.setTypeface(tvPrBadge.getTypeface(), Typeface.BOLD);
+        tvPrBadge.setVisibility(View.GONE);
+
+        tvSetType.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            selectedSetType[0] = selectedSetType[0].next();
+            tvSetType.setText(selectedSetType[0].displayName());
+            tvPrBadge.setVisibility(rowPersonalRecords[0].hasAny()
+                    && selectedSetType[0] != SetType.WARMUP ? View.VISIBLE : View.GONE);
+            Object tag = row.getTag();
+            if (isCompleted[0] && tag instanceof Long && (Long) tag > 0) {
+                viewModel.updateSetType((Long) tag, selectedSetType[0].name());
+            }
+        });
 
         btnCheck.setOnClickListener(v -> {
             if (!isCompleted[0]) {
@@ -817,11 +858,19 @@ public class WorkoutActivity extends AppCompatActivity {
                 int currentSetNum = Integer.parseInt(tvSetNum.getText().toString());
                 double weightKg = UnitConverter.toStorageKg(inputWeight, currentUnit);
                 viewModel.logSet(sessionId, exerciseName, currentSetNum, weightKg, reps,
-                        insertedId -> {
+                        selectedSetType[0].name(), result -> {
                             if (isCompleted[0]) {
-                                row.setTag(insertedId);
+                                row.setTag(result.id);
+                                rowPersonalRecords[0] = result.personalRecords;
+                                if (result.id > 0 && result.personalRecords.hasAny()
+                                        && selectedSetType[0] != SetType.WARMUP) {
+                                    tvPrBadge.setVisibility(View.VISIBLE);
+                                    showPrBanner(result.personalRecords);
+                                }
                             } else {
-                                viewModel.deleteSet(insertedId);
+                                if (result.id > 0) {
+                                    viewModel.deleteSet(result.id);
+                                }
                             }
                         });
 
@@ -860,13 +909,43 @@ public class WorkoutActivity extends AppCompatActivity {
             }
         });
 
-        row.addView(tvSetNum);
-        row.addView(tvPrev);
-        row.addView(etWeight);
-        row.addView(etReps);
-        row.addView(btnCheck);
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        inputRow.addView(tvSetNum);
+        inputRow.addView(tvPrev);
+        inputRow.addView(etWeight);
+        inputRow.addView(etReps);
+        inputRow.addView(btnCheck);
+        statusRow.addView(tvSetType);
+        statusRow.addView(tvPrBadge);
+        row.addView(inputRow);
+        row.addView(statusRow);
         setsContainer.addView(row);
     }
+
+    private void showPrBanner(PrCalculator.PersonalRecords records) {
+        List<String> recordNames = new ArrayList<>();
+        if (records.maxWeight) {
+            recordNames.add("peso máximo");
+        }
+        if (records.estimatedOneRepMax) {
+            recordNames.add("1RM estimado");
+        }
+        if (records.singleSetVolume) {
+            recordNames.add("volumen por serie");
+        }
+        tvPrBanner.setText("🏆 Nuevo PR: " + String.join(", ", recordNames));
+        tvPrBanner.setVisibility(View.VISIBLE);
+        timerHandler.removeCallbacks(hidePrBannerRunnable);
+        timerHandler.postDelayed(hidePrBannerRunnable, 3500L);
+    }
+
+    private final Runnable hidePrBannerRunnable = () -> {
+        if (tvPrBanner != null) {
+            tvPrBanner.setVisibility(View.GONE);
+        }
+    };
 
     private void showEditOrDeleteCompletedSetDialog(long setId, String exerciseName, int setNum,
                                                     EditText etWeight, EditText etReps) {

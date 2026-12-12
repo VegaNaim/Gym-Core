@@ -33,6 +33,10 @@ public class SetLogEntity {
     @ColumnInfo(name = "reps")
     public int reps;
 
+    @NonNull
+    @ColumnInfo(name = "set_type", defaultValue = "'NORMAL'")
+    public String setType = SetType.NORMAL.name();
+
     @ColumnInfo(name = "is_completed")
     public boolean isCompleted;
 
