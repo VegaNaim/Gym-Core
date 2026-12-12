@@ -45,7 +45,7 @@ public class BackupManagerTest {
         assertEquals("set-uuid", imported.sets.get(0).uuid);
         assertEquals("DROPSET", imported.sets.get(0).setType);
         assertEquals(72.5, imported.sets.get(0).weightKg, 0.0001);
-        assertEquals("última serie", imported.sets.get(0).notes);
+        assertEquals("Última serie, \"fuerte\"", imported.sets.get(0).notes);
 
         assertTrue(BackupManager.sameRoutineSignature(
                 imported.routines.get(0), importedAgain.routines.get(0)));
