@@ -69,6 +69,15 @@ public interface SetLogDao {
     @Query("UPDATE set_logs SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE LOWER(exercise_name) = LOWER(:exerciseName)")
     void markExerciseDeleted(String exerciseName, long updatedAt);
 
+    @Query("UPDATE set_logs SET exercise_name = :newName, updatedAt = :updatedAt, isSynced = 0 " +
+            "WHERE isDeleted = 0 AND LOWER(exercise_name) = LOWER(:oldName) " +
+            "AND session_id IN (SELECT id FROM sessions WHERE routine_id = :routineId)")
+    void renameExerciseForRoutine(long routineId, String oldName, String newName, long updatedAt);
+
+    @Query("UPDATE set_logs SET exercise_name = :newName, updatedAt = :updatedAt, isSynced = 0 " +
+            "WHERE isDeleted = 0 AND session_id = :sessionId AND LOWER(exercise_name) = LOWER(:oldName)")
+    void renameExerciseForSession(long sessionId, String oldName, String newName, long updatedAt);
+
     class SessionTimestamp {
         @ColumnInfo(name = "id")
         public long id;

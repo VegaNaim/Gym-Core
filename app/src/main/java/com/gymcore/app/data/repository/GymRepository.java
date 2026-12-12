@@ -424,6 +424,66 @@ public class GymRepository {
         });
     }
 
+    public void updateRoutineName(long routineId, String name) {
+        writeExecutor.execute(() -> {
+            long updatedAt = System.currentTimeMillis();
+            database.runInTransaction(() -> {
+                routineDao.updateName(routineId, name, updatedAt);
+                workoutSessionDao.updateNamesForRoutine(routineId, name, updatedAt);
+            });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void renameRoutineExercise(long routineId, String oldName, String newName) {
+        writeExecutor.execute(() -> {
+            RoutineEntity routine = routineDao.getById(routineId);
+            if (routine == null) {
+                return;
+            }
+            List<String> names = new ArrayList<>();
+            boolean replaced = false;
+            if (routine.exerciseNames != null && !routine.exerciseNames.trim().isEmpty()) {
+                for (String value : routine.exerciseNames.split(",")) {
+                    String exercise = value.trim();
+                    if (exercise.equalsIgnoreCase(oldName.trim())) {
+                        if (!replaced) {
+                            names.add(newName.trim());
+                            replaced = true;
+                        }
+                    } else if (!exercise.isEmpty()) {
+                        names.add(exercise);
+                    }
+                }
+            }
+            if (!replaced) {
+                names.add(newName.trim());
+            }
+            long updatedAt = System.currentTimeMillis();
+            database.runInTransaction(() -> {
+                routineDao.updateExerciseNames(routineId, String.join(", ", names), updatedAt);
+                setLogDao.renameExerciseForRoutine(routineId, oldName, newName, updatedAt);
+            });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void renameSessionExercise(long sessionId, String oldName, String newName) {
+        writeExecutor.execute(() -> {
+            setLogDao.renameExerciseForSession(
+                    sessionId, oldName, newName, System.currentTimeMillis()
+            );
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateWorkoutSessionName(long sessionId, String name) {
+        writeExecutor.execute(() -> {
+            workoutSessionDao.updateSessionName(sessionId, name, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
     public void deleteRoutine(long routineId) {
         writeExecutor.execute(() -> {
             routineDao.markDeleted(routineId, System.currentTimeMillis());

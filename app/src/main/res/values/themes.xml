@@ -11,15 +11,38 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:textColor">@color/text_white</item>
+        <item name="android:editTextBackground">@drawable/bg_input_rounded</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
 
         <item name="android:alertDialogTheme">@style/ThemeOverlay.GymCore.DarkDialog</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.GymCore.DarkDialog</item>
+        <item name="bottomNavigationStyle">@style/Widget.GymCore.BottomNavigationView</item>
+        <item name="materialButtonStyle">@style/Widget.GymCore.MaterialButton</item>
+    </style>
+
+    <style name="Widget.GymCore.BottomNavigationView" parent="Widget.Material3.BottomNavigationView">
+        <item name="itemActiveIndicatorStyle">@style/GymCoreBottomNavigationActiveIndicator</item>
+        <item name="itemActiveIndicatorEnabled">true</item>
+    </style>
+
+    <style name="GymCoreBottomNavigationActiveIndicator"
+        parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/navy_primary</item>
+        <item name="shapeAppearance">@style/ShapeAppearanceOverlay.GymCore.BottomNavigationIndicator</item>
+    </style>
+
+    <style name="ShapeAppearanceOverlay.GymCore.BottomNavigationIndicator"
+        parent="ShapeAppearanceOverlay.Material3.Corner.Full">
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <style name="Widget.GymCore.MaterialButton" parent="Widget.MaterialComponents.Button">
+        <item name="cornerRadius">14dp</item>
     </style>
 
     <style name="ThemeOverlay.GymCore.DarkDialog" parent="Theme.AppCompat.Dialog.Alert">
-        <item name="android:windowBackground">@color/surface_dark</item>
-        <item name="android:background">@color/surface_dark</item>
+        <item name="android:windowBackground">@drawable/bg_dialog_rounded</item>
+        <item name="android:background">@drawable/bg_dialog_rounded</item>
         <item name="android:textColorPrimary">@color/text_white</item>
         <item name="android:textColorSecondary">@color/pastel_gray</item>
         <item name="colorAccent">@color/pastel_blue</item>

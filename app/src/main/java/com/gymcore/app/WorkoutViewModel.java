@@ -54,4 +54,20 @@ public class WorkoutViewModel extends AndroidViewModel {
     public void deleteSet(long setId) {
         repository.deleteSet(setId);
     }
+
+    public void updateRoutineName(long routineId, String name) {
+        repository.updateRoutineName(routineId, name);
+    }
+
+    public void renameRoutineExercise(long routineId, String oldName, String newName) {
+        repository.renameRoutineExercise(routineId, oldName, newName);
+    }
+
+    public void renameSessionExercise(long sessionId, String oldName, String newName) {
+        repository.renameSessionExercise(sessionId, oldName, newName);
+    }
+
+    public void updateWorkoutSessionName(long sessionId, String name) {
+        repository.updateWorkoutSessionName(sessionId, name);
+    }
 }

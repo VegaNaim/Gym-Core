@@ -33,4 +33,10 @@ public interface WorkoutSessionDao {
 
     @Query("UPDATE sessions SET duration_seconds = :durationSeconds, is_finished = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void finish(long id, long durationSeconds, long updatedAt);
+
+    @Query("UPDATE sessions SET session_name = :sessionName, updatedAt = :updatedAt, isSynced = 0 WHERE routine_id = :routineId")
+    void updateNamesForRoutine(long routineId, String sessionName, long updatedAt);
+
+    @Query("UPDATE sessions SET session_name = :sessionName, updatedAt = :updatedAt, isSynced = 0 WHERE id = :sessionId")
+    void updateSessionName(long sessionId, String sessionName, long updatedAt);
 }

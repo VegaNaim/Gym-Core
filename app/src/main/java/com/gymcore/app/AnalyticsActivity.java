@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.billing.EntitlementsManager;
 import com.github.mikephil.charting.charts.BarChart;
@@ -36,6 +37,7 @@ import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
+import com.gymcore.app.utils.BottomNavigationHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,8 +73,6 @@ public class AnalyticsActivity extends AppCompatActivity {
         tvSessionVolumeUnit = findViewById(R.id.tvSessionVolumeUnit);
         layoutStatsContainer = findViewById(R.id.layoutStatsContainer);
         chartSessionVolume = findViewById(R.id.chartSessionVolume);
-        Button btnBack = findViewById(R.id.btnBack);
-        Button btnForward = findViewById(R.id.btnForward);
         btnPeriodToggle = findViewById(R.id.btnPeriodToggle);
         layoutProAnalyticsLock = findViewById(R.id.layoutProAnalyticsLock);
         scrollAnalytics = findViewById(R.id.scrollAnalytics);
@@ -85,17 +85,7 @@ public class AnalyticsActivity extends AppCompatActivity {
 
         tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
 
-        btnBack.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            finish();
-            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
-        });
-
-        btnForward.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            finish();
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
-        });
+        BottomNavigationHelper.setup(this, R.id.nav_analytics);
 
         btnPeriodToggle.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
@@ -232,7 +222,7 @@ public class AnalyticsActivity extends AppCompatActivity {
         for (ExerciseProgress item : list) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_dark));
+            card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_rounded));
             card.setPadding(dp(14), dp(14), dp(14), dp(14));
 
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
@@ -254,7 +244,7 @@ public class AnalyticsActivity extends AppCompatActivity {
             tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
             tvName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            Button btnDeleteExerciseLogs = new Button(this);
+            MaterialButton btnDeleteExerciseLogs = new MaterialButton(this);
             btnDeleteExerciseLogs.setText("Borrar reg.");
             btnDeleteExerciseLogs.setTextSize(10f);
             btnDeleteExerciseLogs.setPadding(dp(6), 0, dp(6), 0);

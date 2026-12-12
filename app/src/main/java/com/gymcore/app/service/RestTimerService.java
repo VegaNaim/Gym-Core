@@ -6,8 +6,10 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
@@ -21,6 +23,8 @@ import androidx.core.app.ServiceCompat;
 import com.gymcore.app.WorkoutActivity;
 
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 public class RestTimerService extends Service {
 
@@ -35,7 +39,7 @@ public class RestTimerService extends Service {
     public static final String EXTRA_EXERCISE_NAME = "exercise_name";
 
     private static final String CHANNEL_TIMER = "rest_timer_countdown";
-    private static final String CHANNEL_FINISHED = "rest_timer_finished";
+    private static final String CHANNEL_FINISHED_PREFIX = "rest_timer_finished_";
     private static final int NOTIFICATION_ID = 4101;
     private static final long MIN_REST_MILLIS = 5_000L;
     private static final long MAX_REST_MILLIS = 600_000L;
@@ -241,10 +245,12 @@ public class RestTimerService extends Service {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
             hasStartedForeground = false;
         }
-        getSystemService(NotificationManager.class).notify(
-                NOTIFICATION_ID,
-                buildNotification(CHANNEL_FINISHED, true)
-        );
+        NotificationManager notificationManager = getSystemService(NotificationManager.class);
+        String finishedChannel = getFinishedChannelId();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            createFinishedChannel(notificationManager, finishedChannel);
+        }
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(finishedChannel, true));
         stopSelf();
     }
 
@@ -287,7 +293,8 @@ public class RestTimerService extends Service {
                 .setContentTitle(finished ? "Descanso terminado" : "Temporizador de descanso")
                 .setContentText(content)
                 .setContentIntent(contentIntent)
-                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                .setCategory(finished
+                        ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_STOPWATCH)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOnlyAlertOnce(!finished)
                 .setOngoing(!finished)
@@ -300,6 +307,17 @@ public class RestTimerService extends Service {
                     serviceAction(ACTION_ADJUST, 15_000L, 2));
             builder.addAction(android.R.drawable.ic_media_next, "Saltar",
                     serviceAction(ACTION_SKIP, 0L, 3));
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Uri sound = getFinishedSound();
+            if (sound != null) {
+                builder.setSound(sound, new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build());
+            }
+            if (isVibrationEnabled()) {
+                builder.setVibrate(new long[]{0L, 500L, 250L, 500L});
+            }
         }
         return builder.build();
     }
@@ -330,19 +348,53 @@ public class RestTimerService extends Service {
         timerChannel.setSound(null, null);
         manager.createNotificationChannel(timerChannel);
 
+        createFinishedChannel(manager, getFinishedChannelId());
+    }
+
+    private void createFinishedChannel(NotificationManager manager, String channelId) {
         NotificationChannel finishedChannel = new NotificationChannel(
-                CHANNEL_FINISHED, "Descanso terminado", NotificationManager.IMPORTANCE_HIGH);
+                channelId, "Descanso terminado", NotificationManager.IMPORTANCE_HIGH);
         finishedChannel.setDescription("Aviso cuando termina el descanso");
-        finishedChannel.enableVibration(true);
-        finishedChannel.setVibrationPattern(new long[]{0L, 500L, 250L, 500L});
-        finishedChannel.setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-        );
+        boolean vibrate = isVibrationEnabled();
+        finishedChannel.enableVibration(vibrate);
+        if (vibrate) {
+            finishedChannel.setVibrationPattern(new long[]{0L, 500L, 250L, 500L});
+        }
+        Uri sound = getFinishedSound();
+        finishedChannel.setSound(sound, sound == null ? null : new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build());
         manager.createNotificationChannel(finishedChannel);
+    }
+
+    private String getFinishedChannelId() {
+        SharedPreferences preferences = getSharedPreferences("rest_timer_preferences", MODE_PRIVATE);
+        Uri selectedTone = getFinishedSound();
+        String tone = selectedTone == null ? "silent" : selectedTone.toString();
+        boolean silent = preferences.getBoolean("silent", false);
+        boolean vibrate = preferences.getBoolean("vibrate", false);
+        String channelIdentity = tone + "|" + silent + "|" + vibrate;
+        return CHANNEL_FINISHED_PREFIX + UUID.nameUUIDFromBytes(
+                channelIdentity.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Uri getFinishedSound() {
+        SharedPreferences preferences = getSharedPreferences("rest_timer_preferences", MODE_PRIVATE);
+        if (preferences.getBoolean("silent", false)) {
+            return null;
+        }
+        String savedTone = preferences.getString("tone_uri", null);
+        if (savedTone != null && !savedTone.trim().isEmpty()) {
+            return Uri.parse(savedTone);
+        }
+        Uri alarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        return alarm != null ? alarm : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+    }
+
+    private boolean isVibrationEnabled() {
+        return getSharedPreferences("rest_timer_preferences", MODE_PRIVATE)
+                .getBoolean("vibrate", false);
     }
 
     private void notifyListener() {

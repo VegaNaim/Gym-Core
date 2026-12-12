@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_workout"
+        android:icon="@drawable/ic_nav_workout"
+        android:title="Entrenar" />
+    <item
+        android:id="@+id/nav_nutrition"
+        android:icon="@drawable/ic_nav_nutrition"
+        android:title="Nutrición" />
+    <item
+        android:id="@+id/nav_analytics"
+        android:icon="@drawable/ic_nav_analytics"
+        android:title="Análisis" />
+    <item
+        android:id="@+id/nav_pro"
+        android:icon="@drawable/ic_nav_pro"
+        android:title="Pro / Respaldos" />
+</menu>
