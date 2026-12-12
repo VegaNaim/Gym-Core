@@ -13,7 +13,7 @@ import java.util.Map;
 
 @Database(
         entities = {RoutineEntity.class, WorkoutSessionEntity.class, SetLogEntity.class},
-        version = 6,
+        version = 7,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -73,7 +73,8 @@ public abstract class AppDatabase extends RoomDatabase {
                     .addMigrations(
                             Migrations.MIGRATION_3_4,
                             Migrations.MIGRATION_4_5,
-                            Migrations.MIGRATION_5_6
+                            Migrations.MIGRATION_5_6,
+                            Migrations.MIGRATION_6_7
                     )
                     .build();
             instances.put(databaseName, database);
