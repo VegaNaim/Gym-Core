@@ -37,6 +37,12 @@ public interface RoutineDao {
     @Query("UPDATE routines SET name = :name, exercise_names = :exerciseNames, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void update(long id, String name, String exerciseNames, long updatedAt);
 
+    @Query("UPDATE routines SET name = :name, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateName(long id, String name, long updatedAt);
+
+    @Query("UPDATE routines SET exercise_names = :exerciseNames, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateExerciseNames(long id, String exerciseNames, long updatedAt);
+
     @Query("UPDATE routines SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void markDeleted(long id, long updatedAt);
 }

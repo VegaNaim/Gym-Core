@@ -15,60 +15,34 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.repository.FirebaseSyncManager;
 import com.gymcore.app.models.Routine;
-import com.gymcore.app.util.BackupManager;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
+import com.gymcore.app.utils.BottomNavigationHelper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class MainActivity extends AppCompatActivity {
 
-    private BackupManager backupManager;
     private MainViewModel viewModel;
     private LinearLayout layoutRoutinesContainer;
     private TextView tvUnitIndicator;
     private String currentUnit;
     private FirebaseSyncManager syncManager;
-    private ActivityResultLauncher<String> createJsonDocument;
-    private ActivityResultLauncher<String> createCsvDocument;
-    private ActivityResultLauncher<String[]> openJsonDocument;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        createJsonDocument = registerForActivityResult(
-                new ActivityResultContracts.CreateDocument("application/json"),
-                uri -> {
-                    if (uri != null) {
-                        backupManager.exportJson(uri, this::showBackupResult);
-                    }
-                });
-        createCsvDocument = registerForActivityResult(
-                new ActivityResultContracts.CreateDocument("text/csv"),
-                uri -> {
-                    if (uri != null) {
-                        backupManager.exportCsv(uri, this::showBackupResult);
-                    }
-                });
-        openJsonDocument = registerForActivityResult(
-                new ActivityResultContracts.OpenDocument(),
-                uri -> {
-                    if (uri != null) {
-                        backupManager.importJson(uri, this::showBackupResult);
-                    }
-                });
         setContentView(R.layout.activity_main);
         UiHelper.applyNotchSafePadding(this, findViewById(R.id.rootMain));
 
@@ -80,7 +54,6 @@ public class MainActivity extends AppCompatActivity {
             finish();
             return;
         }
-        backupManager = new BackupManager(getApplication());
         syncManager = FirebaseSyncManager.getInstance(this, user.getUid());
 
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
@@ -90,11 +63,7 @@ public class MainActivity extends AppCompatActivity {
         tvUnitIndicator = findViewById(R.id.tvUnitIndicator);
         layoutRoutinesContainer = findViewById(R.id.layoutRoutinesContainer);
         ImageView ivMainLogo = findViewById(R.id.ivMainLogo);
-        Button btnBack = findViewById(R.id.btnBack);
-        Button btnForward = findViewById(R.id.btnForward);
         Button btnToggleUnit = findViewById(R.id.btnToggleUnit);
-        Button btnBackups = findViewById(R.id.btnBackups);
-        Button btnNutrition = findViewById(R.id.btnNutrition);
         Button btnNewRoutine = findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = findViewById(R.id.btnFreeSession);
         Button btnSignOut = findViewById(R.id.btnSignOut);
@@ -103,19 +72,7 @@ public class MainActivity extends AppCompatActivity {
 
         ivMainLogo.setOnClickListener(v -> UiHelper.vibrateClick(this));
 
-        // Flecha izquierda (<): animación hacia la izquierda
-        btnBack.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            startActivity(new Intent(MainActivity.this, AnalyticsActivity.class));
-            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
-        });
-
-        // Flecha derecha (>): animación hacia la derecha
-        btnForward.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            startActivity(new Intent(MainActivity.this, AnalyticsActivity.class));
-            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left);
-        });
+        BottomNavigationHelper.setup(this, R.id.nav_workout);
 
         btnToggleUnit.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
@@ -126,15 +83,6 @@ public class MainActivity extends AppCompatActivity {
             updateUnitLabel();
             Toast.makeText(this, "Sistema cambiado a " + currentUnit, Toast.LENGTH_SHORT).show();
         });
-        btnBackups.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            showBackupOptions();
-        });
-        btnNutrition.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            startActivity(new Intent(this, NutritionActivity.class));
-        });
-
         btnNewRoutine.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             showCreateRoutineDialog();
@@ -173,43 +121,6 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateUnitLabel() {
         tvUnitIndicator.setText("Unidad activa: " + currentUnit);
-    }
-
-    private void showBackupOptions() {
-        new AlertDialog.Builder(this)
-                .setTitle("Respaldos / Ajustes")
-                .setItems(new String[]{"Exportar JSON", "Exportar CSV", "Importar JSON"},
-                        (dialog, selected) -> {
-                            if (selected == 0) {
-                                createJsonDocument.launch("gym-core-backup.json");
-                            } else if (selected == 1) {
-                                createCsvDocument.launch("gym-core-entrenamientos.csv");
-                            } else {
-                                openJsonDocument.launch(new String[]{"application/json"});
-                            }
-                        })
-                .setNegativeButton("Cerrar", null)
-                .show();
-    }
-
-    private void showBackupResult(BackupManager.Summary summary, Exception error) {
-        if (isFinishing()) {
-            return;
-        }
-        if (error != null) {
-            new AlertDialog.Builder(this)
-                    .setTitle("No se pudo completar el respaldo")
-                    .setMessage(error.getMessage() == null
-                            ? "Ocurrió un error al procesar el archivo." : error.getMessage())
-                    .setPositiveButton("Aceptar", null)
-                    .show();
-            return;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("Respaldo completado")
-                .setMessage("Rutinas: " + summary.routines + "\nSesiones: " + summary.sessions)
-                .setPositiveButton("Aceptar", null)
-                .show();
     }
 
     private void showCreateRoutineDialog() {
@@ -268,6 +179,69 @@ public class MainActivity extends AppCompatActivity {
         builder.show();
     }
 
+    private void showEditRoutineNameDialog(long routineId, String currentName, TextView titleView) {
+        showEditNameDialog("Editar rutina", currentName, updatedName -> {
+            if (!updatedName.equals(currentName)) {
+                viewModel.updateRoutineName(routineId, updatedName);
+                titleView.setText(updatedName);
+                titleView.setContentDescription("Editar nombre de rutina " + updatedName);
+                Toast.makeText(this, "Rutina actualizada", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void showEditRoutineExerciseDialog(long routineId, String currentName,
+                                               TextView exerciseView) {
+        showEditNameDialog("Editar ejercicio", currentName, updatedName -> {
+            if (!updatedName.equals(currentName)) {
+                viewModel.renameRoutineExercise(routineId, currentName, updatedName);
+                exerciseView.setText(updatedName);
+                exerciseView.setContentDescription("Editar ejercicio " + updatedName);
+                Toast.makeText(this, "Ejercicio actualizado", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void showEditNameDialog(String title, String currentName, Consumer<String> onSave) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(currentName);
+        input.setSelection(input.length());
+        input.setHint("Nombre");
+        input.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout container = new LinearLayout(this);
+        container.setPadding(dp(24), dp(8), dp(24), dp(4));
+        container.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(container)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            input.requestFocus();
+            input.postDelayed(() -> {
+                if (!isFinishing() && dialog.isShowing()) {
+                    ((android.view.inputmethod.InputMethodManager) getSystemService(
+                            INPUT_METHOD_SERVICE)).showSoftInput(input,
+                            android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                }
+            }, 150);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String updatedName = input.getText().toString().trim();
+                if (updatedName.isEmpty()) {
+                    input.setError("Escribe un nombre");
+                    return;
+                }
+                onSave.accept(updatedName);
+                dialog.dismiss();
+            });
+        });
+        dialog.show();
+    }
+
     private void renderRoutines(List<RoutineEntity> entities) {
         layoutRoutinesContainer.removeAllViews();
         List<Routine> routines = new ArrayList<>();
@@ -298,7 +272,7 @@ public class MainActivity extends AppCompatActivity {
         for (Routine routine : routines) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_dark));
+            card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_rounded));
             card.setPadding(36, 28, 36, 28);
 
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
@@ -315,11 +289,29 @@ public class MainActivity extends AppCompatActivity {
             tvTitle.setTextSize(17f);
             tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
             tvTitle.setPadding(0, 0, 0, 18);
+            tvTitle.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_edit, 0);
+            tvTitle.setCompoundDrawablePadding(dp(8));
+            tvTitle.setContentDescription("Editar nombre de rutina " + routine.name);
+            tvTitle.setOnClickListener(v -> showEditRoutineNameDialog(routine.id, routine.name, tvTitle));
+
+            for (String exerciseName : routine.exerciseNames) {
+                TextView exerciseView = new TextView(this);
+                exerciseView.setText(exerciseName);
+                exerciseView.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+                exerciseView.setTextSize(13f);
+                exerciseView.setPadding(0, 0, 0, dp(6));
+                exerciseView.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_edit, 0);
+                exerciseView.setCompoundDrawablePadding(dp(6));
+                exerciseView.setContentDescription("Editar ejercicio " + exerciseName);
+                exerciseView.setOnClickListener(v -> showEditRoutineExerciseDialog(
+                        routine.id, exerciseName, exerciseView));
+                card.addView(exerciseView);
+            }
 
             LinearLayout cardActions = new LinearLayout(this);
             cardActions.setOrientation(LinearLayout.HORIZONTAL);
 
-            Button btnStart = new Button(this);
+            MaterialButton btnStart = new MaterialButton(this);
             btnStart.setText("Iniciar sesión");
             btnStart.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.navy_primary));
             btnStart.setTextColor(ContextCompat.getColor(this, R.color.text_white));
@@ -336,7 +328,7 @@ public class MainActivity extends AppCompatActivity {
                 );
             });
 
-            Button btnDelete = new Button(this);
+            MaterialButton btnDelete = new MaterialButton(this);
             btnDelete.setText("Eliminar");
             btnDelete.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
             btnDelete.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));
@@ -371,5 +363,9 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra("session_name", sessionName);
         intent.putStringArrayListExtra("exercises", exercises);
         startActivity(intent);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

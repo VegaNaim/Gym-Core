@@ -33,4 +33,12 @@ public class MainViewModel extends AndroidViewModel {
     public void deleteRoutine(long routineId) {
         repository.deleteRoutine(routineId);
     }
+
+    public void updateRoutineName(long routineId, String name) {
+        repository.updateRoutineName(routineId, name);
+    }
+
+    public void renameRoutineExercise(long routineId, String oldName, String newName) {
+        repository.renameRoutineExercise(routineId, oldName, newName);
+    }
 }

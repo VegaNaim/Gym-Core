@@ -19,11 +19,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.util.NutritionCalculator;
 import com.gymcore.app.utils.UiHelper;
+import com.gymcore.app.utils.BottomNavigationHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -81,7 +83,7 @@ public class NutritionActivity extends AppCompatActivity {
             renderProgress();
         });
 
-        findViewById(R.id.btnNutritionBack).setOnClickListener(v -> finish());
+        BottomNavigationHelper.setup(this, R.id.nav_nutrition);
         findViewById(R.id.btnPreviousDay).setOnClickListener(v -> changeSelectedDate(-1));
         findViewById(R.id.btnNextDay).setOnClickListener(v -> changeSelectedDate(1));
         findViewById(R.id.btnToday).setOnClickListener(v -> selectRelativeDay(0));
@@ -169,7 +171,7 @@ public class NutritionActivity extends AppCompatActivity {
             LinearLayout section = new LinearLayout(this);
             section.setOrientation(LinearLayout.VERTICAL);
             section.setPadding(16, 12, 16, 12);
-            section.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_dark));
+            section.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_rounded));
             LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             sectionParams.setMargins(0, 0, 0, 12);
@@ -185,7 +187,7 @@ public class NutritionActivity extends AppCompatActivity {
             heading.addView(title, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-            Button addButton = new Button(this);
+            MaterialButton addButton = new MaterialButton(this);
             addButton.setText("+ Agregar");
             addButton.setTextSize(11);
             addButton.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.navy_primary));
@@ -234,11 +236,11 @@ public class NutritionActivity extends AppCompatActivity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.END);
-        Button edit = new Button(this);
+        MaterialButton edit = new MaterialButton(this);
         edit.setText("Editar");
         edit.setTextSize(11);
         edit.setOnClickListener(v -> showMealDialog(MealType.valueOf(meal.mealType), meal));
-        Button delete = new Button(this);
+        MaterialButton delete = new MaterialButton(this);
         delete.setText("Eliminar");
         delete.setTextSize(11);
         delete.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));

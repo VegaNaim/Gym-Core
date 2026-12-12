@@ -1,16 +1,21 @@
 package com.gymcore.app;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ProductDetails;
 import com.gymcore.app.billing.BillingManager;
+import com.gymcore.app.util.BackupManager;
+import com.gymcore.app.utils.BottomNavigationHelper;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import java.util.HashMap;
@@ -23,22 +28,42 @@ public class ProUpgradeActivity extends AppCompatActivity {
     private Button btnYearly;
     private TextView tvBillingStatus;
     private final Map<String, ProductDetails> products = new HashMap<>();
+    private BackupManager backupManager;
+    private ActivityResultLauncher<String> createJsonDocument;
+    private ActivityResultLauncher<String> createCsvDocument;
+    private ActivityResultLauncher<String[]> openJsonDocument;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        createJsonDocument = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/json"),
+                uri -> {
+                    if (uri != null) backupManager.exportJson(uri, this::showBackupResult);
+                });
+        createCsvDocument = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("text/csv"),
+                uri -> {
+                    if (uri != null) backupManager.exportCsv(uri, this::showBackupResult);
+                });
+        openJsonDocument = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(),
+                uri -> {
+                    if (uri != null) backupManager.importJson(uri, this::showBackupResult);
+                });
         setContentView(R.layout.activity_pro_upgrade);
+        backupManager = new BackupManager(getApplication());
+        BottomNavigationHelper.setup(this, R.id.nav_pro);
 
         billingManager = BillingManager.getInstance(getApplicationContext());
         btnMonthly = findViewById(R.id.btnSubscribeMonthly);
         btnYearly = findViewById(R.id.btnSubscribeYearly);
         tvBillingStatus = findViewById(R.id.tvBillingStatus);
         Button btnRestore = findViewById(R.id.btnRestorePurchases);
-        Button btnClose = findViewById(R.id.btnCloseProUpgrade);
 
         btnMonthly.setEnabled(false);
         btnYearly.setEnabled(false);
-        btnClose.setOnClickListener(v -> finish());
+        findViewById(R.id.btnOpenBackups).setOnClickListener(v -> showBackupOptions());
         btnRestore.setOnClickListener(v -> billingManager.restorePurchases());
         btnMonthly.setOnClickListener(v -> billingManager.launchSubscriptionPurchase(
                 this, "gymcore_pro_monthly"));
@@ -66,6 +91,41 @@ public class ProUpgradeActivity extends AppCompatActivity {
         }
 
         billingManager.querySubscriptionProducts(this::renderSubscriptionProducts);
+    }
+
+    private void showBackupOptions() {
+        new AlertDialog.Builder(this)
+                .setTitle("Respaldos")
+                .setItems(new String[]{"Exportar JSON", "Exportar CSV", "Importar JSON"},
+                        (dialog, selected) -> {
+                            if (selected == 0) {
+                                createJsonDocument.launch("gym-core-backup.json");
+                            } else if (selected == 1) {
+                                createCsvDocument.launch("gym-core-entrenamientos.csv");
+                            } else {
+                                openJsonDocument.launch(new String[]{"application/json"});
+                            }
+                        })
+                .setNegativeButton("Cerrar", null)
+                .show();
+    }
+
+    private void showBackupResult(BackupManager.Summary summary, Exception error) {
+        if (isFinishing()) return;
+        if (error != null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No se pudo completar el respaldo")
+                    .setMessage(error.getMessage() == null
+                            ? "Ocurrió un error al procesar el archivo." : error.getMessage())
+                    .setPositiveButton("Aceptar", null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Respaldo completado")
+                .setMessage("Rutinas: " + summary.routines + "\nSesiones: " + summary.sessions)
+                .setPositiveButton("Aceptar", null)
+                .show();
     }
 
     private void renderSubscriptionProducts(BillingResult billingResult,
