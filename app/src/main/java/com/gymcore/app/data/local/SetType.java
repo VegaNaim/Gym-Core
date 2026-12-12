@@ -6,7 +6,7 @@ public enum SetType {
     NORMAL("Efectiva"),
     WARMUP("Calentamiento"),
     FAILURE("Al fallo"),
-    DROPSET("Drop Set");
+    DROPSET("Drop set");
 
     private final String label;
 
@@ -15,7 +15,7 @@ public enum SetType {
     }
 
     public String displayName() {
-        return name() + " / " + label;
+        return label;
     }
 
     public SetType next() {

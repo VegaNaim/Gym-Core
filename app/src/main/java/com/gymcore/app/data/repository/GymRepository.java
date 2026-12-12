@@ -435,6 +435,46 @@ public class GymRepository {
         });
     }
 
+    public void updateRoutine(long routineId, String name, List<String> exercises) {
+        String cleanName = name == null ? "" : name.trim();
+        if (cleanName.isEmpty()) {
+            return;
+        }
+        String joinedExercises = joinCleanExercises(exercises);
+        writeExecutor.execute(() -> {
+            long updatedAt = System.currentTimeMillis();
+            database.runInTransaction(() -> {
+                routineDao.update(routineId, cleanName, joinedExercises, updatedAt);
+                workoutSessionDao.updateNamesForRoutine(routineId, cleanName, updatedAt);
+            });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateRoutineExercises(long routineId, List<String> exercises) {
+        String joinedExercises = joinCleanExercises(exercises);
+        writeExecutor.execute(() -> {
+            long updatedAt = System.currentTimeMillis();
+            routineDao.updateExerciseNames(routineId, joinedExercises, updatedAt);
+            syncManager.syncAll(null);
+        });
+    }
+
+    private static String joinCleanExercises(List<String> exercises) {
+        List<String> cleanList = new ArrayList<>();
+        if (exercises != null) {
+            for (String exercise : exercises) {
+                if (exercise != null) {
+                    String clean = exercise.trim();
+                    if (!clean.isEmpty()) {
+                        cleanList.add(clean);
+                    }
+                }
+            }
+        }
+        return String.join(", ", cleanList);
+    }
+
     public void renameRoutineExercise(long routineId, String oldName, String newName) {
         writeExecutor.execute(() -> {
             RoutineEntity routine = routineDao.getById(routineId);

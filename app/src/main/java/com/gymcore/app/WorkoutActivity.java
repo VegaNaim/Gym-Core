@@ -16,14 +16,17 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.text.method.DigitsKeyListener;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,6 +36,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
+import android.view.animation.OvershootInterpolator;
 
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.SetLogEntity;
@@ -64,6 +68,7 @@ public class WorkoutActivity extends AppCompatActivity {
     private String currentUnit;
     private long routineId = -1L;
     private String pendingSessionName;
+    private boolean userModifiedRoutineStructure = false;
     private TextView tvSessionTitle;
     private ActivityResultLauncher<Intent> ringTonePicker;
 
@@ -158,6 +163,7 @@ public class WorkoutActivity extends AppCompatActivity {
         tvSessionTitle = findViewById(R.id.tvSessionTitle);
         tvChronometer = findViewById(R.id.tvChronometer);
         layoutExercisesContainer = findViewById(R.id.layoutExercisesContainer);
+        UiHelper.enableSmoothLayoutTransitions(layoutExercisesContainer);
         layoutRestTimerBar = findViewById(R.id.layoutRestTimerBar);
         tvPrBanner = findViewById(R.id.tvPrBanner);
         tvRestTimer = findViewById(R.id.tvRestTimer);
@@ -176,17 +182,22 @@ public class WorkoutActivity extends AppCompatActivity {
         Button btnPlateCalculator = findViewById(R.id.btnPlateCalculator);
         Button btnTimerSound = findViewById(R.id.btnTimerSound);
 
+        UiHelper.attachPressAnimation(btnBack, btnFinishWorkout, btnAddExercise, btnRestToggle,
+                btnWorkoutUnit, btnPlateCalculator, btnTimerSound);
+
         setupKeyboardAutoHideTimer(rootView);
         setupRestTimerControls(
                 btnRestMinus30, btnRestMinus, btnRestMinus5,
                 btnRestPlus5, btnRestPlus, btnRestPlus30
         );
 
-        btnWorkoutUnit.setText(currentUnit);
-        tvSessionTitle.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_edit, 0);
-        tvSessionTitle.setCompoundDrawablePadding(dp(6));
-        tvSessionTitle.setContentDescription("Editar nombre de rutina");
-        tvSessionTitle.setOnClickListener(v -> showEditWorkoutNameDialog());
+        btnWorkoutUnit.setText(currentUnit.toLowerCase(Locale.US));
+        tvSessionTitle.setContentDescription("Toca para editar el nombre de la sesión");
+        UiHelper.attachPressAnimation(tvSessionTitle);
+        tvSessionTitle.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            showEditWorkoutNameDialog();
+        });
         btnTimerSound.setOnClickListener(v -> showTimerSoundOptions());
         btnPlateCalculator.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
@@ -199,12 +210,12 @@ public class WorkoutActivity extends AppCompatActivity {
                     ? UnitConverter.UNIT_LB
                     : UnitConverter.UNIT_KG;
             UnitConverter.setPreferredUnit(this, currentUnit);
-            btnWorkoutUnit.setText(currentUnit);
+            btnWorkoutUnit.setText(currentUnit.toLowerCase(Locale.US));
 
             for (UnitRefreshListener listener : unitRefreshListeners) {
                 listener.onUnitChanged(oldUnit, currentUnit);
             }
-            Toast.makeText(this, "Unidad cambiada a " + currentUnit, Toast.LENGTH_SHORT).show();
+            UiHelper.showToast(this, "Unidad cambiada a " + currentUnit.toLowerCase(Locale.US));
         });
 
         String sessionName = getIntent().getStringExtra("session_name");
@@ -239,7 +250,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 }
             });
             for (String exercise : initialExercises) {
-                loadExerciseBlock(exercise, "90s");
+                loadExerciseBlock(exercise, "90");
             }
             if (finishPending) {
                 saveAndCloseSession();
@@ -260,7 +271,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
         btnFinishWorkout.setOnClickListener(v -> {
             UiHelper.vibrateSuccess(this);
-            finishAndSaveSession();
+            handleFinishWorkoutRequested();
         });
     }
 
@@ -285,7 +296,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 .setMessage("Puedes guardar y terminar tu avance actual o seguir entrenando.")
                 .setPositiveButton("Guardar y salir", (d, w) -> {
                     UiHelper.vibrateSuccess(this);
-                    finishAndSaveSession();
+                    handleFinishWorkoutRequested();
                 })
                 .setNeutralButton("Seguir", (d, w) -> UiHelper.vibrateClick(this))
                 .setNegativeButton("Descartar", (d, w) -> {
@@ -454,9 +465,8 @@ public class WorkoutActivity extends AppCompatActivity {
             if (previous != null) {
                 previousSetsByExercise.put(updatedName, previous);
             }
-            if (routineId > 0) {
-                viewModel.renameRoutineExercise(routineId, oldName, updatedName);
-            } else if (sessionId > 0) {
+            userModifiedRoutineStructure = true;
+            if (sessionId > 0) {
                 viewModel.renameSessionExercise(sessionId, oldName, updatedName);
             }
         });
@@ -556,14 +566,14 @@ public class WorkoutActivity extends AppCompatActivity {
         updateRestDisplay(restRemainingMillis);
         if (isRestRunning) {
             btnRestToggle.setText("Pausar");
-            tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+            tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         } else if (state.paused) {
             btnRestToggle.setText("Seguir");
-            tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+            tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         } else {
             btnRestToggle.setText("Iniciar");
             tvRestTimer.setTextColor(ContextCompat.getColor(this,
-                    restRemainingMillis == 0L ? R.color.positive_gain : R.color.pastel_gray));
+                    restRemainingMillis == 0L ? R.color.positive_gain : R.color.text_secondary));
         }
         if (wasRunning && restRemainingMillis == 0L) {
             Toast.makeText(this, "¡Descanso terminado! Siguiente serie", Toast.LENGTH_SHORT).show();
@@ -596,6 +606,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                     layoutExercisesContainer.removeViewAt(fromIdx);
                     layoutExercisesContainer.addView(draggedExerciseView, toIdx);
+                    userModifiedRoutineStructure = true;
                 }
                 return true;
             } else if (action == DragEvent.ACTION_DROP || action == DragEvent.ACTION_DRAG_ENDED) {
@@ -672,15 +683,26 @@ public class WorkoutActivity extends AppCompatActivity {
 
         final EditText etExercise = new EditText(this);
         etExercise.setHint("Ejemplo. Press inclinado con mancuerna");
-        etExercise.setTextColor(Color.WHITE);
+        etExercise.setTextColor(ContextCompat.getColor(this, R.color.text_white));
         etExercise.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        etExercise.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        etExercise.setPadding(dp(12), dp(10), dp(12), dp(10));
         etExercise.setOnClickListener(v -> UiHelper.vibrateClick(this));
 
         final EditText etRest = new EditText(this);
-        etRest.setHint("Descanso del ejercicio (Ejemplo: 90s, 2m, 1:30)");
-        etRest.setText("90s");
-        etRest.setTextColor(Color.WHITE);
+        etRest.setHint("Descanso en segundos (ej. 90)");
+        etRest.setText("90");
+        etRest.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etRest.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        etRest.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+        etRest.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         etRest.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        etRest.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        etRest.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams restParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        restParams.setMargins(0, dp(10), 0, 0);
+        etRest.setLayoutParams(restParams);
         etRest.setOnClickListener(v -> UiHelper.vibrateClick(this));
 
         container.addView(etExercise);
@@ -690,9 +712,10 @@ public class WorkoutActivity extends AppCompatActivity {
         builder.setPositiveButton("Agregar", (dialog, which) -> {
             UiHelper.vibrateSuccess(this);
             String name = etExercise.getText().toString().trim();
-            String restVal = etRest.getText().toString().trim();
-            if (restVal.isEmpty()) restVal = "90s";
+            String restVal = etRest.getText().toString().replaceAll("[^0-9]", "").trim();
+            if (restVal.isEmpty()) restVal = "90";
             if (!name.isEmpty()) {
+                userModifiedRoutineStructure = true;
                 loadExerciseBlock(name, restVal);
             }
         });
@@ -708,6 +731,7 @@ public class WorkoutActivity extends AppCompatActivity {
     private void addExerciseBlock(String exerciseName, String initialRest, List<SetLog> previousSets) {
         final String[] activeExerciseName = {exerciseName};
         final LinearLayout card = new LinearLayout(this);
+        card.setTag(activeExerciseName);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_rounded));
         card.setPadding(dp(10), dp(12), dp(10), dp(12));
@@ -727,26 +751,32 @@ public class WorkoutActivity extends AppCompatActivity {
         TextView tvDragHandle = new TextView(this);
         tvDragHandle.setText("☰");
         tvDragHandle.setTextSize(15f);
-        tvDragHandle.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        tvDragHandle.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         tvDragHandle.setPadding(dp(4), 0, dp(6), 0);
 
         TextView tvExName = new TextView(this);
         tvExName.setText(activeExerciseName[0]);
-        tvExName.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+        tvExName.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         tvExName.setTextSize(16f);
         tvExName.setTypeface(tvExName.getTypeface(), Typeface.BOLD);
         tvExName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        tvExName.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_edit, 0);
-        tvExName.setCompoundDrawablePadding(dp(6));
-        tvExName.setContentDescription("Editar nombre del ejercicio " + exerciseName);
-        tvExName.setOnClickListener(v -> showEditExerciseNameDialog(activeExerciseName, tvExName));
+        tvExName.setContentDescription("Toca para editar el nombre del ejercicio " + exerciseName);
+        UiHelper.attachPressAnimation(tvExName);
+        tvExName.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            showEditExerciseNameDialog(activeExerciseName, tvExName);
+        });
 
         MaterialButton btnDeleteExercise = new MaterialButton(this);
+        btnDeleteExercise.setAllCaps(false);
         btnDeleteExercise.setText("- Quitar");
-        btnDeleteExercise.setTextSize(10.5f);
-        btnDeleteExercise.setPadding(dp(6), 0, dp(6), 0);
-        btnDeleteExercise.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
+        btnDeleteExercise.setTextSize(12f);
+        btnDeleteExercise.setPadding(dp(8), 0, dp(8), 0);
+        btnDeleteExercise.setCornerRadius(dp(12));
+        btnDeleteExercise.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
         btnDeleteExercise.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));
+        btnDeleteExercise.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnDeleteExercise.setStrokeWidth(dp(1));
         btnDeleteExercise.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
         btnDeleteExercise.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
@@ -755,6 +785,7 @@ public class WorkoutActivity extends AppCompatActivity {
                     .setMessage("¿Quitar \"" + activeExerciseName[0] + "\" de esta sesión?")
                     .setPositiveButton("Quitar", (d, w) -> {
                         UiHelper.vibrateSuccess(this);
+                        userModifiedRoutineStructure = true;
                         layoutExercisesContainer.removeView(card);
                     })
                     .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this))
@@ -774,21 +805,31 @@ public class WorkoutActivity extends AppCompatActivity {
         restRow.setPadding(0, 0, 0, dp(8));
 
         TextView tvRestLabel = new TextView(this);
-        tvRestLabel.setText("Descanso general del ejercicio:");
-        tvRestLabel.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
-        tvRestLabel.setTextSize(11.5f);
+        tvRestLabel.setText("Descanso general (seg):");
+        tvRestLabel.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        tvRestLabel.setTextSize(12f);
         tvRestLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        String cleanRestDigits = initialRest == null ? "90" : initialRest.replaceAll("[^0-9]", "");
+        if (cleanRestDigits.isEmpty()) {
+            cleanRestDigits = "90";
+        } else if (cleanRestDigits.length() > 3) {
+            cleanRestDigits = cleanRestDigits.substring(0, 3);
+        }
+
         final EditText etExerciseRest = new EditText(this);
-        etExerciseRest.setText(initialRest);
-        etExerciseRest.setHint("90s / 2m");
+        etExerciseRest.setText(cleanRestDigits);
+        etExerciseRest.setHint("90");
         etExerciseRest.setSingleLine(true);
+        etExerciseRest.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etExerciseRest.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        etExerciseRest.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
         etExerciseRest.setGravity(Gravity.CENTER);
-        etExerciseRest.setTextColor(Color.WHITE);
+        etExerciseRest.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         etExerciseRest.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
-        etExerciseRest.setTextSize(11.5f);
+        etExerciseRest.setTextSize(13f);
         etExerciseRest.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
-        etExerciseRest.setLayoutParams(new LinearLayout.LayoutParams(dp(84), dp(40)));
+        etExerciseRest.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(40)));
         etExerciseRest.setOnClickListener(v -> UiHelper.vibrateClick(this));
 
         restRow.addView(tvRestLabel);
@@ -801,18 +842,19 @@ public class WorkoutActivity extends AppCompatActivity {
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setPadding(dp(2), 0, dp(2), dp(4));
 
-        final TextView tvUnitHeader = makeHeaderText(currentUnit, 1.05f);
-        headerRow.addView(makeHeaderText("SERIE", 0.65f));
-        headerRow.addView(makeHeaderText("ANT.", 1.0f));
+        final TextView tvUnitHeader = makeHeaderText(currentUnit.toLowerCase(Locale.US), 1.05f);
+        headerRow.addView(makeHeaderText("Serie", 0.65f));
+        headerRow.addView(makeHeaderText("Ant.", 1.0f));
         headerRow.addView(tvUnitHeader);
-        headerRow.addView(makeHeaderText("REPS", 0.9f));
+        headerRow.addView(makeHeaderText("Reps", 0.9f));
         headerRow.addView(makeHeaderText("✓", 0.7f));
         card.addView(headerRow);
 
-        unitRefreshListeners.add((oldUnit, newUnit) -> tvUnitHeader.setText(newUnit));
+        unitRefreshListeners.add((oldUnit, newUnit) -> tvUnitHeader.setText(newUnit.toLowerCase(Locale.US)));
 
         LinearLayout setsContainer = new LinearLayout(this);
         setsContainer.setOrientation(LinearLayout.VERTICAL);
+        UiHelper.enableSmoothLayoutTransitions(setsContainer);
         card.addView(setsContainer);
 
         int initialRows = Math.max(3, previousSets.size());
@@ -825,10 +867,14 @@ public class WorkoutActivity extends AppCompatActivity {
         actionsRow.setPadding(0, dp(6), 0, 0);
 
         MaterialButton btnAddSet = new MaterialButton(this);
+        btnAddSet.setAllCaps(false);
         btnAddSet.setText("+ Agregar");
-        btnAddSet.setTextSize(12f);
-        btnAddSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.navy_primary));
-        btnAddSet.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+        btnAddSet.setTextSize(13f);
+        btnAddSet.setCornerRadius(dp(12));
+        btnAddSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
+        btnAddSet.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
+        btnAddSet.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnAddSet.setStrokeWidth(dp(1));
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(0, dp(38), 1f);
         addParams.setMargins(0, 0, dp(6), 0);
         btnAddSet.setLayoutParams(addParams);
@@ -838,10 +884,14 @@ public class WorkoutActivity extends AppCompatActivity {
         });
 
         MaterialButton btnRemoveSet = new MaterialButton(this);
+        btnRemoveSet.setAllCaps(false);
         btnRemoveSet.setText("- Quitar");
-        btnRemoveSet.setTextSize(12f);
-        btnRemoveSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
-        btnRemoveSet.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        btnRemoveSet.setTextSize(13f);
+        btnRemoveSet.setCornerRadius(dp(12));
+        btnRemoveSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
+        btnRemoveSet.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));
+        btnRemoveSet.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnRemoveSet.setStrokeWidth(dp(1));
         btnRemoveSet.setLayoutParams(new LinearLayout.LayoutParams(dp(106), dp(38)));
         btnRemoveSet.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
@@ -857,6 +907,7 @@ public class WorkoutActivity extends AppCompatActivity {
             }
         });
 
+        UiHelper.attachPressAnimation(btnAddSet, btnRemoveSet);
         actionsRow.addView(btnAddSet);
         actionsRow.addView(btnRemoveSet);
         card.addView(actionsRow);
@@ -961,15 +1012,20 @@ public class WorkoutActivity extends AppCompatActivity {
                 0.9f
         );
 
-        final MaterialButton btnCheck = new MaterialButton(this);
-        btnCheck.setText("✓");
-        btnCheck.setTextSize(14f);
-        btnCheck.setPadding(0, 0, 0, 0);
-        btnCheck.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
-        btnCheck.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        final FrameLayout checkTapContainer = new FrameLayout(this);
         LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(0, dp(36), 0.7f);
         checkParams.setMargins(dp(3), 0, 0, 0);
-        btnCheck.setLayoutParams(checkParams);
+        checkTapContainer.setLayoutParams(checkParams);
+        checkTapContainer.setClickable(true);
+        checkTapContainer.setFocusable(true);
+        checkTapContainer.setContentDescription("Completar serie");
+
+        final View checkBoxView = new View(this);
+        checkBoxView.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_checkbox_selector));
+        FrameLayout.LayoutParams checkIconParams = new FrameLayout.LayoutParams(dp(26), dp(26));
+        checkIconParams.gravity = Gravity.CENTER;
+        checkBoxView.setLayoutParams(checkIconParams);
+        checkTapContainer.addView(checkBoxView);
 
         final boolean[] isCompleted = {false};
         final SetType[] selectedSetType = {SetType.NORMAL};
@@ -984,8 +1040,8 @@ public class WorkoutActivity extends AppCompatActivity {
 
         TextView tvSetType = new TextView(this);
         tvSetType.setText(selectedSetType[0].displayName());
-        tvSetType.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
-        tvSetType.setTextSize(10f);
+        tvSetType.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        tvSetType.setTextSize(12f);
         tvSetType.setGravity(Gravity.CENTER_VERTICAL);
         tvSetType.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -993,8 +1049,8 @@ public class WorkoutActivity extends AppCompatActivity {
 
         TextView tvPrBadge = new TextView(this);
         tvPrBadge.setText("🏆 PR");
-        tvPrBadge.setTextColor(ContextCompat.getColor(this, R.color.positive_gain));
-        tvPrBadge.setTextSize(10f);
+        tvPrBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_pro));
+        tvPrBadge.setTextSize(12f);
         tvPrBadge.setTypeface(tvPrBadge.getTypeface(), Typeface.BOLD);
         tvPrBadge.setVisibility(View.GONE);
 
@@ -1010,13 +1066,13 @@ public class WorkoutActivity extends AppCompatActivity {
             }
         });
 
-        btnCheck.setOnClickListener(v -> {
+        checkTapContainer.setOnClickListener(v -> {
             if (!isCompleted[0]) {
                 String wStr = etWeight.getText().toString().trim();
                 String rStr = etReps.getText().toString().trim();
                 if (wStr.isEmpty() || rStr.isEmpty()) {
                     UiHelper.vibrateClick(this);
-                    Toast.makeText(this, "Ingresa peso y reps", Toast.LENGTH_SHORT).show();
+                    UiHelper.showToast(this, "Ingresa peso y reps");
                     return;
                 }
                 double inputWeight;
@@ -1026,12 +1082,12 @@ public class WorkoutActivity extends AppCompatActivity {
                     reps = Integer.parseInt(rStr);
                 } catch (NumberFormatException e) {
                     UiHelper.vibrateClick(this);
-                    Toast.makeText(this, "Número inválido", Toast.LENGTH_SHORT).show();
+                    UiHelper.showToast(this, "Número inválido");
                     return;
                 }
                 if (inputWeight <= 0 || reps <= 0) {
                     UiHelper.vibrateClick(this);
-                    Toast.makeText(this, "Deben ser mayores a 0", Toast.LENGTH_SHORT).show();
+                    UiHelper.showToast(this, "Deben ser mayores a 0");
                     return;
                 }
 
@@ -1059,12 +1115,22 @@ public class WorkoutActivity extends AppCompatActivity {
                 etWeight.setEnabled(false);
                 etReps.setEnabled(false);
                 GradientDrawable completedBackground = new GradientDrawable();
-                completedBackground.setColor(Color.parseColor("#142E28"));
+                completedBackground.setColor(ContextCompat.getColor(this, R.color.completed_set_bg));
                 completedBackground.setCornerRadius(dp(12));
-                completedBackground.setStroke(dp(1), Color.parseColor("#285444"));
+                completedBackground.setStroke(dp(1), ContextCompat.getColor(this, R.color.completed_set_border));
                 row.setBackground(completedBackground);
-                btnCheck.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.positive_gain));
-                btnCheck.setTextColor(ContextCompat.getColor(this, R.color.bg_dark));
+                checkBoxView.setSelected(true);
+                checkBoxView.animate()
+                        .scaleX(1.18f)
+                        .scaleY(1.18f)
+                        .setDuration(90L)
+                        .withEndAction(() -> checkBoxView.animate()
+                                .scaleX(1.0f)
+                                .scaleY(1.0f)
+                                .setDuration(140L)
+                                .setInterpolator(new OvershootInterpolator(1.4f))
+                                .start())
+                        .start();
 
                 long restMillis = parseRestToMillis(etExerciseRest.getText().toString());
                 defaultRestMillis = restMillis;
@@ -1080,8 +1146,17 @@ public class WorkoutActivity extends AppCompatActivity {
                 etWeight.setEnabled(true);
                 etReps.setEnabled(true);
                 row.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_rounded));
-                btnCheck.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
-                btnCheck.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+                checkBoxView.setSelected(false);
+                checkBoxView.animate()
+                        .scaleX(0.9f)
+                        .scaleY(0.9f)
+                        .setDuration(80L)
+                        .withEndAction(() -> checkBoxView.animate()
+                                .scaleX(1.0f)
+                                .scaleY(1.0f)
+                                .setDuration(120L)
+                                .start())
+                        .start();
             }
         });
 
@@ -1101,7 +1176,7 @@ public class WorkoutActivity extends AppCompatActivity {
         inputRow.addView(tvPrev);
         inputRow.addView(etWeight);
         inputRow.addView(etReps);
-        inputRow.addView(btnCheck);
+        inputRow.addView(checkTapContainer);
         statusRow.addView(tvSetType);
         statusRow.addView(tvPrBadge);
         row.addView(inputRow);
@@ -1324,13 +1399,23 @@ public class WorkoutActivity extends AppCompatActivity {
         editW.setText(etWeight.getText().toString());
         editW.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         editW.setHint("Peso (" + currentUnit + ")");
-        editW.setTextColor(Color.WHITE);
+        editW.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+        editW.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        editW.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        editW.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         final EditText editR = new EditText(this);
         editR.setText(etReps.getText().toString());
         editR.setInputType(InputType.TYPE_CLASS_NUMBER);
         editR.setHint("Repeticiones");
-        editR.setTextColor(Color.WHITE);
+        editR.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+        editR.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        editR.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        editR.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams editRParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        editRParams.setMargins(0, dp(10), 0, 0);
+        editR.setLayoutParams(editRParams);
 
         box.addView(editW);
         box.addView(editR);
@@ -1370,7 +1455,7 @@ public class WorkoutActivity extends AppCompatActivity {
         et.setInputType(inputType);
         et.setSingleLine(true);
         et.setGravity(Gravity.CENTER);
-        et.setTextColor(Color.WHITE);
+        et.setTextColor(ContextCompat.getColor(this, R.color.text_white));
         et.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
         et.setTextSize(12.5f);
         et.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
@@ -1391,6 +1476,99 @@ public class WorkoutActivity extends AppCompatActivity {
         viewModel.deleteSet(setId);
     }
 
+    private void handleFinishWorkoutRequested() {
+        if (routineId > 0 && userModifiedRoutineStructure) {
+            showUpdateRoutineOnFinishDialog();
+            return;
+        }
+        finishAndSaveSession();
+    }
+
+    private List<String> getCurrentExerciseNames() {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < layoutExercisesContainer.getChildCount(); i++) {
+            View child = layoutExercisesContainer.getChildAt(i);
+            Object tag = child.getTag();
+            if (tag instanceof String[]) {
+                String name = ((String[]) tag)[0];
+                if (name != null && !name.trim().isEmpty()) {
+                    names.add(name.trim());
+                }
+            }
+        }
+        return names;
+    }
+
+    private void showUpdateRoutineOnFinishDialog() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(18));
+
+        TextView tvMessage = new TextView(this);
+        tvMessage.setText("Agregaste o modificaste ejercicios durante este entrenamiento. ¿Qué deseas hacer con la plantilla de tu rutina?");
+        tvMessage.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        tvMessage.setTextSize(13.5f);
+        tvMessage.setPadding(0, 0, 0, dp(16));
+        content.addView(tvMessage);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Finalizar entrenamiento")
+                .setView(content)
+                .create();
+
+        MaterialButton btnUpdateAndFinish = createDialogOptionButton(
+                "Actualizar rutina y finalizar", R.color.pastel_blue, R.color.bg_dark, true);
+        btnUpdateAndFinish.setOnClickListener(v -> {
+            UiHelper.vibrateSuccess(this);
+            viewModel.updateRoutineExercises(routineId, getCurrentExerciseNames());
+            dialog.dismiss();
+            finishAndSaveSession();
+        });
+
+        MaterialButton btnFinishOnly = createDialogOptionButton(
+                "Solo finalizar sesión", R.color.btn_secondary_bg, R.color.btn_secondary_text, false);
+        btnFinishOnly.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnFinishOnly.setStrokeWidth(dp(1));
+        btnFinishOnly.setOnClickListener(v -> {
+            UiHelper.vibrateSuccess(this);
+            dialog.dismiss();
+            finishAndSaveSession();
+        });
+
+        MaterialButton btnCancel = createDialogOptionButton(
+                "Cancelar", R.color.surface_elevated, R.color.pastel_gray, false);
+        btnCancel.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            dialog.dismiss();
+        });
+
+        content.addView(btnUpdateAndFinish);
+        content.addView(btnFinishOnly);
+        content.addView(btnCancel);
+
+        dialog.show();
+    }
+
+    private MaterialButton createDialogOptionButton(String label, int bgColorRes, int textColorRes, boolean bold) {
+        MaterialButton button = new MaterialButton(this);
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setTextSize(14f);
+        if (bold) {
+            button.setTypeface(button.getTypeface(), Typeface.BOLD);
+        }
+        button.setCornerRadius(dp(12));
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setBackgroundTintList(ContextCompat.getColorStateList(this, bgColorRes));
+        button.setTextColor(ContextCompat.getColor(this, textColorRes));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        params.setMargins(0, 0, 0, dp(8));
+        button.setLayoutParams(params);
+        return button;
+    }
+
     private void finishAndSaveSession() {
         timerHandler.removeCallbacks(timerRunnable);
         sendRestTimerCommand(RestTimerService.ACTION_STOP, 0L, null);
@@ -1407,8 +1585,18 @@ public class WorkoutActivity extends AppCompatActivity {
         }
         isFinishingSession = true;
         viewModel.finishWorkoutSession(sessionId, elapsedSeconds);
-        Toast.makeText(this, "Sesión guardada (" + UnitConverter.formatDuration(elapsedSeconds) + ")", Toast.LENGTH_SHORT).show();
+        UiHelper.showToast(this, "Sesión guardada (" + UnitConverter.formatDuration(elapsedSeconds) + ")");
         finish();
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_left, R.anim.slide_out_right);
+        } else {
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
+        }
     }
 
     private int dp(int value) {

@@ -7,7 +7,6 @@
     android:layout_height="wrap_content"
     android:background="@color/surface_dark"
     app:itemActiveIndicatorStyle="@style/GymCoreBottomNavigationActiveIndicator"
-    app:itemIconTint="@color/bottom_navigation_tint"
-    app:itemTextColor="@color/bottom_navigation_tint"
+    app:itemTextColor="@color/bottom_navigation_text"
     app:labelVisibilityMode="labeled"
     app:menu="@menu/bottom_navigation_menu" />

@@ -15,5 +15,5 @@
     <item
         android:id="@+id/nav_pro"
         android:icon="@drawable/ic_nav_pro"
-        android:title="Pro / Respaldos" />
+        android:title="Pro" />
 </menu>

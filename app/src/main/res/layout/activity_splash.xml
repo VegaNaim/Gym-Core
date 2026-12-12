@@ -2,36 +2,34 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_dark"
+    android:background="@color/bg_primary"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="32dp">
 
     <ImageView
         android:id="@+id/ivLogo"
-        android:layout_width="130dp"
-        android:layout_height="130dp"
+        android:layout_width="120dp"
+        android:layout_height="120dp"
         android:contentDescription="Logo Gym Core"
         android:src="@drawable/ic_gym_core_logo" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:letterSpacing="0.18"
-        android:text="GYM CORE"
-        android:textColor="@color/text_white"
-        android:textSize="28sp"
+        android:layout_marginTop="18dp"
+        android:text="Gym Core"
+        android:textColor="@color/text_primary"
+        android:textSize="26sp"
         android:textStyle="bold" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:letterSpacing="0.25"
-        android:text="TRACKER"
-        android:textColor="@color/pastel_blue"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:layout_marginTop="4dp"
+        android:fontFamily="sans-serif-medium"
+        android:text="Entrenamiento y progreso"
+        android:textColor="@color/text_muted"
+        android:textSize="12sp" />
 
 </LinearLayout>

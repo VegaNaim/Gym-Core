@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tokens semánticos (Modo Oscuro) -->
+    <color name="bg_primary">#09090B</color>
+    <color name="surface_card">#141417</color>
+    <color name="surface_elevated">#1C1C21</color>
+    <color name="border_subtle">#27272A</color>
+    <color name="text_primary">#FAFAFA</color>
+    <color name="text_secondary">#A1A1AA</color>
+
+    <!-- Aliases compatibles -->
+    <color name="bg_dark">@color/bg_primary</color>
+    <color name="surface_dark">@color/surface_card</color>
+    <color name="navy_primary">@color/border_subtle</color>
+    <color name="pastel_blue">#E4E4E7</color>
+    <color name="pastel_gray">@color/text_secondary</color>
+    <color name="text_white">@color/text_primary</color>
+    <color name="text_secondary_btn">#F4F4F5</color>
+    <color name="text_muted">#71717A</color>
+    <color name="divider_dark">@color/border_subtle</color>
+
+    <!-- Botones secundarios con contraste definido (Modo Oscuro) -->
+    <color name="btn_secondary_bg">#1E1E24</color>
+    <color name="btn_secondary_stroke">#32323B</color>
+    <color name="btn_secondary_text">#F4F4F5</color>
+
+    <!-- Barra de navegación (Modo Oscuro) -->
+    <color name="accent_workout">#38BDF8</color>
+    <color name="accent_nutrition">#34D399</color>
+    <color name="accent_analytics">#A78BFA</color>
+    <color name="accent_pro">#FBBF24</color>
+    <color name="nav_inactive_icon">#71717A</color>
+    <color name="nav_pill_active">#27272A</color>
+
+    <!-- Bordes e indicadores -->
+    <color name="input_border">#323238</color>
+    <color name="positive_gain">#10B981</color>
+    <color name="negative_drop">#FCA5A5</color>
+    <color name="completed_set_bg">#0D261F</color>
+    <color name="completed_set_border">#10B981</color>
+</resources>

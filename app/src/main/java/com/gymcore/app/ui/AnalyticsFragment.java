@@ -1,0 +1,586 @@
+package com.gymcore.app.ui;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
+
+import com.github.mikephil.charting.animation.Easing;
+import com.github.mikephil.charting.charts.BarChart;
+import com.github.mikephil.charting.charts.LineChart;
+import com.github.mikephil.charting.components.Legend;
+import com.github.mikephil.charting.components.XAxis;
+import com.github.mikephil.charting.data.BarData;
+import com.github.mikephil.charting.data.BarDataSet;
+import com.github.mikephil.charting.data.BarEntry;
+import com.github.mikephil.charting.data.Entry;
+import com.github.mikephil.charting.data.LineData;
+import com.github.mikephil.charting.data.LineDataSet;
+import com.github.mikephil.charting.formatter.ValueFormatter;
+import com.google.android.material.button.MaterialButton;
+import com.gymcore.app.AnalyticsViewModel;
+import com.gymcore.app.MainActivity;
+import com.gymcore.app.ProUpgradeActivity;
+import com.gymcore.app.R;
+import com.gymcore.app.billing.BillingManager;
+import com.gymcore.app.billing.EntitlementsManager;
+import com.gymcore.app.models.AnalyticsData;
+import com.gymcore.app.models.ExerciseProgress;
+import com.gymcore.app.models.SetLog;
+import com.gymcore.app.utils.UiHelper;
+import com.gymcore.app.utils.UnitConverter;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+public class AnalyticsFragment extends Fragment {
+
+    private AnalyticsViewModel viewModel;
+    private LinearLayout layoutStatsContainer;
+    private TextView tvAnalyticsUnit;
+    private TextView tvSessionVolumeUnit;
+    private Button btnPeriodToggle;
+    private BarChart chartSessionVolume;
+    private View layoutProAnalyticsLock;
+    private View scrollAnalytics;
+    private String currentUnit;
+    private boolean isProUser;
+    private AnalyticsData latestAnalyticsData;
+
+    private final String[] periods = {"DAY", "WEEK", "MONTH", "YEAR"};
+    private final String[] periodLabels = {"Día", "Semana", "Mes", "Año"};
+    private int currentPeriodIndex = 0;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_analytics, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+
+        viewModel = new ViewModelProvider(this).get(AnalyticsViewModel.class);
+        currentUnit = UnitConverter.getPreferredUnit(requireContext());
+
+        tvAnalyticsUnit = view.findViewById(R.id.tvAnalyticsUnit);
+        tvSessionVolumeUnit = view.findViewById(R.id.tvSessionVolumeUnit);
+        layoutStatsContainer = view.findViewById(R.id.layoutStatsContainer);
+        UiHelper.enableSmoothLayoutTransitions(layoutStatsContainer);
+
+        chartSessionVolume = view.findViewById(R.id.chartSessionVolume);
+        btnPeriodToggle = view.findViewById(R.id.btnPeriodToggle);
+        layoutProAnalyticsLock = view.findViewById(R.id.layoutProAnalyticsLock);
+        scrollAnalytics = view.findViewById(R.id.scrollAnalytics);
+        Button btnUnlock = view.findViewById(R.id.btnUnlockAnalytics);
+        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock);
+
+        viewModel.getAnalyticsData().observe(getViewLifecycleOwner(), data -> {
+            latestAnalyticsData = data;
+            renderAnalyticsData(data);
+        });
+        BillingManager billingManager = BillingManager.getInstance(requireContext().getApplicationContext());
+        billingManager.getIsProUser().observe(getViewLifecycleOwner(), isPro -> {
+            isProUser = Boolean.TRUE.equals(isPro);
+            updatePeriodView();
+        });
+
+        tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
+
+        btnPeriodToggle.setOnClickListener(v -> {
+            UiHelper.vibrateClick(requireContext());
+            currentPeriodIndex = (currentPeriodIndex + 1) % periods.length;
+            updatePeriodView();
+        });
+        btnUnlock.setOnClickListener(v -> openProUpgrade());
+
+        updatePeriodView();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getContext() != null && tvAnalyticsUnit != null) {
+            String preferred = UnitConverter.getPreferredUnit(requireContext());
+            if (!preferred.equals(currentUnit)) {
+                currentUnit = preferred;
+                tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
+                if (latestAnalyticsData != null) {
+                    renderAnalyticsData(latestAnalyticsData);
+                }
+            }
+        }
+    }
+
+    private void updatePeriodView() {
+        String period = periods[currentPeriodIndex];
+        boolean periodAvailable = EntitlementsManager.hasAccess(
+                featureForPeriod(period), isProUser, false);
+        btnPeriodToggle.setText("Periodo: " + periodLabels[currentPeriodIndex]
+                + (periodAvailable ? "  ↻" : "  🔒"));
+        layoutProAnalyticsLock.setVisibility(periodAvailable ? View.GONE : View.VISIBLE);
+        scrollAnalytics.setVisibility(periodAvailable ? View.VISIBLE : View.GONE);
+        if (periodAvailable) {
+            viewModel.setPeriod(period);
+        }
+    }
+
+    private static EntitlementsManager.Feature featureForPeriod(String period) {
+        switch (period) {
+            case "DAY":
+                return EntitlementsManager.Feature.DAY_ANALYTICS;
+            case "WEEK":
+                return EntitlementsManager.Feature.WEEK_ANALYTICS;
+            case "MONTH":
+                return EntitlementsManager.Feature.MONTH_ANALYTICS;
+            case "YEAR":
+                return EntitlementsManager.Feature.YEAR_ANALYTICS;
+            default:
+                throw new IllegalArgumentException("Unknown analytics period: " + period);
+        }
+    }
+
+    private void openProUpgrade() {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).navigateToTab(3);
+        } else if (getContext() != null) {
+            startActivity(new Intent(requireContext(), ProUpgradeActivity.class));
+        }
+    }
+
+    private void renderAnalyticsData(AnalyticsData data) {
+        if (data == null || !isAdded()) {
+            return;
+        }
+        String unitSuffix = UnitConverter.UNIT_KG.equals(currentUnit) ? "kg" : "lb";
+        tvSessionVolumeUnit.setText("Volumen total por sesión • " + unitSuffix + " × reps");
+        renderSessionVolumeChart(data.sessionVolumes, unitSuffix);
+        renderExerciseProgress(data.exerciseProgress);
+    }
+
+    private void renderSessionVolumeChart(List<AnalyticsData.SessionVolume> volumes, String unitSuffix) {
+        Context context = requireContext();
+        int labelColor = ContextCompat.getColor(context, R.color.text_secondary);
+        chartSessionVolume.setNoDataText("Se necesitan al menos dos sesiones para mostrar esta gráfica.");
+        chartSessionVolume.setNoDataTextColor(labelColor);
+        chartSessionVolume.setDescription(null);
+        chartSessionVolume.setDrawGridBackground(false);
+        chartSessionVolume.setDrawBorders(false);
+        chartSessionVolume.setTouchEnabled(true);
+        chartSessionVolume.setScaleEnabled(false);
+        chartSessionVolume.setPinchZoom(false);
+        chartSessionVolume.getAxisRight().setEnabled(false);
+        chartSessionVolume.getAxisLeft().setTextColor(labelColor);
+        chartSessionVolume.getAxisLeft().setTextSize(10f);
+        chartSessionVolume.getAxisLeft().setDrawGridLines(false);
+        chartSessionVolume.getAxisLeft().setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                return String.format(Locale.US, "%.0f", value);
+            }
+        });
+        chartSessionVolume.getXAxis().setPosition(XAxis.XAxisPosition.BOTTOM);
+        chartSessionVolume.getXAxis().setTextColor(labelColor);
+        chartSessionVolume.getXAxis().setTextSize(9f);
+        chartSessionVolume.getXAxis().setDrawGridLines(false);
+        chartSessionVolume.getXAxis().setGranularity(1f);
+        chartSessionVolume.getXAxis().setLabelCount(Math.max(1, Math.min(volumes.size(), 4)), false);
+        chartSessionVolume.getXAxis().setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                int index = Math.round(value);
+                return index >= 0 && index < volumes.size() ? volumes.get(index).date : "";
+            }
+        });
+        chartSessionVolume.getLegend().setEnabled(false);
+        chartSessionVolume.setExtraOffsets(8f, 4f, 8f, 8f);
+
+        if (volumes.size() < 2) {
+            chartSessionVolume.clear();
+            chartSessionVolume.invalidate();
+            return;
+        }
+
+        List<BarEntry> entries = new ArrayList<>();
+        for (int i = 0; i < volumes.size(); i++) {
+            double displayVolume = UnitConverter.fromStorageKg(volumes.get(i).volumeKg, currentUnit);
+            entries.add(new BarEntry(i, (float) displayVolume));
+        }
+        BarDataSet dataSet = new BarDataSet(entries, "Volumen (" + unitSuffix + " × reps)");
+        dataSet.setColor(ContextCompat.getColor(context, R.color.accent_analytics));
+        dataSet.setValueTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        dataSet.setValueTextSize(9f);
+        dataSet.setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                return String.format(Locale.US, "%.0f", value);
+            }
+        });
+        chartSessionVolume.setData(new BarData(dataSet));
+        chartSessionVolume.setFitBars(true);
+        chartSessionVolume.animateY(650, Easing.EaseInOutCubic);
+        chartSessionVolume.invalidate();
+    }
+
+    private void renderExerciseProgress(List<ExerciseProgress> list) {
+        Context context = requireContext();
+        layoutStatsContainer.removeAllViews();
+
+        if (list.isEmpty()) {
+            TextView empty = new TextView(context);
+            empty.setText("Aún no hay ejercicios finalizados en este rango.");
+            empty.setGravity(Gravity.CENTER);
+            empty.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            empty.setTextSize(14f);
+            empty.setPadding(dp(12), dp(32), dp(12), dp(32));
+            layoutStatsContainer.addView(empty);
+            return;
+        }
+
+        String unitSuffix = UnitConverter.UNIT_KG.equals(currentUnit) ? "kg" : "lb";
+
+        for (ExerciseProgress item : list) {
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
+            card.setElevation(dp(2));
+            card.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            cardParams.setMargins(0, 0, 0, dp(12));
+            card.setLayoutParams(cardParams);
+
+            LinearLayout headerTitleRow = new LinearLayout(context);
+            headerTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerTitleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView tvName = new TextView(context);
+            tvName.setText(item.exerciseName);
+            tvName.setTextColor(ContextCompat.getColor(context, R.color.accent_analytics));
+            tvName.setTextSize(16f);
+            tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
+            tvName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            MaterialButton btnDeleteExerciseLogs = new MaterialButton(context);
+            btnDeleteExerciseLogs.setAllCaps(false);
+            btnDeleteExerciseLogs.setText("Borrar reg.");
+            btnDeleteExerciseLogs.setTextSize(12f);
+            btnDeleteExerciseLogs.setPadding(dp(8), 0, dp(8), 0);
+            btnDeleteExerciseLogs.setCornerRadius(dp(12));
+            btnDeleteExerciseLogs.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+            btnDeleteExerciseLogs.setTextColor(ContextCompat.getColor(context, R.color.negative_drop));
+            btnDeleteExerciseLogs.setStrokeColorResource(R.color.btn_secondary_stroke);
+            btnDeleteExerciseLogs.setStrokeWidth(dp(1));
+            btnDeleteExerciseLogs.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+            btnDeleteExerciseLogs.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                new AlertDialog.Builder(context)
+                        .setTitle("Borrar registros")
+                        .setMessage("¿Eliminar todos los registros guardados de \"" + item.exerciseName + "\"?")
+                        .setPositiveButton("Borrar", (d, w) -> {
+                            UiHelper.vibrateSuccess(context);
+                            viewModel.deleteExerciseRecords(item.exerciseName);
+                            UiHelper.showToast(context, "Registros eliminados");
+                        })
+                        .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(context))
+                        .show();
+            });
+            UiHelper.attachPressAnimation(btnDeleteExerciseLogs);
+
+            headerTitleRow.addView(tvName);
+            headerTitleRow.addView(btnDeleteExerciseLogs);
+            card.addView(headerTitleRow);
+
+            TextView tvDates = new TextView(context);
+            tvDates.setGravity(Gravity.CENTER);
+            tvDates.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
+            tvDates.setTextSize(11.5f);
+            tvDates.setPadding(0, dp(4), 0, dp(6));
+            if (item.hasPreviousSession()) {
+                tvDates.setText(item.previousDate + "  →  " + item.latestDate);
+            } else {
+                tvDates.setText("Primera sesión registrada (" + item.latestDate + ")");
+            }
+            card.addView(tvDates);
+
+            List<String> badges = new ArrayList<>();
+            if (item.beatWeight()) badges.add("🏆 +Peso");
+            if (item.beatReps()) badges.add("🏆 +Reps");
+            if (item.beatSets()) badges.add("🏆 +Series");
+            if (item.beatVolume()) badges.add("🏆 +Volumen");
+
+            if (!badges.isEmpty()) {
+                TextView tvBadges = new TextView(context);
+                tvBadges.setText(String.join("   ", badges));
+                tvBadges.setGravity(Gravity.CENTER);
+                tvBadges.setTextColor(ContextCompat.getColor(context, R.color.positive_gain));
+                tvBadges.setTextSize(12f);
+                tvBadges.setTypeface(tvBadges.getTypeface(), Typeface.BOLD);
+                tvBadges.setPadding(0, 0, 0, dp(8));
+                card.addView(tvBadges);
+            }
+
+            TextView chartTitle = new TextView(context);
+            chartTitle.setText("Peso máximo / 1RM estimado (" + unitSuffix + ")");
+            chartTitle.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            chartTitle.setTextSize(12f);
+            chartTitle.setPadding(0, dp(4), 0, dp(2));
+            card.addView(chartTitle);
+            card.addView(createExerciseProgressChart(item));
+
+            View divider = new View(context);
+            divider.setBackgroundColor(ContextCompat.getColor(context, R.color.border_subtle));
+            LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+            divParams.setMargins(0, dp(8), 0, dp(8));
+            divider.setLayoutParams(divParams);
+            card.addView(divider);
+
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setPadding(0, 0, 0, dp(4));
+            headerRow.addView(makeCell("Serie", 0.6f, R.color.text_muted, true));
+            headerRow.addView(makeCell("Anterior", 1.2f, R.color.text_muted, true));
+            headerRow.addView(makeCell("Actual", 1.4f, R.color.text_muted, true));
+            card.addView(headerRow);
+
+            int maxRows = Math.max(item.latestSets.size(), item.previousSets.size());
+            for (int i = 0; i < maxRows; i++) {
+                final SetLog prevSet = i < item.previousSets.size() ? item.previousSets.get(i) : null;
+                final SetLog currSet = i < item.latestSets.size() ? item.latestSets.get(i) : null;
+                final int rowIndex = i;
+
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(0, dp(5), 0, dp(5));
+
+                String prevText = prevSet != null
+                        ? String.format(Locale.US, "%.1f %s × %d",
+                        UnitConverter.fromStorageKg(prevSet.weightKg, currentUnit), unitSuffix, prevSet.reps)
+                        : "-";
+
+                String currText = "-";
+                boolean setImproved = false;
+                if (currSet != null) {
+                    double currW = UnitConverter.fromStorageKg(currSet.weightKg, currentUnit);
+                    currText = String.format(Locale.US, "%.1f %s × %d", currW, unitSuffix, currSet.reps);
+                    if (prevSet != null) {
+                        double prevVol = prevSet.weightKg * prevSet.reps;
+                        double currVol = currSet.weightKg * currSet.reps;
+                        if (currSet.weightKg > prevSet.weightKg
+                                || currSet.reps > prevSet.reps
+                                || currVol > prevVol) {
+                            setImproved = true;
+                            currText += " 🏆";
+                        }
+                    } else if (item.hasPreviousSession()) {
+                        setImproved = true;
+                        currText += " 🏆";
+                    }
+                }
+
+                row.addView(makeCell(String.valueOf(i + 1), 0.6f, R.color.text_secondary, true));
+                row.addView(makeCell(prevText, 1.2f, R.color.text_secondary, false));
+                row.addView(makeCell(currText, 1.4f,
+                        setImproved ? R.color.positive_gain : R.color.text_primary, setImproved));
+
+                if (currSet != null) {
+                    row.setOnClickListener(v -> {
+                        UiHelper.vibrateClick(context);
+                        showEditOrDeleteSetDialog(currSet, item.exerciseName, rowIndex + 1);
+                    });
+                }
+
+                card.addView(row);
+            }
+
+            layoutStatsContainer.addView(card);
+        }
+    }
+
+    private LineChart createExerciseProgressChart(ExerciseProgress progress) {
+        Context context = requireContext();
+        LineChart chart = new LineChart(context);
+        chart.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(190)));
+        chart.setNoDataText("Se necesitan al menos dos sesiones para mostrar esta gráfica.");
+        chart.setNoDataTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        chart.setDescription(null);
+        chart.setDrawGridBackground(false);
+        chart.setDrawBorders(false);
+        chart.setTouchEnabled(true);
+        chart.setScaleEnabled(false);
+        chart.setPinchZoom(false);
+        chart.getAxisRight().setEnabled(false);
+        chart.getAxisLeft().setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        chart.getAxisLeft().setTextSize(10f);
+        chart.getAxisLeft().setDrawGridLines(false);
+        chart.getAxisLeft().setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                return String.format(Locale.US, "%.0f", value);
+            }
+        });
+
+        XAxis xAxis = chart.getXAxis();
+        xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
+        xAxis.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        xAxis.setTextSize(9f);
+        xAxis.setDrawGridLines(false);
+        xAxis.setGranularity(1f);
+        xAxis.setLabelCount(Math.max(1, Math.min(progress.history.size(), 4)), false);
+        xAxis.setAvoidFirstLastClipping(true);
+        xAxis.setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                int index = Math.round(value);
+                return index >= 0 && index < progress.history.size()
+                        ? progress.history.get(index).date : "";
+            }
+        });
+
+        Legend legend = chart.getLegend();
+        legend.setEnabled(true);
+        legend.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        legend.setTextSize(10f);
+        legend.setForm(Legend.LegendForm.CIRCLE);
+        chart.setExtraOffsets(8f, 4f, 8f, 8f);
+
+        if (progress.history.size() < 2) {
+            chart.clear();
+            return chart;
+        }
+
+        List<Entry> maxWeightEntries = new ArrayList<>();
+        List<Entry> estimated1RMEntries = new ArrayList<>();
+        for (int i = 0; i < progress.history.size(); i++) {
+            AnalyticsData.ProgressPoint point = progress.history.get(i);
+            maxWeightEntries.add(new Entry(i, (float) UnitConverter.fromStorageKg(
+                    point.maxWeightKg, currentUnit)));
+            estimated1RMEntries.add(new Entry(i, (float) UnitConverter.fromStorageKg(
+                    point.estimated1RMKg, currentUnit)));
+        }
+
+        LineDataSet maxWeightDataSet = new LineDataSet(maxWeightEntries, "Peso máximo");
+        styleProgressLine(maxWeightDataSet, ContextCompat.getColor(context, R.color.accent_analytics));
+        LineDataSet estimated1RMDataSet = new LineDataSet(estimated1RMEntries, "1RM estimado");
+        styleProgressLine(estimated1RMDataSet, ContextCompat.getColor(context, R.color.positive_gain));
+        chart.setData(new LineData(maxWeightDataSet, estimated1RMDataSet));
+        chart.animateX(650, Easing.EaseInOutCubic);
+        return chart;
+    }
+
+    private void styleProgressLine(LineDataSet dataSet, int color) {
+        dataSet.setColor(color);
+        dataSet.setLineWidth(2.2f);
+        dataSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+        dataSet.setCubicIntensity(0.2f);
+        dataSet.setDrawCircles(true);
+        dataSet.setCircleRadius(3.5f);
+        dataSet.setCircleColor(color);
+        dataSet.setDrawCircleHole(false);
+        dataSet.setDrawValues(false);
+        dataSet.setHighlightEnabled(false);
+    }
+
+    private void showEditOrDeleteSetDialog(final SetLog setLog, String exerciseName, int setNumber) {
+        Context context = requireContext();
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle("Editar / Borrar — " + exerciseName + " (Serie " + setNumber + ")");
+
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(10), dp(20), dp(6));
+
+        double currentDisplayW = UnitConverter.fromStorageKg(setLog.weightKg, currentUnit);
+
+        final EditText etWeight = new EditText(context);
+        etWeight.setText(String.format(Locale.US, "%.1f", currentDisplayW));
+        etWeight.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        etWeight.setHint("Peso (" + currentUnit + ")");
+        etWeight.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        etWeight.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        etWeight.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+        etWeight.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        final EditText etReps = new EditText(context);
+        etReps.setText(String.valueOf(setLog.reps));
+        etReps.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etReps.setHint("Repeticiones");
+        etReps.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        etReps.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        etReps.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+        etReps.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams repsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        repsParams.setMargins(0, dp(10), 0, 0);
+        etReps.setLayoutParams(repsParams);
+
+        box.addView(etWeight);
+        box.addView(etReps);
+        builder.setView(box);
+
+        builder.setPositiveButton("Guardar", (d, w) -> {
+            try {
+                double newW = Double.parseDouble(etWeight.getText().toString().trim());
+                int newR = Integer.parseInt(etReps.getText().toString().trim());
+                if (newW > 0 && newR > 0) {
+                    UiHelper.vibrateSuccess(context);
+                    double kg = UnitConverter.toStorageKg(newW, currentUnit);
+                    viewModel.updateSet(setLog.id, kg, newR, setLog.setNumber);
+                    UiHelper.showToast(context, "Serie actualizada");
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        });
+
+        builder.setNeutralButton("Eliminar serie", (d, w) -> {
+            UiHelper.vibrateSuccess(context);
+            viewModel.deleteSet(setLog.id);
+            UiHelper.showToast(context, "Serie eliminada");
+        });
+
+        builder.setNegativeButton("Cerrar", (d, w) -> UiHelper.vibrateClick(context));
+        builder.show();
+    }
+
+    private TextView makeCell(String text, float weight, int colorRes, boolean bold) {
+        Context context = requireContext();
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextColor(ContextCompat.getColor(context, colorRes));
+        tv.setTextSize(12f);
+        if (bold) {
+            tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
+        }
+        tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight));
+        return tv;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

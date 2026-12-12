@@ -1,134 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/rootAnalytics"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_dark"
-    android:orientation="vertical"
-    android:paddingStart="18dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="18dp"
-    android:paddingBottom="0dp">
+    android:background="@color/bg_primary">
 
-    <!-- Barra superior -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="12dp">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="ANÁLISIS"
-                android:textColor="@color/text_white"
-                android:textSize="19sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvAnalyticsUnit"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Volumen, 1RM y tiempo"
-                android:textColor="@color/pastel_blue"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-    </LinearLayout>
-
-    <!-- Selector único de periodo (Día / Semana / Mes / Año) -->
-    <Button
-        android:id="@+id/btnPeriodToggle"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:backgroundTint="@color/navy_primary"
-        android:text="Periodo: Día  ↻"
-        android:textColor="@color/text_white"
-        android:textSize="13sp"
-        android:textStyle="bold" />
-
-    <LinearLayout
-        android:id="@+id/layoutProAnalyticsLock"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:background="@drawable/bg_card_rounded"
-        android:orientation="vertical"
-        android:padding="20dp"
-        android:visibility="gone">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="🔒 Analítica histórica con Gym Core Pro"
-            android:textColor="@color/pastel_blue"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Los periodos Día y Semana son gratis. Desbloquea Mes y Año para explorar tu progreso a largo plazo."
-            android:textColor="@color/pastel_gray"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btnUnlockAnalytics"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:backgroundTint="@color/navy_primary"
-            android:text="Ver Gym Core Pro"
-            android:textColor="@color/text_white" />
-    </LinearLayout>
-
-    <ScrollView
-        android:id="@+id/scrollAnalytics"
-        android:layout_width="match_parent"
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/fragmentContainerAnalytics"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginTop="14dp"
-        android:layout_weight="1">
+        app:layout_constraintBottom_toTopOf="@id/bottomNavigation"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+    <include
+        layout="@layout/bottom_navigation"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
-            <TextView
-                android:id="@+id/tvSessionVolumeUnit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="6dp"
-                android:text="VOLUMEN TOTAL POR SESIÓN • KG × reps"
-                android:textColor="@color/pastel_blue"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <com.github.mikephil.charting.charts.BarChart
-                android:id="@+id/chartSessionVolume"
-                android:layout_width="match_parent"
-                android:layout_height="220dp"
-                android:background="@drawable/bg_card_rounded"
-                android:padding="8dp" />
-
-            <LinearLayout
-                android:id="@+id/layoutStatsContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:orientation="vertical" />
-        </LinearLayout>
-    </ScrollView>
-
-    <include layout="@layout/bottom_navigation" />
-
-</LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

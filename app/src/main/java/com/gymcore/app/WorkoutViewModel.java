@@ -59,6 +59,10 @@ public class WorkoutViewModel extends AndroidViewModel {
         repository.updateRoutineName(routineId, name);
     }
 
+    public void updateRoutineExercises(long routineId, List<String> exercises) {
+        repository.updateRoutineExercises(routineId, exercises);
+    }
+
     public void renameRoutineExercise(long routineId, String oldName, String newName) {
         repository.renameRoutineExercise(routineId, oldName, newName);
     }

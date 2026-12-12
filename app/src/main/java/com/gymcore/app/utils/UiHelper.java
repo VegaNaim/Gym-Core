@@ -1,6 +1,10 @@
 package com.gymcore.app.utils;
 
+import android.animation.LayoutTransition;
+import android.animation.ObjectAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
@@ -10,23 +14,48 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
+
+import com.gymcore.app.R;
 
 public class UiHelper {
 
     public static void applyNotchSafePadding(AppCompatActivity activity, View rootView) {
-        EdgeToEdge.enable(
-                activity,
-                SystemBarStyle.dark(Color.TRANSPARENT),
-                SystemBarStyle.dark(Color.TRANSPARENT)
-        );
+        if (activity == null || rootView == null) {
+            return;
+        }
+
+        boolean isNightMode = (activity.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+
+        SystemBarStyle barStyle = isNightMode
+                ? SystemBarStyle.dark(Color.TRANSPARENT)
+                : SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT);
+        EdgeToEdge.enable(activity, barStyle, barStyle);
+
+        WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(!isNightMode);
+            insetsController.setAppearanceLightNavigationBars(!isNightMode);
+        }
 
         final int baseLeft = rootView.getPaddingLeft();
         final int baseTop = rootView.getPaddingTop();
@@ -49,6 +78,82 @@ public class UiHelper {
         });
     }
 
+    public static void enableSmoothLayoutTransitions(ViewGroup container) {
+        if (container == null) {
+            return;
+        }
+        LayoutTransition transition = new LayoutTransition();
+        transition.setDuration(220L);
+        transition.setInterpolator(LayoutTransition.APPEARING, new OvershootInterpolator(0.75f));
+        transition.setInterpolator(LayoutTransition.DISAPPEARING, new FastOutSlowInInterpolator());
+        transition.setInterpolator(LayoutTransition.CHANGE_APPEARING, new FastOutSlowInInterpolator());
+        transition.setInterpolator(LayoutTransition.CHANGE_DISAPPEARING, new FastOutSlowInInterpolator());
+        container.setLayoutTransition(transition);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    public static void attachPressAnimation(View... views) {
+        if (views == null) {
+            return;
+        }
+        for (View view : views) {
+            if (view == null) {
+                continue;
+            }
+            view.setOnTouchListener((v, event) -> {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    v.animate()
+                            .scaleX(0.96f)
+                            .scaleY(0.96f)
+                            .setDuration(90L)
+                            .setInterpolator(new FastOutSlowInInterpolator())
+                            .start();
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    v.animate()
+                            .scaleX(1.0f)
+                            .scaleY(1.0f)
+                            .setDuration(160L)
+                            .setInterpolator(new OvershootInterpolator(1.25f))
+                            .start();
+                }
+                return false;
+            });
+        }
+    }
+
+    public static void animateProgressBar(ProgressBar bar, int targetProgress) {
+        if (bar == null) {
+            return;
+        }
+        int clamped = Math.max(0, Math.min(bar.getMax(), targetProgress));
+        ObjectAnimator animator = ObjectAnimator.ofInt(bar, "progress", bar.getProgress(), clamped);
+        animator.setDuration(420L);
+        animator.setInterpolator(new FastOutSlowInInterpolator());
+        animator.start();
+    }
+
+    public static void showToast(Context context, String message) {
+        showToast(context, message, Toast.LENGTH_SHORT);
+    }
+
+    public static void showToast(Context context, String message, int duration) {
+        if (context == null || message == null) {
+            return;
+        }
+        try {
+            View layout = LayoutInflater.from(context).inflate(R.layout.layout_custom_toast, null);
+            TextView tv = layout.findViewById(R.id.tvToastMessage);
+            tv.setText(message);
+            Toast toast = new Toast(context.getApplicationContext());
+            toast.setDuration(duration);
+            toast.setView(layout);
+            toast.show();
+        } catch (Exception ignored) {
+            Toast.makeText(context, message, duration).show();
+        }
+    }
+
     public static void vibrateClick(Context context) {
         triggerVibration(context, 22, 130);
     }
@@ -62,7 +167,6 @@ public class UiHelper {
             Vibrator vibrator = getVibrator(context);
             if (vibrator == null || !vibrator.hasVibrator()) return;
 
-            // Sincronizado con las tres secuencias: (4 bips) + pausa + (4 bips) + pausa + (4 bips)
             long[] pattern = {
                     0, 100, 80, 100, 80, 100, 80, 100,
                     360,
@@ -110,9 +214,9 @@ public class UiHelper {
             final Handler handler = new Handler(Looper.getMainLooper());
 
             long[] beepDelays = {
-                    0L, 180L, 360L, 540L,       // Primera secuencia
-                    1000L, 1180L, 1360L, 1540L, // Segunda secuencia
-                    2000L, 2180L, 2360L, 2540L  // Tercera secuencia
+                    0L, 180L, 360L, 540L,
+                    1000L, 1180L, 1360L, 1540L,
+                    2000L, 2180L, 2360L, 2540L
             };
 
             for (long delayMs : beepDelays) {

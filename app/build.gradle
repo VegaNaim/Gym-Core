@@ -24,8 +24,8 @@ android {
         applicationId "com.gymcore.app"
         minSdk 24
         targetSdk 37
-        versionCode 3
-        versionName "2.1"
+        versionCode 5
+        versionName "2.3"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -66,6 +66,7 @@ dependencies {
     implementation libs.appcompat
     implementation libs.constraintlayout
     implementation libs.material
+    implementation 'androidx.viewpager2:viewpager2:1.0.0'
     implementation libs.room.runtime
     implementation("com.android.billingclient:billing:7.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

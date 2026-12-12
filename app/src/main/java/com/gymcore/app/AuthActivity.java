@@ -40,6 +40,8 @@ public class AuthActivity extends AppCompatActivity {
         createAccountButton = findViewById(R.id.btnCreateAccount);
         statusMessage = findViewById(R.id.tvAuthStatus);
 
+        UiHelper.attachPressAnimation(signInButton, createAccountButton);
+
         signInButton.setOnClickListener(view -> authenticate(false));
         createAccountButton.setOnClickListener(view -> authenticate(true));
     }
