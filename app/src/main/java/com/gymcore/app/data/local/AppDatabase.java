@@ -12,8 +12,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Database(
-        entities = {RoutineEntity.class, WorkoutSessionEntity.class, SetLogEntity.class},
-        version = 7,
+        entities = {RoutineEntity.class, WorkoutSessionEntity.class, SetLogEntity.class, MealLogEntity.class},
+        version = 8,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -29,6 +29,8 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract WorkoutSessionDao workoutSessionDao();
 
     public abstract SetLogDao setLogDao();
+
+    public abstract MealLogDao mealLogDao();
 
     public static AppDatabase getInstance(Context context) {
         return getOrCreate(context, DATABASE_NAME);
@@ -74,7 +76,8 @@ public abstract class AppDatabase extends RoomDatabase {
                             Migrations.MIGRATION_3_4,
                             Migrations.MIGRATION_4_5,
                             Migrations.MIGRATION_5_6,
-                            Migrations.MIGRATION_6_7
+                            Migrations.MIGRATION_6_7,
+                            Migrations.MIGRATION_7_8
                     )
                     .build();
             instances.put(databaseName, database);

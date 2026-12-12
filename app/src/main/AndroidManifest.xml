@@ -52,6 +52,11 @@
             android:name=".AnalyticsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".NutritionActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>
