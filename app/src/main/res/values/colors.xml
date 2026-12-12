@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fondos oscuros -->
+    <color name="bg_dark">#0B0F17</color>
+    <color name="surface_dark">#151D2C</color>
+    <color name="surface_elevated">#1D273B</color>
+
+    <!-- Paleta Gym Core -->
+    <color name="navy_primary">#1E3A5F</color>
+    <color name="pastel_blue">#7CC4FA</color>
+    <color name="pastel_gray">#B8C4D9</color>
+    <color name="text_white">#FFFFFF</color>
+    <color name="text_muted">#7A88A1</color>
+
+    <!-- Indicadores de progreso y borde -->
+    <color name="divider_dark">#243047</color>
+    <color name="positive_gain">#6EE7B7</color>
+    <color name="negative_drop">#FCA5A5</color>
+</resources>

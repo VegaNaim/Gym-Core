@@ -1,0 +1,901 @@
+package com.gymcore.app;
+
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.CountDownTimer;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.DragEvent;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+
+import com.gymcore.app.database.GymCoreDbHelper;
+import com.gymcore.app.models.SetLog;
+import com.gymcore.app.utils.UiHelper;
+import com.gymcore.app.utils.UnitConverter;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public class WorkoutActivity extends AppCompatActivity {
+
+    private static final long MIN_REST_MILLIS = 5_000L;
+    private static final long MAX_REST_MILLIS = 600_000L;
+
+    private GymCoreDbHelper dbHelper;
+    private long sessionId;
+    private String currentUnit;
+
+    private TextView tvChronometer;
+    private LinearLayout layoutExercisesContainer;
+    private Button btnWorkoutUnit;
+
+    // Temporizador de descanso (se oculta mientras escribes)
+    private LinearLayout layoutRestTimerBar;
+    private TextView tvRestTimer;
+    private Button btnRestToggle;
+    private CountDownTimer restCountDownTimer;
+    private long defaultRestMillis = 90_000L;
+    private long restRemainingMillis = 90_000L;
+    private boolean isRestRunning = false;
+    private boolean isKeyboardVisible = false;
+
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private long elapsedSeconds = 0;
+
+    private final List<SetLog> completedSetsToday = new ArrayList<>();
+    private final Map<String, List<SetLog>> previousSetsByExercise = new HashMap<>();
+    private final List<UnitRefreshListener> unitRefreshListeners = new ArrayList<>();
+
+    private View draggedExerciseView;
+    private View draggedSetView;
+    private LinearLayout draggedSetParent;
+
+    private interface UnitRefreshListener {
+        void onUnitChanged(String oldUnit, String newUnit);
+    }
+
+    private final Runnable timerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            elapsedSeconds++;
+            tvChronometer.setText(UnitConverter.formatDuration(elapsedSeconds));
+            timerHandler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_workout);
+        final View rootView = findViewById(R.id.rootWorkout);
+        UiHelper.applyNotchSafePadding(this, rootView);
+
+        dbHelper = new GymCoreDbHelper(this);
+        currentUnit = UnitConverter.getPreferredUnit(this);
+
+        TextView tvSessionTitle = findViewById(R.id.tvSessionTitle);
+        tvChronometer = findViewById(R.id.tvChronometer);
+        layoutExercisesContainer = findViewById(R.id.layoutExercisesContainer);
+        layoutRestTimerBar = findViewById(R.id.layoutRestTimerBar);
+        tvRestTimer = findViewById(R.id.tvRestTimer);
+        btnRestToggle = findViewById(R.id.btnRestToggle);
+
+        Button btnBack = findViewById(R.id.btnBack);
+        Button btnFinishWorkout = findViewById(R.id.btnFinishWorkout);
+        Button btnAddExercise = findViewById(R.id.btnAddExercise);
+        Button btnRestMinus30 = findViewById(R.id.btnRestMinus30);
+        Button btnRestMinus = findViewById(R.id.btnRestMinus);
+        Button btnRestMinus5 = findViewById(R.id.btnRestMinus5);
+        Button btnRestPlus5 = findViewById(R.id.btnRestPlus5);
+        Button btnRestPlus = findViewById(R.id.btnRestPlus);
+        Button btnRestPlus30 = findViewById(R.id.btnRestPlus30);
+        btnWorkoutUnit = findViewById(R.id.btnWorkoutUnit);
+
+        setupKeyboardAutoHideTimer(rootView);
+        setupRestTimerControls(
+                btnRestMinus30, btnRestMinus, btnRestMinus5,
+                btnRestPlus5, btnRestPlus, btnRestPlus30
+        );
+
+        btnWorkoutUnit.setText(currentUnit);
+        btnWorkoutUnit.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            String oldUnit = currentUnit;
+            currentUnit = UnitConverter.UNIT_KG.equals(currentUnit)
+                    ? UnitConverter.UNIT_LB
+                    : UnitConverter.UNIT_KG;
+            UnitConverter.setPreferredUnit(this, currentUnit);
+            btnWorkoutUnit.setText(currentUnit);
+
+            for (UnitRefreshListener listener : unitRefreshListeners) {
+                listener.onUnitChanged(oldUnit, currentUnit);
+            }
+            Toast.makeText(this, "Unidad cambiada a " + currentUnit, Toast.LENGTH_SHORT).show();
+        });
+
+        String sessionName = getIntent().getStringExtra("session_name");
+        if (sessionName == null || sessionName.trim().isEmpty()) {
+            sessionName = "Sesión";
+        }
+        long routineId = getIntent().getLongExtra("routine_id", -1L);
+        ArrayList<String> exercises = getIntent().getStringArrayListExtra("exercises");
+        if (exercises == null) {
+            exercises = new ArrayList<>();
+        }
+
+        tvSessionTitle.setText(sessionName);
+        sessionId = dbHelper.startWorkoutSession(routineId > 0 ? routineId : null, sessionName);
+
+        for (String exercise : exercises) {
+            addExerciseBlock(exercise, "90s");
+        }
+
+        timerHandler.postDelayed(timerRunnable, 1000);
+
+        btnBack.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            showExitConfirmation();
+        });
+
+        btnAddExercise.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            showAddExerciseDialog();
+        });
+
+        btnFinishWorkout.setOnClickListener(v -> {
+            UiHelper.vibrateSuccess(this);
+            finishAndSaveSession();
+        });
+    }
+
+    private void setupKeyboardAutoHideTimer(final View rootView) {
+        rootView.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            Rect r = new Rect();
+            rootView.getWindowVisibleDisplayFrame(r);
+            int screenHeight = rootView.getRootView().getHeight();
+            int keypadHeight = screenHeight - r.bottom;
+            boolean open = keypadHeight > screenHeight * 0.15f;
+
+            if (open != isKeyboardVisible) {
+                isKeyboardVisible = open;
+                layoutRestTimerBar.setVisibility(open ? View.GONE : View.VISIBLE);
+            }
+        });
+    }
+
+    private void showExitConfirmation() {
+        new AlertDialog.Builder(this)
+                .setTitle("¿Salir de la sesión?")
+                .setMessage("Puedes guardar y terminar tu avance actual o seguir entrenando.")
+                .setPositiveButton("Guardar y salir", (d, w) -> {
+                    UiHelper.vibrateSuccess(this);
+                    finishAndSaveSession();
+                })
+                .setNeutralButton("Seguir", (d, w) -> UiHelper.vibrateClick(this))
+                .setNegativeButton("Descartar", (d, w) -> {
+                    UiHelper.vibrateClick(this);
+                    finish();
+                })
+                .show();
+    }
+
+    // ================= TEMPORIZADOR DE DESCANSO =================
+
+    private long parseRestToMillis(String raw) {
+        if (raw == null) return defaultRestMillis;
+        String clean = raw.trim().toLowerCase(Locale.US).replace(" ", "");
+        if (clean.isEmpty()) return defaultRestMillis;
+
+        try {
+            long totalSeconds;
+            if (clean.contains(":")) {
+                String[] parts = clean.split(":");
+                long mins = parts.length > 0 && !parts[0].isEmpty() ? Long.parseLong(parts[0]) : 0;
+                long secs = parts.length > 1 && !parts[1].isEmpty() ? Long.parseLong(parts[1]) : 0;
+                totalSeconds = (mins * 60L) + secs;
+            } else if (clean.endsWith("min")) {
+                double mins = Double.parseDouble(clean.replace("min", ""));
+                totalSeconds = Math.round(mins * 60.0);
+            } else if (clean.endsWith("m")) {
+                double mins = Double.parseDouble(clean.replace("m", ""));
+                totalSeconds = Math.round(mins * 60.0);
+            } else if (clean.endsWith("sec")) {
+                totalSeconds = Math.round(Double.parseDouble(clean.replace("sec", "")));
+            } else if (clean.endsWith("s")) {
+                totalSeconds = Math.round(Double.parseDouble(clean.replace("s", "")));
+            } else {
+                totalSeconds = Math.round(Double.parseDouble(clean));
+            }
+
+            if (totalSeconds <= 0) return defaultRestMillis;
+            return Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, totalSeconds * 1000L));
+        } catch (NumberFormatException e) {
+            return defaultRestMillis;
+        }
+    }
+
+    private void setupRestTimerControls(Button btnMinus30, Button btnMinus15, Button btnMinus5,
+                                        Button btnPlus5, Button btnPlus15, Button btnPlus30) {
+        updateRestDisplay(restRemainingMillis);
+
+        btnMinus30.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            adjustRestTimer(-30_000L);
+        });
+
+        btnMinus15.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            adjustRestTimer(-15_000L);
+        });
+
+        btnMinus5.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            adjustRestTimer(-5_000L);
+        });
+
+        btnPlus5.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            adjustRestTimer(5_000L);
+        });
+
+        btnPlus15.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            adjustRestTimer(15_000L);
+        });
+
+        btnPlus30.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            adjustRestTimer(30_000L);
+        });
+
+        btnRestToggle.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            if (isRestRunning) {
+                pauseRestTimer();
+            } else {
+                long toStart = restRemainingMillis <= 1000L ? defaultRestMillis : restRemainingMillis;
+                startRestTimer(toStart);
+            }
+        });
+    }
+
+    private void adjustRestTimer(long deltaMillis) {
+        long updated = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, restRemainingMillis + deltaMillis));
+        if (isRestRunning) {
+            startRestTimer(updated);
+        } else {
+            restRemainingMillis = updated;
+            updateRestDisplay(restRemainingMillis);
+        }
+    }
+
+    private void startRestTimer(long durationMillis) {
+        if (restCountDownTimer != null) {
+            restCountDownTimer.cancel();
+        }
+        restRemainingMillis = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, durationMillis));
+        isRestRunning = true;
+        btnRestToggle.setText("Pausar");
+        tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+
+        restCountDownTimer = new CountDownTimer(restRemainingMillis, 250) {
+            @Override
+            public void onTick(long millisUntilFinished) {
+                restRemainingMillis = millisUntilFinished;
+                updateRestDisplay(millisUntilFinished);
+            }
+
+            @Override
+            public void onFinish() {
+                isRestRunning = false;
+                restRemainingMillis = defaultRestMillis;
+                tvRestTimer.setText("00:00");
+                tvRestTimer.setTextColor(ContextCompat.getColor(WorkoutActivity.this, R.color.positive_gain));
+                btnRestToggle.setText("Iniciar");
+                UiHelper.playTimerFinishedSound(WorkoutActivity.this);
+                Toast.makeText(WorkoutActivity.this, "¡Descanso terminado! Siguiente serie", Toast.LENGTH_SHORT).show();
+            }
+        }.start();
+    }
+
+    private void pauseRestTimer() {
+        if (restCountDownTimer != null) {
+            restCountDownTimer.cancel();
+        }
+        isRestRunning = false;
+        btnRestToggle.setText("Seguir");
+        tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+    }
+
+    private void updateRestDisplay(long millis) {
+        long totalSec = (millis + 999) / 1000;
+        long mins = totalSec / 60;
+        long secs = totalSec % 60;
+        tvRestTimer.setText(String.format(Locale.US, "%02d:%02d", mins, secs));
+    }
+
+    // ================= ARRASTRAR Y SOLTAR (LONG PRESS) =================
+
+    private void enableExerciseDrag(View handleView, final LinearLayout exerciseCard) {
+        handleView.setOnLongClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            draggedExerciseView = exerciseCard;
+            ClipData data = ClipData.newPlainText("exercise", "move");
+            View.DragShadowBuilder shadowBuilder = new View.DragShadowBuilder(exerciseCard);
+            exerciseCard.setAlpha(0.6f);
+            exerciseCard.startDragAndDrop(data, shadowBuilder, exerciseCard, 0);
+            return true;
+        });
+
+        exerciseCard.setOnDragListener((targetView, event) -> {
+            if (draggedExerciseView == null || draggedExerciseView == targetView) {
+                return event.getAction() == DragEvent.ACTION_DRAG_STARTED;
+            }
+            int action = event.getAction();
+            if (action == DragEvent.ACTION_DRAG_STARTED) {
+                return true;
+            } else if (action == DragEvent.ACTION_DRAG_ENTERED) {
+                int fromIdx = layoutExercisesContainer.indexOfChild(draggedExerciseView);
+                int toIdx = layoutExercisesContainer.indexOfChild(targetView);
+                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                    layoutExercisesContainer.removeViewAt(fromIdx);
+                    layoutExercisesContainer.addView(draggedExerciseView, toIdx);
+                }
+                return true;
+            } else if (action == DragEvent.ACTION_DROP || action == DragEvent.ACTION_DRAG_ENDED) {
+                draggedExerciseView.setAlpha(1.0f);
+                if (action == DragEvent.ACTION_DRAG_ENDED) {
+                    draggedExerciseView = null;
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void enableSetDrag(View handleView, final LinearLayout setRow, final LinearLayout setsContainer) {
+        handleView.setOnLongClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            draggedSetView = setRow;
+            draggedSetParent = setsContainer;
+            ClipData data = ClipData.newPlainText("set", "move");
+            View.DragShadowBuilder shadowBuilder = new View.DragShadowBuilder(setRow);
+            setRow.setAlpha(0.55f);
+            setRow.startDragAndDrop(data, shadowBuilder, setRow, 0);
+            return true;
+        });
+
+        setRow.setOnDragListener((targetView, event) -> {
+            if (draggedSetView == null || draggedSetParent != setsContainer || draggedSetView == targetView) {
+                return event.getAction() == DragEvent.ACTION_DRAG_STARTED;
+            }
+            int action = event.getAction();
+            if (action == DragEvent.ACTION_DRAG_STARTED) {
+                return true;
+            } else if (action == DragEvent.ACTION_DRAG_ENTERED) {
+                int fromIdx = setsContainer.indexOfChild(draggedSetView);
+                int toIdx = setsContainer.indexOfChild(targetView);
+                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                    setsContainer.removeViewAt(fromIdx);
+                    setsContainer.addView(draggedSetView, toIdx);
+                    renumberSets(setsContainer);
+                }
+                return true;
+            } else if (action == DragEvent.ACTION_DROP || action == DragEvent.ACTION_DRAG_ENDED) {
+                draggedSetView.setAlpha(1.0f);
+                renumberSets(setsContainer);
+                if (action == DragEvent.ACTION_DRAG_ENDED) {
+                    draggedSetView = null;
+                    draggedSetParent = null;
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void renumberSets(LinearLayout setsContainer) {
+        for (int i = 0; i < setsContainer.getChildCount(); i++) {
+            View child = setsContainer.getChildAt(i);
+            TextView tvNum = child.findViewWithTag("set_number_tv");
+            if (tvNum != null) {
+                tvNum.setText(String.valueOf(i + 1));
+            }
+        }
+    }
+
+    // ================= EJERCICIOS Y SERIES =================
+
+    private void showAddExerciseDialog() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Nuevo ejercicio");
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(20), dp(10), dp(20), dp(6));
+
+        final EditText etExercise = new EditText(this);
+        etExercise.setHint("Ejemplo. Press inclinado con mancuerna");
+        etExercise.setTextColor(Color.WHITE);
+        etExercise.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        etExercise.setOnClickListener(v -> UiHelper.vibrateClick(this));
+
+        final EditText etRest = new EditText(this);
+        etRest.setHint("Descanso del ejercicio (Ejemplo: 90s, 2m, 1:30)");
+        etRest.setText("90s");
+        etRest.setTextColor(Color.WHITE);
+        etRest.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        etRest.setOnClickListener(v -> UiHelper.vibrateClick(this));
+
+        container.addView(etExercise);
+        container.addView(etRest);
+        builder.setView(container);
+
+        builder.setPositiveButton("Agregar", (dialog, which) -> {
+            UiHelper.vibrateSuccess(this);
+            String name = etExercise.getText().toString().trim();
+            String restVal = etRest.getText().toString().trim();
+            if (restVal.isEmpty()) restVal = "90s";
+            if (!name.isEmpty()) {
+                addExerciseBlock(name, restVal);
+            }
+        });
+        builder.setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this));
+        builder.show();
+    }
+
+    private void addExerciseBlock(String exerciseName, String initialRest) {
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_dark));
+        card.setPadding(dp(10), dp(12), dp(10), dp(12));
+
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        cardParams.setMargins(0, 0, 0, dp(12));
+        card.setLayoutParams(cardParams);
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setPadding(0, 0, 0, dp(6));
+
+        TextView tvDragHandle = new TextView(this);
+        tvDragHandle.setText("☰");
+        tvDragHandle.setTextSize(15f);
+        tvDragHandle.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        tvDragHandle.setPadding(dp(4), 0, dp(6), 0);
+
+        TextView tvExName = new TextView(this);
+        tvExName.setText(exerciseName);
+        tvExName.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+        tvExName.setTextSize(16f);
+        tvExName.setTypeface(tvExName.getTypeface(), Typeface.BOLD);
+        tvExName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnDeleteExercise = new Button(this);
+        btnDeleteExercise.setText("- Quitar");
+        btnDeleteExercise.setTextSize(10.5f);
+        btnDeleteExercise.setPadding(dp(6), 0, dp(6), 0);
+        btnDeleteExercise.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
+        btnDeleteExercise.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));
+        btnDeleteExercise.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        btnDeleteExercise.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            new AlertDialog.Builder(this)
+                    .setTitle("Quitar ejercicio")
+                    .setMessage("¿Quitar \"" + exerciseName + "\" de esta sesión?")
+                    .setPositiveButton("Quitar", (d, w) -> {
+                        UiHelper.vibrateSuccess(this);
+                        layoutExercisesContainer.removeView(card);
+                    })
+                    .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this))
+                    .show();
+        });
+
+        enableExerciseDrag(tvDragHandle, card);
+        enableExerciseDrag(tvExName, card);
+
+        titleRow.addView(tvDragHandle);
+        titleRow.addView(tvExName);
+        titleRow.addView(btnDeleteExercise);
+        card.addView(titleRow);
+
+        LinearLayout restRow = new LinearLayout(this);
+        restRow.setOrientation(LinearLayout.HORIZONTAL);
+        restRow.setGravity(Gravity.CENTER_VERTICAL);
+        restRow.setPadding(0, 0, 0, dp(8));
+
+        TextView tvRestLabel = new TextView(this);
+        tvRestLabel.setText("Descanso general del ejercicio:");
+        tvRestLabel.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        tvRestLabel.setTextSize(11.5f);
+        tvRestLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final EditText etExerciseRest = new EditText(this);
+        etExerciseRest.setText(initialRest);
+        etExerciseRest.setHint("90s / 2m");
+        etExerciseRest.setSingleLine(true);
+        etExerciseRest.setGravity(Gravity.CENTER);
+        etExerciseRest.setTextColor(Color.WHITE);
+        etExerciseRest.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        etExerciseRest.setTextSize(11.5f);
+        etExerciseRest.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_dark));
+        etExerciseRest.setLayoutParams(new LinearLayout.LayoutParams(dp(84), dp(40)));
+        etExerciseRest.setOnClickListener(v -> UiHelper.vibrateClick(this));
+
+        restRow.addView(tvRestLabel);
+        restRow.addView(etExerciseRest);
+        card.addView(restRow);
+
+        List<SetLog> prevSets = dbHelper.getPreviousSessionSetsForExercise(exerciseName, sessionId);
+        previousSetsByExercise.put(exerciseName, prevSets);
+
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setPadding(dp(2), 0, dp(2), dp(4));
+
+        final TextView tvUnitHeader = makeHeaderText(currentUnit, 1.05f);
+        headerRow.addView(makeHeaderText("SERIE", 0.65f));
+        headerRow.addView(makeHeaderText("ANT.", 1.0f));
+        headerRow.addView(tvUnitHeader);
+        headerRow.addView(makeHeaderText("REPS", 0.9f));
+        headerRow.addView(makeHeaderText("✓", 0.7f));
+        card.addView(headerRow);
+
+        unitRefreshListeners.add((oldUnit, newUnit) -> tvUnitHeader.setText(newUnit));
+
+        LinearLayout setsContainer = new LinearLayout(this);
+        setsContainer.setOrientation(LinearLayout.VERTICAL);
+        card.addView(setsContainer);
+
+        int initialRows = Math.max(3, prevSets.size());
+        for (int i = 0; i < initialRows; i++) {
+            addSetInputRow(exerciseName, setsContainer, etExerciseRest);
+        }
+
+        LinearLayout actionsRow = new LinearLayout(this);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setPadding(0, dp(6), 0, 0);
+
+        Button btnAddSet = new Button(this);
+        btnAddSet.setText("+ Agregar");
+        btnAddSet.setTextSize(12f);
+        btnAddSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.navy_primary));
+        btnAddSet.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        addParams.setMargins(0, 0, dp(6), 0);
+        btnAddSet.setLayoutParams(addParams);
+        btnAddSet.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            addSetInputRow(exerciseName, setsContainer, etExerciseRest);
+        });
+
+        Button btnRemoveSet = new Button(this);
+        btnRemoveSet.setText("- Quitar");
+        btnRemoveSet.setTextSize(12f);
+        btnRemoveSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
+        btnRemoveSet.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        btnRemoveSet.setLayoutParams(new LinearLayout.LayoutParams(dp(106), dp(38)));
+        btnRemoveSet.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            int count = setsContainer.getChildCount();
+            if (count > 1) {
+                LinearLayout lastRow = (LinearLayout) setsContainer.getChildAt(count - 1);
+                Object tag = lastRow.getTag();
+                if (tag instanceof Long && (Long) tag > 0) {
+                    removeLoggedSetById((Long) tag);
+                }
+                setsContainer.removeViewAt(count - 1);
+                renumberSets(setsContainer);
+            }
+        });
+
+        actionsRow.addView(btnAddSet);
+        actionsRow.addView(btnRemoveSet);
+        card.addView(actionsRow);
+
+        layoutExercisesContainer.addView(card);
+    }
+
+    private TextView makeHeaderText(String text, float weight) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        tv.setTextSize(10f);
+        tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight));
+        return tv;
+    }
+
+    private void addSetInputRow(String exerciseName, LinearLayout setsContainer, final EditText etExerciseRest) {
+        int initialSetNumber = setsContainer.getChildCount() + 1;
+
+        List<SetLog> prevList = previousSetsByExercise.get(exerciseName);
+        final SetLog prevSet = (prevList != null && initialSetNumber - 1 < prevList.size())
+                ? prevList.get(initialSetNumber - 1)
+                : null;
+
+        final LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(2), dp(4), dp(2), dp(4));
+        row.setTag(-1L);
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.setMargins(0, 0, 0, dp(4));
+        row.setLayoutParams(rowParams);
+
+        final TextView tvSetNum = new TextView(this);
+        tvSetNum.setTag("set_number_tv");
+        tvSetNum.setText(String.valueOf(initialSetNumber));
+        tvSetNum.setGravity(Gravity.CENTER);
+        tvSetNum.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+        tvSetNum.setTextSize(13f);
+        tvSetNum.setTypeface(tvSetNum.getTypeface(), Typeface.BOLD);
+        tvSetNum.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 0.65f));
+
+        enableSetDrag(tvSetNum, row, setsContainer);
+
+        final TextView tvPrev = new TextView(this);
+        tvPrev.setGravity(Gravity.CENTER);
+        tvPrev.setTextSize(10.5f);
+        if (prevSet != null) {
+            double prevW = UnitConverter.fromStorageKg(prevSet.weightKg, currentUnit);
+            tvPrev.setText(String.format(Locale.US, "%.1f×%d", prevW, prevSet.reps));
+            tvPrev.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        } else {
+            tvPrev.setText("-");
+            tvPrev.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        }
+        tvPrev.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        final EditText etWeight = createDarkInput(
+                prevSet != null
+                        ? String.format(Locale.US, "%.1f", UnitConverter.fromStorageKg(prevSet.weightKg, currentUnit))
+                        : "0",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
+                1.05f
+        );
+
+        unitRefreshListeners.add((oldUnit, newUnit) -> {
+            if (prevSet != null) {
+                double prevW = UnitConverter.fromStorageKg(prevSet.weightKg, newUnit);
+                tvPrev.setText(String.format(Locale.US, "%.1f×%d", prevW, prevSet.reps));
+            }
+            String typed = etWeight.getText().toString().trim();
+            if (!typed.isEmpty()) {
+                try {
+                    double val = Double.parseDouble(typed);
+                    double kg = UnitConverter.toStorageKg(val, oldUnit);
+                    double converted = UnitConverter.fromStorageKg(kg, newUnit);
+                    etWeight.setText(String.format(Locale.US, "%.1f", converted));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        });
+
+        final EditText etReps = createDarkInput(
+                prevSet != null ? String.valueOf(prevSet.reps) : "0",
+                InputType.TYPE_CLASS_NUMBER,
+                0.9f
+        );
+
+        final Button btnCheck = new Button(this);
+        btnCheck.setText("✓");
+        btnCheck.setTextSize(14f);
+        btnCheck.setPadding(0, 0, 0, 0);
+        btnCheck.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
+        btnCheck.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(0, dp(36), 0.7f);
+        checkParams.setMargins(dp(3), 0, 0, 0);
+        btnCheck.setLayoutParams(checkParams);
+
+        final boolean[] isCompleted = {false};
+
+        btnCheck.setOnClickListener(v -> {
+            if (!isCompleted[0]) {
+                String wStr = etWeight.getText().toString().trim();
+                String rStr = etReps.getText().toString().trim();
+                if (wStr.isEmpty() || rStr.isEmpty()) {
+                    UiHelper.vibrateClick(this);
+                    Toast.makeText(this, "Ingresa peso y reps", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                double inputWeight;
+                int reps;
+                try {
+                    inputWeight = Double.parseDouble(wStr);
+                    reps = Integer.parseInt(rStr);
+                } catch (NumberFormatException e) {
+                    UiHelper.vibrateClick(this);
+                    Toast.makeText(this, "Número inválido", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (inputWeight <= 0 || reps <= 0) {
+                    UiHelper.vibrateClick(this);
+                    Toast.makeText(this, "Deben ser mayores a 0", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                UiHelper.vibrateSuccess(this);
+                int currentSetNum = Integer.parseInt(tvSetNum.getText().toString());
+                double weightKg = UnitConverter.toStorageKg(inputWeight, currentUnit);
+                long insertedId = dbHelper.logSet(sessionId, exerciseName, currentSetNum, weightKg, reps);
+                row.setTag(insertedId);
+                completedSetsToday.add(new SetLog(insertedId, sessionId, exerciseName, currentSetNum, weightKg, reps, true));
+
+                isCompleted[0] = true;
+                etWeight.setEnabled(false);
+                etReps.setEnabled(false);
+                row.setBackgroundColor(Color.parseColor("#142E28"));
+                btnCheck.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.positive_gain));
+                btnCheck.setTextColor(ContextCompat.getColor(this, R.color.bg_dark));
+
+                long restMillis = parseRestToMillis(etExerciseRest.getText().toString());
+                defaultRestMillis = restMillis;
+                startRestTimer(restMillis);
+            } else {
+                UiHelper.vibrateClick(this);
+                Object tag = row.getTag();
+                if (tag instanceof Long && (Long) tag > 0) {
+                    removeLoggedSetById((Long) tag);
+                }
+                row.setTag(-1L);
+                isCompleted[0] = false;
+                etWeight.setEnabled(true);
+                etReps.setEnabled(true);
+                row.setBackgroundColor(Color.TRANSPARENT);
+                btnCheck.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
+                btnCheck.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+            }
+        });
+
+        row.setOnClickListener(v -> {
+            Object tag = row.getTag();
+            if (isCompleted[0] && tag instanceof Long && (Long) tag > 0) {
+                UiHelper.vibrateClick(this);
+                showEditOrDeleteCompletedSetDialog((Long) tag, exerciseName,
+                        Integer.parseInt(tvSetNum.getText().toString()), etWeight, etReps);
+            }
+        });
+
+        row.addView(tvSetNum);
+        row.addView(tvPrev);
+        row.addView(etWeight);
+        row.addView(etReps);
+        row.addView(btnCheck);
+        setsContainer.addView(row);
+    }
+
+    private void showEditOrDeleteCompletedSetDialog(long setId, String exerciseName, int setNum,
+                                                    EditText etWeight, EditText etReps) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Serie #" + setNum + " — " + exerciseName);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(10), dp(20), dp(6));
+
+        final EditText editW = new EditText(this);
+        editW.setText(etWeight.getText().toString());
+        editW.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        editW.setHint("Peso (" + currentUnit + ")");
+        editW.setTextColor(Color.WHITE);
+
+        final EditText editR = new EditText(this);
+        editR.setText(etReps.getText().toString());
+        editR.setInputType(InputType.TYPE_CLASS_NUMBER);
+        editR.setHint("Repeticiones");
+        editR.setTextColor(Color.WHITE);
+
+        box.addView(editW);
+        box.addView(editR);
+        builder.setView(box);
+
+        builder.setPositiveButton("Guardar", (d, w) -> {
+            try {
+                double newW = Double.parseDouble(editW.getText().toString().trim());
+                int newR = Integer.parseInt(editR.getText().toString().trim());
+                if (newW > 0 && newR > 0) {
+                    UiHelper.vibrateSuccess(this);
+                    double kg = UnitConverter.toStorageKg(newW, currentUnit);
+                    dbHelper.updateSet(setId, kg, newR, setNum);
+                    etWeight.setText(String.format(Locale.US, "%.1f", newW));
+                    etReps.setText(String.valueOf(newR));
+                    Toast.makeText(this, "Serie actualizada", Toast.LENGTH_SHORT).show();
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        });
+
+        builder.setNeutralButton("Eliminar serie", (d, w) -> {
+            UiHelper.vibrateSuccess(this);
+            removeLoggedSetById(setId);
+            etWeight.setText("0");
+            etReps.setText("0");
+            Toast.makeText(this, "Serie eliminada", Toast.LENGTH_SHORT).show();
+        });
+
+        builder.setNegativeButton("Cerrar", (d, w) -> UiHelper.vibrateClick(this));
+        builder.show();
+    }
+
+    private EditText createDarkInput(String hint, int inputType, float weight) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setInputType(inputType);
+        et.setSingleLine(true);
+        et.setGravity(Gravity.CENTER);
+        et.setTextColor(Color.WHITE);
+        et.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        et.setTextSize(12.5f);
+        et.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_dark));
+        et.setPadding(dp(2), dp(4), dp(2), dp(4));
+
+        et.setOnClickListener(v -> UiHelper.vibrateClick(this));
+        et.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) UiHelper.vibrateClick(this);
+        });
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), weight);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        et.setLayoutParams(params);
+        return et;
+    }
+
+    private void removeLoggedSetById(long setId) {
+        dbHelper.deleteSet(setId);
+        for (int i = 0; i < completedSetsToday.size(); i++) {
+            if (completedSetsToday.get(i).id == setId) {
+                completedSetsToday.remove(i);
+                break;
+            }
+        }
+    }
+
+    private void finishAndSaveSession() {
+        timerHandler.removeCallbacks(timerRunnable);
+        if (restCountDownTimer != null) {
+            restCountDownTimer.cancel();
+        }
+        dbHelper.finishWorkoutSession(sessionId, elapsedSeconds);
+        Toast.makeText(this, "Sesión guardada (" + UnitConverter.formatDuration(elapsedSeconds) + ")", Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        timerHandler.removeCallbacks(timerRunnable);
+        if (restCountDownTimer != null) {
+            restCountDownTimer.cancel();
+        }
+    }
+}
