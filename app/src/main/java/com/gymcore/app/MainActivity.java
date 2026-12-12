@@ -16,8 +16,9 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.ViewModelProvider;
 
-import com.gymcore.app.database.GymCoreDbHelper;
+import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.models.Routine;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -28,7 +29,7 @@ import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
-    private GymCoreDbHelper dbHelper;
+    private MainViewModel viewModel;
     private LinearLayout layoutRoutinesContainer;
     private TextView tvUnitIndicator;
     private String currentUnit;
@@ -39,7 +40,8 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         UiHelper.applyNotchSafePadding(this, findViewById(R.id.rootMain));
 
-        dbHelper = new GymCoreDbHelper(this);
+        viewModel = new ViewModelProvider(this).get(MainViewModel.class);
+        viewModel.getRoutines().observe(this, this::renderRoutines);
         currentUnit = UnitConverter.getPreferredUnit(this);
 
         tvUnitIndicator = findViewById(R.id.tvUnitIndicator);
@@ -95,7 +97,6 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         currentUnit = UnitConverter.getPreferredUnit(this);
         updateUnitLabel();
-        loadRoutines();
     }
 
     private void updateUnitLabel() {
@@ -147,20 +148,32 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
-            long id = dbHelper.createRoutine(routineName, "", exerciseList);
-            if (id != -1) {
-                loadRoutines();
-                Toast.makeText(this, "Rutina guardada", Toast.LENGTH_SHORT).show();
-            }
+            viewModel.createRoutine(routineName, "", exerciseList, id -> {
+                if (id != -1) {
+                    Toast.makeText(this, "Rutina guardada", Toast.LENGTH_SHORT).show();
+                }
+            });
         });
 
         builder.setNegativeButton("Cancelar", (dialog, which) -> UiHelper.vibrateClick(this));
         builder.show();
     }
 
-    private void loadRoutines() {
+    private void renderRoutines(List<RoutineEntity> entities) {
         layoutRoutinesContainer.removeAllViews();
-        List<Routine> routines = dbHelper.getAllRoutines();
+        List<Routine> routines = new ArrayList<>();
+        for (RoutineEntity entity : entities) {
+            Routine routine = new Routine(entity.id, entity.name, entity.notes != null ? entity.notes : "");
+            if (entity.exerciseNames != null && !entity.exerciseNames.trim().isEmpty()) {
+                for (String exercise : entity.exerciseNames.split(",")) {
+                    String clean = exercise.trim();
+                    if (!clean.isEmpty()) {
+                        routine.exerciseNames.add(clean);
+                    }
+                }
+            }
+            routines.add(routine);
+        }
 
         if (routines.isEmpty()) {
             TextView emptyView = new TextView(this);
@@ -225,8 +238,7 @@ public class MainActivity extends AppCompatActivity {
                         .setMessage("¿Seguro que quieres eliminar \"" + routine.name + "\"? Tu historial de entrenamientos pasados se conservará.")
                         .setPositiveButton("Eliminar", (dialog, which) -> {
                             UiHelper.vibrateSuccess(this);
-                            dbHelper.deleteRoutine(routine.id);
-                            loadRoutines();
+                            viewModel.deleteRoutine(routine.id);
                             Toast.makeText(this, "Rutina eliminada", Toast.LENGTH_SHORT).show();
                         })
                         .setNegativeButton("Cancelar", (dialog, which) -> UiHelper.vibrateClick(this))

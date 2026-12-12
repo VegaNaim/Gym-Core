@@ -25,6 +25,14 @@ public final class Migrations {
             database.execSQL("ALTER TABLE set_logs ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0");
             database.execSQL("ALTER TABLE set_logs ADD COLUMN isSynced INTEGER NOT NULL DEFAULT 0");
             database.execSQL("ALTER TABLE set_logs ADD COLUMN isDeleted INTEGER NOT NULL DEFAULT 0");
+
+            database.execSQL("UPDATE routines SET uuid = lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))) WHERE uuid = ''");
+            database.execSQL("UPDATE sessions SET uuid = lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))) WHERE uuid = ''");
+            database.execSQL("UPDATE set_logs SET uuid = lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-' || substr('89ab', (random() & 3) + 1, 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))) WHERE uuid = ''");
+
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_routines_uuid ON routines (uuid)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sessions_uuid ON sessions (uuid)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_set_logs_uuid ON set_logs (uuid)");
         }
     };
 }

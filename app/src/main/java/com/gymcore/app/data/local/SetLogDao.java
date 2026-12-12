@@ -14,6 +14,9 @@ public interface SetLogDao {
     @Query("SELECT * FROM set_logs WHERE isDeleted = 0 ORDER BY id ASC")
     LiveData<List<SetLogEntity>> observeAll();
 
+    @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId ORDER BY set_number ASC, id ASC")
+    LiveData<List<SetLogEntity>> observeForSession(long sessionId);
+
     @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId AND LOWER(exercise_name) = LOWER(:exerciseName) ORDER BY set_number ASC, id ASC")
     LiveData<List<SetLogEntity>> observeForExercise(long sessionId, String exerciseName);
 
