@@ -22,7 +22,6 @@
 
     <style name="Widget.GymCore.BottomNavigationView" parent="Widget.Material3.BottomNavigationView">
         <item name="itemActiveIndicatorStyle">@style/GymCoreBottomNavigationActiveIndicator</item>
-        <item name="itemActiveIndicatorEnabled">true</item>
     </style>
 
     <style name="GymCoreBottomNavigationActiveIndicator"
@@ -31,8 +30,8 @@
         <item name="shapeAppearance">@style/ShapeAppearanceOverlay.GymCore.BottomNavigationIndicator</item>
     </style>
 
-    <style name="ShapeAppearanceOverlay.GymCore.BottomNavigationIndicator"
-        parent="ShapeAppearanceOverlay.Material3.Corner.Full">
+    <style name="ShapeAppearanceOverlay.GymCore.BottomNavigationIndicator" parent="">
+        <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>
     </style>
 

@@ -1,5 +1,7 @@
 package com.gymcore.app.service;
 
+
+import android.media.AudioManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -310,10 +312,7 @@ public class RestTimerService extends Service {
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             Uri sound = getFinishedSound();
             if (sound != null) {
-                builder.setSound(sound, new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build());
+                builder.setSound(sound, AudioManager.STREAM_ALARM);
             }
             if (isVibrationEnabled()) {
                 builder.setVibrate(new long[]{0L, 500L, 250L, 500L});
