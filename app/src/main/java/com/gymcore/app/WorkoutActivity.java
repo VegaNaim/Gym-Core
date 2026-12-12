@@ -12,7 +12,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
@@ -32,6 +34,7 @@ import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.service.RestTimerService;
+import com.gymcore.app.util.PlateCalculator;
 import com.gymcore.app.util.PrCalculator;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -144,6 +147,7 @@ public class WorkoutActivity extends AppCompatActivity {
         Button btnRestPlus = findViewById(R.id.btnRestPlus);
         Button btnRestPlus30 = findViewById(R.id.btnRestPlus30);
         btnWorkoutUnit = findViewById(R.id.btnWorkoutUnit);
+        Button btnPlateCalculator = findViewById(R.id.btnPlateCalculator);
 
         setupKeyboardAutoHideTimer(rootView);
         setupRestTimerControls(
@@ -152,6 +156,10 @@ public class WorkoutActivity extends AppCompatActivity {
         );
 
         btnWorkoutUnit.setText(currentUnit);
+        btnPlateCalculator.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            showPlateCalculatorDialog(0.0);
+        });
         btnWorkoutUnit.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             String oldUnit = currentUnit;
@@ -756,6 +764,16 @@ public class WorkoutActivity extends AppCompatActivity {
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
                 1.05f
         );
+        etWeight.setContentDescription("Peso de la serie; mantén pulsado para calcular los discos");
+        etWeight.setOnLongClickListener(v -> {
+            double targetWeight = 0.0;
+            try {
+                targetWeight = Double.parseDouble(etWeight.getText().toString().trim());
+            } catch (NumberFormatException ignored) {
+            }
+            showPlateCalculatorDialog(targetWeight);
+            return true;
+        });
 
         unitRefreshListeners.add((oldUnit, newUnit) -> {
             if (prevSet != null) {
@@ -939,6 +957,184 @@ public class WorkoutActivity extends AppCompatActivity {
         tvPrBanner.setVisibility(View.VISIBLE);
         timerHandler.removeCallbacks(hidePrBannerRunnable);
         timerHandler.postDelayed(hidePrBannerRunnable, 3500L);
+    }
+
+    private void showPlateCalculatorDialog(double initialTargetWeight) {
+        PlateCalculator.Unit unit = UnitConverter.UNIT_LB.equals(currentUnit)
+                ? PlateCalculator.Unit.LB : PlateCalculator.Unit.KG;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(20), dp(4));
+        android.widget.ScrollView dialogScroll = new android.widget.ScrollView(this);
+        dialogScroll.addView(content);
+
+        TextView targetLabel = createPlateLabel("Peso objetivo (" + unit.getLabel() + ")");
+        content.addView(targetLabel);
+        EditText targetInput = createPlateInput(initialTargetWeight);
+        content.addView(targetInput);
+
+        LinearLayout quickAdjustments = new LinearLayout(this);
+        quickAdjustments.setOrientation(LinearLayout.HORIZONTAL);
+        quickAdjustments.setPadding(0, dp(6), 0, dp(10));
+        for (double adjustment : new double[]{-10.0, -5.0, -2.5, 2.5, 5.0, 10.0}) {
+            Button button = new Button(this);
+            button.setText((adjustment > 0 ? "+" : "") + formatPlateWeight(adjustment));
+            button.setTextSize(10f);
+            button.setMinWidth(0);
+            button.setMinHeight(0);
+            button.setPadding(dp(2), 0, dp(2), 0);
+            button.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.surface_elevated));
+            button.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+                    0, dp(38), 1f
+            );
+            buttonParams.setMargins(dp(2), 0, dp(2), 0);
+            button.setLayoutParams(buttonParams);
+            button.setOnClickListener(v -> {
+                double target = parsePlateInput(targetInput, 0.0);
+                targetInput.setText(formatPlateWeight(Math.max(0.0, target + adjustment)));
+                targetInput.setSelection(targetInput.length());
+            });
+            quickAdjustments.addView(button);
+        }
+        content.addView(quickAdjustments);
+
+        TextView barLabel = createPlateLabel("Peso de la barra (" + unit.getLabel() + ")");
+        content.addView(barLabel);
+        EditText barInput = createPlateInput(unit.getDefaultBarWeight());
+        content.addView(barInput);
+
+        TextView combinationLabel = createPlateLabel("Discos por lado");
+        combinationLabel.setPadding(0, dp(14), 0, dp(4));
+        content.addView(combinationLabel);
+        LinearLayout plateDisplay = new LinearLayout(this);
+        plateDisplay.setOrientation(LinearLayout.VERTICAL);
+        content.addView(plateDisplay);
+
+        TextView achievedText = createPlateLabel("");
+        achievedText.setTextSize(14f);
+        achievedText.setTypeface(achievedText.getTypeface(), Typeface.BOLD);
+        achievedText.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+        achievedText.setPadding(0, dp(12), 0, dp(2));
+        content.addView(achievedText);
+
+        TextView residualText = createPlateLabel("");
+        residualText.setTextSize(12f);
+        content.addView(residualText);
+
+        Runnable updateResult = () -> {
+            try {
+                double target = Double.parseDouble(targetInput.getText().toString().trim());
+                double bar = Double.parseDouble(barInput.getText().toString().trim());
+                PlateCalculator.Result result = PlateCalculator.calculate(target, bar, unit);
+                plateDisplay.removeAllViews();
+                if (result.getPlatesPerSide().isEmpty()) {
+                    TextView noPlates = createPlateLabel("Solo la barra");
+                    noPlates.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+                    plateDisplay.addView(noPlates);
+                } else {
+                    for (PlateCalculator.PlateCount plate : result.getPlatesPerSide()) {
+                        TextView plateView = createPlateLabel(
+                                "●  " + formatPlateWeight(plate.getWeight()) + " "
+                                        + unit.getLabel() + "  ×  " + plate.getCount()
+                        );
+                        plateView.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+                        plateView.setPadding(dp(10), dp(7), dp(10), dp(7));
+                        android.graphics.drawable.GradientDrawable chip =
+                                new android.graphics.drawable.GradientDrawable();
+                        chip.setColor(ContextCompat.getColor(this, R.color.surface_elevated));
+                        chip.setCornerRadius(dp(8));
+                        plateView.setBackground(chip);
+                        LinearLayout.LayoutParams plateParams = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        );
+                        plateParams.setMargins(0, dp(3), 0, dp(3));
+                        plateView.setLayoutParams(plateParams);
+                        plateDisplay.addView(plateView);
+                    }
+                }
+
+                achievedText.setText("Peso alcanzado: "
+                        + formatPlateWeight(result.getAchievedWeight()) + " " + unit.getLabel());
+                if (!result.hasResidual()) {
+                    residualText.setText("Sin residuo");
+                    residualText.setTextColor(ContextCompat.getColor(this, R.color.positive_gain));
+                } else if (result.getResidualWeight() < 0) {
+                    residualText.setText("La barra supera el objetivo por "
+                            + formatPlateWeight(Math.abs(result.getResidualWeight())) + " "
+                            + unit.getLabel());
+                    residualText.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));
+                } else {
+                    residualText.setText("Residuo sin cubrir: "
+                            + formatPlateWeight(result.getResidualWeight()) + " " + unit.getLabel());
+                    residualText.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+                }
+            } catch (IllegalArgumentException exception) {
+                plateDisplay.removeAllViews();
+                achievedText.setText("Ingresa pesos válidos");
+                residualText.setText("");
+            }
+        };
+        TextWatcher resultWatcher = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateResult.run();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        };
+        targetInput.addTextChangedListener(resultWatcher);
+        barInput.addTextChangedListener(resultWatcher);
+        updateResult.run();
+
+        new AlertDialog.Builder(this)
+                .setTitle("Calculadora de discos")
+                .setView(dialogScroll)
+                .setNegativeButton("Cerrar", (dialog, which) -> UiHelper.vibrateClick(this))
+                .setPositiveButton("Listo", null)
+                .show();
+    }
+
+    private TextView createPlateLabel(String text) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        label.setTextSize(12f);
+        return label;
+    }
+
+    private EditText createPlateInput(double value) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setText(formatPlateWeight(value));
+        input.setTextColor(ContextCompat.getColor(this, R.color.text_white));
+        input.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
+        input.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_dark));
+        input.setPadding(dp(12), 0, dp(12), 0);
+        input.setSelectAllOnFocus(true);
+        input.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+        ));
+        return input;
+    }
+
+    private double parsePlateInput(EditText input, double fallback) {
+        try {
+            return Double.parseDouble(input.getText().toString().trim());
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private String formatPlateWeight(double weight) {
+        return String.format(Locale.US, "%.2f", weight);
     }
 
     private final Runnable hidePrBannerRunnable = () -> {
