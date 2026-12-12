@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- General / Brand -->
+    <string name="app_name">Gym Core</string>
+    <string name="app_tagline">Training &amp; progress</string>
+    <string name="cd_logo">Gym Core logo</string>
+    <string name="cd_back">Go back</string>
+
+    <!-- Common actions -->
+    <string name="common_save">Save</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_ok">OK</string>
+    <string name="common_done">Done</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_remove">Remove</string>
+    <string name="common_add">Add</string>
+    <string name="common_continue">Continue</string>
+    <string name="common_discard">Discard</string>
+    <string name="common_name">Name</string>
+    <string name="error_enter_name">Enter a name</string>
+
+    <!-- Language selector -->
+    <string name="language_title">Language</string>
+    <string name="language_spanish">Español</string>
+    <string name="language_english">English</string>
+    <string name="language_code_es">ES</string>
+    <string name="language_code_en">EN</string>
+    <string name="language_button_label">Language: %1$s</string>
+    <string name="cd_change_language">Change language</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_workout">Workout</string>
+    <string name="nav_nutrition">Nutrition</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_pro">Pro</string>
+
+    <!-- Authentication -->
+    <string name="auth_subtitle">Sign in to sync your workouts</string>
+    <string name="auth_email_hint">Email address</string>
+    <string name="auth_password_hint">Password</string>
+    <string name="auth_sign_in">Sign in</string>
+    <string name="auth_create_account">Create account</string>
+    <string name="auth_error_empty">Enter your email and password.</string>
+    <string name="auth_error_generic">Could not complete sign in.</string>
+    <string name="auth_connecting">Connecting…</string>
+
+    <!-- Sync -->
+    <string name="sync_error_toast">Could not sync. Will retry when back online.</string>
+
+    <!-- Workout tab -->
+    <string name="workout_unit_active">Active unit: %1$s</string>
+    <string name="workout_toggle_unit">Switch unit (kg / lb)</string>
+    <string name="workout_unit_changed_toast">Unit system switched to %1$s</string>
+    <string name="workout_sign_out">Sign out</string>
+    <string name="workout_new_routine">New routine</string>
+    <string name="workout_free_session">Free session</string>
+    <string name="workout_explore_routines">Explore routines</string>
+    <string name="workout_your_routines">Your routines</string>
+    <string name="workout_empty_routines">You have no routines yet.\nTap "New routine" or "Explore routines" to get started.</string>
+    <string name="workout_no_exercises_configured">No exercises configured</string>
+    <string name="workout_start">Start</string>
+    <string name="dialog_new_routine_title">New routine</string>
+    <string name="dialog_routine_name_hint">Session/routine name (e.g., Upper body)</string>
+    <string name="dialog_routine_exercises_hint">Comma-separated exercises (e.g., Bench press, Row)</string>
+    <string name="error_routine_name_empty">Enter a name for the routine</string>
+    <string name="toast_routine_saved">Routine saved</string>
+    <string name="toast_routine_updated">Routine updated</string>
+    <string name="toast_routine_deleted">Routine deleted</string>
+    <string name="dialog_edit_routine_title">Edit routine</string>
+    <string name="label_routine_name">Routine name</string>
+    <string name="label_routine_exercises_reorder">Exercises (use ↑ ↓ to reorder)</string>
+    <string name="hint_exercise_name">Exercise name</string>
+    <string name="hint_new_exercise">New exercise…</string>
+    <string name="btn_add_exercise_short">+ Add</string>
+    <string name="error_enter_exercise">Enter an exercise</string>
+    <string name="cd_edit_routine_name">Edit routine name %1$s</string>
+    <string name="dialog_delete_routine_title">Delete routine</string>
+    <string name="dialog_delete_routine_message">Are you sure you want to delete "%1$s"? Your past workout history will be preserved.</string>
+
+    <!-- Explore routines -->
+    <string name="explore_title">Explore routines</string>
+    <string name="explore_subtitle">%1$d templates ready to train</string>
+    <string name="explore_category_all">All</string>
+    <string name="explore_level_beginner">Beginner</string>
+    <string name="explore_level_intermediate">Intermediate</string>
+    <string name="explore_level_advanced">Advanced</string>
+    <string name="explore_days_per_week">%1$d days/wk</string>
+    <string name="explore_exercises_count">%1$d exercises</string>
+    <string name="explore_more_exercises">+%1$d more exercises</string>
+    <string name="explore_preview_button">Preview</string>
+    <string name="explore_save_button">Save to my routines</string>
+    <string name="explore_saved_button">✓ Saved</string>
+    <string name="explore_saved_toast">"%1$s" saved to your routines</string>
+    <string name="explore_rest_seconds">%1$d s rest</string>
+    <string name="explore_load_error">Could not load preset routines.</string>
+    <string name="explore_empty_category">No templates in this category.</string>
+
+    <!-- Active workout (WorkoutActivity) -->
+    <string name="workout_default_session">Session</string>
+    <string name="workout_rest_default_label">Rest</string>
+    <string name="workout_add_exercise">+ Exercise</string>
+    <string name="workout_finish">Finish</string>
+    <string name="workout_rest_start">Start</string>
+    <string name="workout_rest_pause">Pause</string>
+    <string name="workout_rest_resume">Resume</string>
+    <string name="workout_rest_finished_toast">Rest complete! Next set</string>
+    <string name="workout_unit_switched_toast">Unit switched to %1$s</string>
+    <string name="cd_plate_calculator">Plate calculator</string>
+    <string name="cd_timer_sound">Timer sound settings</string>
+    <string name="cd_edit_session_name">Tap to edit session name</string>
+    <string name="cd_edit_exercise_name">Tap to edit exercise name %1$s</string>
+    <string name="cd_weight_plate_hint">Set weight; long-press to calculate plates</string>
+    <string name="cd_complete_set">Complete set</string>
+    <string name="dialog_exit_workout_title">Leave session?</string>
+    <string name="dialog_exit_workout_message">You can save and finish your current progress or keep training.</string>
+    <string name="dialog_save_and_exit">Save &amp; exit</string>
+    <string name="dialog_timer_sound_title">Timer sound</string>
+    <string name="timer_sound_pick">Choose sound</string>
+    <string name="timer_sound_default_alarm">Default alarm</string>
+    <string name="timer_sound_silent_vibrate">Silent + vibration</string>
+    <string name="timer_sound_silent">Silent</string>
+    <string name="timer_sound_picker_title">Select a sound</string>
+    <string name="timer_sound_saved">Tone saved</string>
+    <string name="timer_sound_default_selected">Default alarm selected</string>
+    <string name="timer_sound_silent_vibrate_toast">Silent with vibration</string>
+    <string name="timer_sound_silent_toast">Timer muted</string>
+    <string name="dialog_edit_session_title">Edit session</string>
+    <string name="dialog_edit_routine_name_title">Edit routine name</string>
+    <string name="dialog_edit_exercise_title">Edit exercise</string>
+    <string name="dialog_new_exercise_title">New exercise</string>
+    <string name="hint_example_exercise">e.g., Incline dumbbell press</string>
+    <string name="hint_rest_seconds">Rest in seconds (e.g., 90)</string>
+    <string name="btn_remove_short">- Remove</string>
+    <string name="btn_add_set">+ Add set</string>
+    <string name="dialog_remove_exercise_title">Remove exercise</string>
+    <string name="dialog_remove_exercise_message">Remove "%1$s" from this session?</string>
+    <string name="label_exercise_rest_seconds">Default rest (sec):</string>
+    <string name="col_set">Set</string>
+    <string name="col_previous_short">Prev.</string>
+    <string name="col_reps">Reps</string>
+    <string name="toast_enter_weight_reps">Enter weight and reps</string>
+    <string name="toast_invalid_number">Invalid number</string>
+    <string name="toast_must_be_positive">Values must be greater than 0</string>
+    <string name="pr_badge">🏆 PR</string>
+    <string name="pr_max_weight">max weight</string>
+    <string name="pr_estimated_1rm">estimated 1RM</string>
+    <string name="pr_single_set_volume">set volume</string>
+    <string name="pr_banner_prefix">🏆 New PR: %1$s</string>
+    <string name="plate_calc_title">Plate calculator</string>
+    <string name="plate_calc_target_weight">Target weight (%1$s)</string>
+    <string name="plate_calc_bar_weight">Bar weight (%1$s)</string>
+    <string name="plate_calc_per_side">Plates per side</string>
+    <string name="plate_calc_bar_only">Bar only</string>
+    <string name="plate_calc_achieved">Achieved weight: %1$s %2$s</string>
+    <string name="plate_calc_no_residual">Exact match</string>
+    <string name="plate_calc_bar_exceeds">Bar exceeds target by %1$s %2$s</string>
+    <string name="plate_calc_residual">Remaining weight: %1$s %2$s</string>
+    <string name="plate_calc_invalid">Enter valid weights</string>
+    <string name="dialog_edit_set_title">Set #%1$d — %2$s</string>
+    <string name="hint_weight_unit">Weight (%1$s)</string>
+    <string name="hint_reps">Repetitions</string>
+    <string name="btn_delete_set">Delete set</string>
+    <string name="toast_set_updated">Set updated</string>
+    <string name="toast_set_deleted">Set deleted</string>
+    <string name="dialog_finish_workout_title">Finish workout</string>
+    <string name="dialog_finish_workout_modified_message">You added or modified exercises during this workout. What would you like to do with your routine template?</string>
+    <string name="btn_update_routine_and_finish">Update routine &amp; finish</string>
+    <string name="btn_finish_only">Finish session only</string>
+    <string name="toast_session_saved">Session saved (%1$s)</string>
+
+    <!-- Set types -->
+    <string name="set_type_normal">Working</string>
+    <string name="set_type_warmup">Warm-up</string>
+    <string name="set_type_failure">To failure</string>
+    <string name="set_type_dropset">Drop set</string>
+
+    <!-- Rest timer notifications -->
+    <string name="notif_rest_title_running">Rest timer</string>
+    <string name="notif_rest_title_finished">Rest complete</string>
+    <string name="notif_rest_paused_suffix"> (Paused)</string>
+    <string name="notif_rest_action_skip">Skip</string>
+    <string name="notif_channel_timer_desc">Current rest countdown</string>
+    <string name="notif_channel_finished_desc">Alert when rest ends</string>
+
+    <!-- Nutrition -->
+    <string name="nutrition_title">Nutrition</string>
+    <string name="nutrition_goals_btn">Goals</string>
+    <string name="nutrition_today">Today</string>
+    <string name="nutrition_yesterday">Yesterday</string>
+    <string name="nutrition_daily_summary">Daily summary</string>
+    <string name="nutrition_calories">Calories</string>
+    <string name="nutrition_protein">Protein</string>
+    <string name="nutrition_carbs">Carbs</string>
+    <string name="nutrition_fat">Fat</string>
+    <string name="nutrition_add_food_btn">+ Add</string>
+    <string name="nutrition_no_meals">No foods logged</string>
+    <string name="nutrition_meal_details">%1$.0f kcal  •  P %2$.1fg  C %3$.1fg  F %4$.1fg</string>
+    <string name="nutrition_delete_food_title">Delete food</string>
+    <string name="nutrition_delete_food_message">Delete %1$s?</string>
+    <string name="nutrition_hint_food">Food name</string>
+    <string name="nutrition_hint_protein">Protein (g)</string>
+    <string name="nutrition_hint_carbs">Carbs (g)</string>
+    <string name="nutrition_hint_fat">Fat (g)</string>
+    <string name="nutrition_add_to_meal_title">Add to %1$s</string>
+    <string name="nutrition_edit_meal_title">Edit %1$s</string>
+    <string name="nutrition_daily_goals_title">Daily goals</string>
+    <string name="nutrition_error_food_required">Enter the food name.</string>
+    <string name="nutrition_error_non_negative">%1$s cannot be negative.</string>
+    <string name="nutrition_error_positive">%1$s must be greater than zero.</string>
+    <string name="nutrition_error_invalid_number">Enter a valid number for %1$s.</string>
+    <string name="meal_type_breakfast">Breakfast</string>
+    <string name="meal_type_lunch">Lunch</string>
+    <string name="meal_type_dinner">Dinner</string>
+    <string name="meal_type_snack">Snack</string>
+
+    <!-- Analytics -->
+    <string name="analytics_title">Analytics</string>
+    <string name="analytics_subtitle_default">Volume, 1RM &amp; time</string>
+    <string name="analytics_unit_header">Unit: %1$s • Progress per exercise</string>
+    <string name="analytics_period_day">Day</string>
+    <string name="analytics_period_week">Week</string>
+    <string name="analytics_period_month">Month</string>
+    <string name="analytics_period_year">Year</string>
+    <string name="analytics_period_label">Period: %1$s%2$s</string>
+    <string name="analytics_pro_lock_title">Historical analytics with Gym Core Pro</string>
+    <string name="analytics_pro_lock_desc">Day and Week periods are free. Unlock Month and Year to explore your long-term progress.</string>
+    <string name="analytics_pro_lock_cta">Explore Gym Core Pro</string>
+    <string name="analytics_session_volume_title">Total volume per session • %1$s × reps</string>
+    <string name="analytics_chart_no_data">At least two sessions are needed to display this chart.</string>
+    <string name="analytics_chart_volume_legend">Volume (%1$s × reps)</string>
+    <string name="analytics_empty_exercises">No completed exercises in this range yet.</string>
+    <string name="analytics_delete_logs_btn">Clear logs</string>
+    <string name="analytics_delete_logs_title">Clear records</string>
+    <string name="analytics_delete_logs_message">Delete all saved records for "%1$s"?</string>
+    <string name="analytics_delete_logs_confirm">Clear</string>
+    <string name="analytics_logs_deleted_toast">Records deleted</string>
+    <string name="analytics_first_session">First logged session (%1$s)</string>
+    <string name="analytics_chart_max_1rm_title">Max weight / estimated 1RM (%1$s)</string>
+    <string name="analytics_legend_max_weight">Max weight</string>
+    <string name="analytics_legend_est_1rm">Estimated 1RM</string>
+    <string name="analytics_badge_weight">🏆 +Weight</string>
+    <string name="analytics_badge_reps">🏆 +Reps</string>
+    <string name="analytics_badge_sets">🏆 +Sets</string>
+    <string name="analytics_badge_volume">🏆 +Volume</string>
+    <string name="analytics_col_previous">Previous</string>
+    <string name="analytics_col_current">Current</string>
+    <string name="analytics_edit_set_title">Edit / Delete — %1$s (Set %2$d)</string>
+
+    <!-- Pro, Backups & Billing -->
+    <string name="pro_title">Gym Core Pro</string>
+    <string name="cd_pro_crown">Pro crown</string>
+    <string name="pro_headline">Train with the full picture</string>
+    <string name="pro_subheadline">Your routines, workouts, timer, plate calculator and meal logs stay unlimited and free.</string>
+    <string name="pro_backups_btn">Export or import backups</string>
+    <string name="pro_plan_free_title">Free</string>
+    <string name="pro_plan_free_bullets">• Unlimited routines &amp; daily logging\n• Day &amp; Week analytics\n• Initial cloud backup</string>
+    <string name="pro_plan_pro_bullets">• Everything included in Free\n• Month &amp; Year historical analytics\n• Continuous cloud sync</string>
+    <string name="pro_subscribe_monthly">Monthly subscription</string>
+    <string name="pro_subscribe_yearly">Yearly subscription</string>
+    <string name="pro_restore_purchases">Restore purchases</string>
+    <string name="pro_status_active">Gym Core Pro is active on this account.</string>
+    <string name="pro_status_free">Free Plan</string>
+    <string name="pro_debug_preview">Preview: enable Pro (debug only)</string>
+    <string name="pro_backups_dialog_title">Backups</string>
+    <string name="pro_backup_export_json">Export JSON</string>
+    <string name="pro_backup_export_csv">Export CSV</string>
+    <string name="pro_backup_import_json">Import JSON</string>
+    <string name="pro_backup_error_title">Backup could not be completed</string>
+    <string name="pro_backup_error_generic">An error occurred while processing the file.</string>
+    <string name="pro_backup_done_title">Backup complete</string>
+    <string name="pro_backup_done_message">Routines: %1$d\nSessions: %2$d</string>
+    <string name="pro_billing_load_error">Could not load Google Play plans.</string>
+    <string name="pro_billing_not_configured">Plans are not configured in Google Play yet.</string>
+    <string name="billing_plans_unavailable">Plans are not available yet. Please try again.</string>
+    <string name="billing_offer_unavailable">This plan has no available offer on Google Play.</string>
+    <string name="billing_launch_failed">Could not start purchase: %1$s</string>
+    <string name="billing_restoring">Connecting to Google Play to restore purchases…</string>
+    <string name="billing_play_unavailable">Google Play is unavailable: %1$s</string>
+    <string name="billing_purchase_verifying">Purchase received. Verifying your subscription…</string>
+    <string name="billing_purchase_canceled">Purchase canceled.</string>
+    <string name="billing_purchase_failed">Could not complete purchase: %1$s</string>
+    <string name="billing_pro_activated">Gym Core Pro subscription activated.</string>
+    <string name="billing_ack_failed">Could not confirm purchase. Will retry automatically.</string>
+
+    <!-- Exercise technique guide & empty states -->
+    <string name="cd_exercise_guide">Exercise technique guide</string>
+    <string name="cd_exercise_demo">Animated exercise demonstration</string>
+    <string name="guide_steps_header">Technique steps</string>
+    <string name="guide_safety_tip_header">Key safety tip</string>
+    <string name="guide_close_cta">Got it</string>
+    <string name="guide_matched_reference">Technique reference: %1$s</string>
+    <string name="guide_primary_muscle">Primary muscle: %1$s</string>
+    <string name="guide_secondary_muscles">Secondary: %1$s</string>
+    <string name="guide_equipment">Equipment: %1$s</string>
+    <string name="guide_generic_title">Technique guide</string>
+    <string name="guide_generic_subtitle">Custom exercise · core strength principles</string>
+    <string name="guide_generic_primary">Target muscle group</string>
+    <string name="guide_generic_secondary">Stabilizers &amp; core</string>
+    <string name="guide_generic_equipment">As configured</string>
+    <string name="guide_generic_step_1">Set a stable stance with a neutral spine and braced core before starting.</string>
+    <string name="guide_generic_step_2">Control the eccentric (lowering) phase over 2–3 seconds through a full, comfortable range.</string>
+    <string name="guide_generic_step_3">Exhale through the main effort without jerking or swinging the weight.</string>
+    <string name="guide_generic_tip">Prioritize clean form over extra load; end the set if your posture breaks down.</string>
+    <string name="nutrition_empty_day_hint">No meals logged for this day yet. Tap "+ Add" on any meal to get started.</string>
+
+    <!-- AI photo macro analyzer -->
+    <string name="nutrition_scan_ai_btn">Scan meal with AI</string>
+    <string name="food_scan_title">AI macro analyzer</string>
+    <string name="cd_configure_api_key">Configure Gemini API Key</string>
+    <string name="cd_food_photo_preview">Meal photo preview</string>
+    <string name="food_scan_source_dialog_title">Scan meal with AI</string>
+    <string name="food_scan_option_camera">Take photo</string>
+    <string name="food_scan_option_gallery">Choose from gallery</string>
+    <string name="food_scan_camera_permission_denied">Camera permission is required to take a photo.</string>
+    <string name="food_scan_camera_unavailable">Could not open the camera on this device.</string>
+    <string name="food_scan_analyzing">Analyzing ingredients and macros…</string>
+    <string name="food_scan_analyzing_hint">Estimating portions with Gemini Vision</string>
+    <string name="food_scan_error_title">Could not analyze photo</string>
+    <string name="food_scan_error_missing_key">Your Gemini API Key is not configured yet. Tap "Set API Key" to store it encrypted on this device.</string>
+    <string name="food_scan_error_invalid_key">Your Gemini API Key is invalid or rejected. Check your key and try again.</string>
+    <string name="food_scan_error_network">No internet connection. Check your network and try again.</string>
+    <string name="food_scan_error_not_food">No clear food or drink was detected in this image. Try a clearer photo of your meal.</string>
+    <string name="food_scan_error_rate_limit">Temporary request limit reached. Wait a few seconds and retry.</string>
+    <string name="food_scan_error_image">Could not read the selected image.</string>
+    <string name="food_scan_error_generic">Something went wrong analyzing the meal. You can retry or log it manually.</string>
+    <string name="food_scan_set_api_key">Set API Key</string>
+    <string name="food_scan_retry">Retry</string>
+    <string name="food_scan_portion_format">Estimated portion: %1$s</string>
+    <string name="food_scan_detected_items_header">Detected ingredients</string>
+    <string name="food_scan_meal_type_label">Meal type</string>
+    <string name="food_scan_dish_name_label">Dish name</string>
+    <string name="food_scan_save_meal">Save meal</string>
+    <string name="food_scan_saved_toast">"%1$s" saved to your log</string>
+    <string name="food_scan_api_key_dialog_title">Gemini API Key</string>
+    <string name="food_scan_api_key_dialog_desc">Your key is stored locally with EncryptedSharedPreferences and used only to analyze your meal photos.</string>
+    <string name="food_scan_api_key_hint">AIzaSy…</string>
+    <string name="food_scan_api_key_saved">API Key saved securely</string>
+    <string name="food_scan_api_key_cleared">API Key cleared</string>
+</resources>

@@ -24,8 +24,13 @@ android {
         applicationId "com.gymcore.app"
         minSdk 24
         targetSdk 37
-        versionCode 5
-        versionName "2.3"
+        versionCode 8
+        versionName "2.6"
+
+        def geminiApiKey = localProperties.getProperty('GEMINI_API_KEY', '')
+                .replace('\\', '\\\\')
+                .replace('"', '\\"')
+        buildConfigField "String", "GEMINI_API_KEY", "\"${geminiApiKey}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -71,6 +76,8 @@ dependencies {
     implementation("com.android.billingclient:billing:7.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
+    implementation("com.github.bumptech.glide:glide:4.16.0")
+    implementation("com.airbnb.android:lottie:6.4.0")
     annotationProcessor libs.room.compiler
     testImplementation libs.junit
     testImplementation 'org.json:json:20240303'

@@ -16,7 +16,7 @@
         android:layout_width="22dp"
         android:layout_height="22dp"
         android:layout_marginEnd="10dp"
-        android:contentDescription="Logo Gym Core"
+        android:contentDescription="@string/cd_logo"
         android:src="@drawable/ic_gym_core_logo" />
 
     <TextView

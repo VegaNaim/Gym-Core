@@ -1,8 +1,11 @@
 package com.gymcore.app.ui;
 
+import android.Manifest;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -15,12 +18,17 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.airbnb.lottie.LottieAnimationView;
+import com.airbnb.lottie.LottieDrawable;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.NutritionViewModel;
 import com.gymcore.app.R;
@@ -28,8 +36,11 @@ import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.util.NutritionCalculator;
+import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
 
+import java.io.File;
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -51,6 +62,39 @@ public class NutritionFragment extends Fragment {
     private long selectedDate = System.currentTimeMillis();
     private List<MealLogEntity> meals = new ArrayList<>();
     private NutritionGoals goals;
+    private Uri pendingCameraUri;
+    private ActivityResultLauncher<Uri> takePictureLauncher;
+    private ActivityResultLauncher<String> pickImageLauncher;
+    private ActivityResultLauncher<String> requestCameraPermissionLauncher;
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        takePictureLauncher = registerForActivityResult(
+                new ActivityResultContracts.TakePicture(),
+                success -> {
+                    if (Boolean.TRUE.equals(success) && pendingCameraUri != null && isAdded()) {
+                        openFoodScanSheet(pendingCameraUri);
+                    }
+                });
+        pickImageLauncher = registerForActivityResult(
+                new ActivityResultContracts.GetContent(),
+                uri -> {
+                    if (uri != null && isAdded()) {
+                        openFoodScanSheet(uri);
+                    }
+                });
+        requestCameraPermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    if (Boolean.TRUE.equals(granted) && isAdded()) {
+                        launchCameraCapture();
+                    } else if (isAdded()) {
+                        UiHelper.showToast(requireContext(),
+                                getString(R.string.food_scan_camera_permission_denied));
+                    }
+                });
+    }
 
     @Nullable
     @Override
@@ -97,7 +141,9 @@ public class NutritionFragment extends Fragment {
         Button btnToday = view.findViewById(R.id.btnToday);
         Button btnYesterday = view.findViewById(R.id.btnYesterday);
         Button btnEditGoals = view.findViewById(R.id.btnEditGoals);
-        UiHelper.attachPressAnimation(btnPrev, btnNext, btnToday, btnYesterday, btnEditGoals);
+        Button btnScanMealAi = view.findViewById(R.id.btnScanMealAi);
+        UiHelper.attachPressAnimation(btnPrev, btnNext, btnToday, btnYesterday,
+                btnEditGoals, btnScanMealAi);
 
         btnPrev.setOnClickListener(v -> changeSelectedDate(-1));
         btnNext.setOnClickListener(v -> changeSelectedDate(1));
@@ -105,6 +151,63 @@ public class NutritionFragment extends Fragment {
         btnYesterday.setOnClickListener(v -> selectRelativeDay(-1));
         selectedDateView.setOnClickListener(v -> showDatePicker());
         btnEditGoals.setOnClickListener(v -> showGoalsDialog());
+        if (btnScanMealAi != null) {
+            btnScanMealAi.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                showPhotoSourcePicker();
+            });
+        }
+    }
+
+    private void showPhotoSourcePicker() {
+        Context context = requireContext();
+        String[] options = {
+                getString(R.string.food_scan_option_camera),
+                getString(R.string.food_scan_option_gallery)
+        };
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.food_scan_source_dialog_title)
+                .setItems(options, (dialog, which) -> {
+                    UiHelper.vibrateClick(context);
+                    if (which == 0) {
+                        requestCameraAndCapture();
+                    } else {
+                        pickImageLauncher.launch("image/*");
+                    }
+                })
+                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
+                .show();
+    }
+
+    private void requestCameraAndCapture() {
+        Context context = requireContext();
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            launchCameraCapture();
+        } else {
+            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    private void launchCameraCapture() {
+        Context context = requireContext();
+        try {
+            File photosDir = new File(context.getCacheDir(), "meal_photos");
+            if (!photosDir.exists() && !photosDir.mkdirs()) {
+                throw new IOException("Could not create meal_photos cache directory.");
+            }
+            File photoFile = File.createTempFile("meal_", ".jpg", photosDir);
+            pendingCameraUri = FileProvider.getUriForFile(
+                    context, context.getPackageName() + ".fileprovider", photoFile);
+            takePictureLauncher.launch(pendingCameraUri);
+        } catch (Exception exception) {
+            UiHelper.showToast(context, getString(R.string.food_scan_camera_unavailable));
+        }
+    }
+
+    private void openFoodScanSheet(Uri photoUri) {
+        FoodScanBottomSheet.newInstance(photoUri, selectedDate)
+                .show(getChildFragmentManager(), "food_scan_sheet");
     }
 
     private void changeSelectedDate(int days) {
@@ -141,9 +244,9 @@ public class NutritionFragment extends Fragment {
         Calendar yesterday = (Calendar) today.clone();
         yesterday.add(Calendar.DAY_OF_MONTH, -1);
         if (sameDay(selected, today)) {
-            selectedDateView.setText("Hoy");
+            selectedDateView.setText(R.string.nutrition_today);
         } else if (sameDay(selected, yesterday)) {
-            selectedDateView.setText("Ayer");
+            selectedDateView.setText(R.string.nutrition_yesterday);
         } else {
             selectedDateView.setText(new SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault())
                     .format(selected.getTime()));
@@ -160,14 +263,14 @@ public class NutritionFragment extends Fragment {
             return;
         }
         NutritionCalculator.Totals totals = NutritionCalculator.calculateDailyTotals(meals);
-        updateProgress(caloriesProgressView, caloriesProgress, "Calorías", totals.calories,
-                goals.calories, "");
-        updateProgress(proteinProgressView, proteinProgress, "Proteínas", totals.proteinGrams,
-                goals.proteinGrams, " g");
-        updateProgress(carbsProgressView, carbsProgress, "Carbohidratos", totals.carbsGrams,
-                goals.carbsGrams, " g");
-        updateProgress(fatProgressView, fatProgress, "Grasas", totals.fatGrams,
-                goals.fatGrams, " g");
+        updateProgress(caloriesProgressView, caloriesProgress, getString(R.string.nutrition_calories),
+                totals.calories, goals.calories, "");
+        updateProgress(proteinProgressView, proteinProgress, getString(R.string.nutrition_protein),
+                totals.proteinGrams, goals.proteinGrams, " g");
+        updateProgress(carbsProgressView, carbsProgress, getString(R.string.nutrition_carbs),
+                totals.carbsGrams, goals.carbsGrams, " g");
+        updateProgress(fatProgressView, fatProgress, getString(R.string.nutrition_fat),
+                totals.fatGrams, goals.fatGrams, " g");
     }
 
     private void updateProgress(TextView label, ProgressBar bar, String title, double consumed,
@@ -188,6 +291,38 @@ public class NutritionFragment extends Fragment {
         }
         Context context = requireContext();
         mealsContainer.removeAllViews();
+        if (meals == null || meals.isEmpty()) {
+            LinearLayout emptyDayCard = new LinearLayout(context);
+            emptyDayCard.setOrientation(LinearLayout.HORIZONTAL);
+            emptyDayCard.setGravity(Gravity.CENTER_VERTICAL);
+            emptyDayCard.setPadding(dp(14), dp(10), dp(16), dp(10));
+            emptyDayCard.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
+            emptyDayCard.setElevation(dp(2));
+            LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            emptyParams.setMargins(0, 0, 0, dp(12));
+            emptyDayCard.setLayoutParams(emptyParams);
+
+            LottieAnimationView lottieMeals = new LottieAnimationView(context);
+            LinearLayout.LayoutParams lottieParams = new LinearLayout.LayoutParams(dp(64), dp(64));
+            lottieParams.setMargins(0, 0, dp(12), 0);
+            lottieMeals.setLayoutParams(lottieParams);
+            lottieMeals.setAnimation("animations/anim_empty_meals.json");
+            lottieMeals.setRepeatCount(LottieDrawable.INFINITE);
+            LottieThemeHelper.applyMonochromeAccentTint(context, lottieMeals, R.color.accent_nutrition);
+            lottieMeals.playAnimation();
+
+            TextView tvEmptyDay = new TextView(context);
+            tvEmptyDay.setText(R.string.nutrition_empty_day_hint);
+            tvEmptyDay.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            tvEmptyDay.setTextSize(13f);
+            tvEmptyDay.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            emptyDayCard.addView(lottieMeals);
+            emptyDayCard.addView(tvEmptyDay);
+            mealsContainer.addView(emptyDayCard);
+        }
         for (MealType type : MealType.values()) {
             LinearLayout section = new LinearLayout(context);
             section.setOrientation(LinearLayout.VERTICAL);
@@ -202,7 +337,7 @@ public class NutritionFragment extends Fragment {
             LinearLayout heading = new LinearLayout(context);
             heading.setGravity(Gravity.CENTER_VERTICAL);
             TextView title = new TextView(context);
-            title.setText(type.getLabel());
+            title.setText(type.getLabelRes());
             title.setTextColor(ContextCompat.getColor(context, R.color.accent_nutrition));
             title.setTextSize(16);
             title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
@@ -211,7 +346,7 @@ public class NutritionFragment extends Fragment {
 
             MaterialButton addButton = new MaterialButton(context);
             addButton.setAllCaps(false);
-            addButton.setText("+ Agregar");
+            addButton.setText(R.string.nutrition_add_food_btn);
             addButton.setTextSize(12);
             addButton.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
             addButton.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
@@ -233,7 +368,7 @@ public class NutritionFragment extends Fragment {
             }
             if (visibleCount == 0) {
                 TextView empty = new TextView(context);
-                empty.setText("Sin alimentos registrados");
+                empty.setText(R.string.nutrition_no_meals);
                 empty.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
                 empty.setTextSize(12);
                 empty.setPadding(0, dp(8), 0, dp(4));
@@ -256,8 +391,7 @@ public class NutritionFragment extends Fragment {
         name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
 
         TextView details = new TextView(context);
-        details.setText(String.format(Locale.getDefault(),
-                "%.0f kcal  •  P %.1fg  C %.1fg  G %.1fg",
+        details.setText(getString(R.string.nutrition_meal_details,
                 meal.calories, meal.proteinGrams, meal.carbsGrams, meal.fatGrams));
         details.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         details.setTextSize(12);
@@ -268,7 +402,7 @@ public class NutritionFragment extends Fragment {
 
         MaterialButton edit = new MaterialButton(context);
         edit.setAllCaps(false);
-        edit.setText("Editar");
+        edit.setText(R.string.common_edit);
         edit.setTextSize(12);
         edit.setCornerRadius(dp(12));
         edit.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
@@ -283,7 +417,7 @@ public class NutritionFragment extends Fragment {
 
         MaterialButton delete = new MaterialButton(context);
         delete.setAllCaps(false);
-        delete.setText("Eliminar");
+        delete.setText(R.string.common_delete);
         delete.setTextSize(12);
         delete.setCornerRadius(dp(12));
         delete.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
@@ -293,10 +427,10 @@ public class NutritionFragment extends Fragment {
         delete.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
         delete.setOnClickListener(v -> new AlertDialog.Builder(context)
-                .setTitle("Eliminar alimento")
-                .setMessage("¿Eliminar " + meal.foodName + "?")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Eliminar", (dialog, which) -> viewModel.deleteMeal(meal.id))
+                .setTitle(R.string.nutrition_delete_food_title)
+                .setMessage(getString(R.string.nutrition_delete_food_message, meal.foodName))
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_delete, (dialog, which) -> viewModel.deleteMeal(meal.id))
                 .show());
 
         UiHelper.attachPressAnimation(edit, delete);
@@ -312,31 +446,41 @@ public class NutritionFragment extends Fragment {
     private void showMealDialog(MealType mealType, MealLogEntity meal) {
         Context context = requireContext();
         LinearLayout fields = createDialogFields();
-        EditText name = addField(fields, "Alimento", meal == null ? "" : meal.foodName,
+        EditText name = addField(fields, getString(R.string.nutrition_hint_food),
+                meal == null ? "" : meal.foodName,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        EditText calories = addField(fields, "Calorías", meal == null ? "" : value(meal.calories),
+        EditText calories = addField(fields, getString(R.string.nutrition_calories),
+                meal == null ? "" : value(meal.calories),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText protein = addField(fields, "Proteínas (g)", meal == null ? "" : value(meal.proteinGrams),
+        EditText protein = addField(fields, getString(R.string.nutrition_hint_protein),
+                meal == null ? "" : value(meal.proteinGrams),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText carbs = addField(fields, "Carbohidratos (g)", meal == null ? "" : value(meal.carbsGrams),
+        EditText carbs = addField(fields, getString(R.string.nutrition_hint_carbs),
+                meal == null ? "" : value(meal.carbsGrams),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText fat = addField(fields, "Grasas (g)", meal == null ? "" : value(meal.fatGrams),
+        EditText fat = addField(fields, getString(R.string.nutrition_hint_fat),
+                meal == null ? "" : value(meal.fatGrams),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
 
+        String mealLabel = getString(mealType.getLabelRes());
+        String dialogTitle = meal == null
+                ? getString(R.string.nutrition_add_to_meal_title, mealLabel)
+                : getString(R.string.nutrition_edit_meal_title, mealLabel);
+
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle((meal == null ? "Agregar a " : "Editar ") + mealType.getLabel())
+                .setTitle(dialogTitle)
                 .setView(fields)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Guardar", null)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_save, null)
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     try {
                         String foodName = requiredName(name.getText().toString());
-                        double cal = readNonNegative(calories, "Calorías");
-                        double pro = readNonNegative(protein, "Proteínas");
-                        double carb = readNonNegative(carbs, "Carbohidratos");
-                        double fats = readNonNegative(fat, "Grasas");
+                        double cal = readNonNegative(calories, getString(R.string.nutrition_calories));
+                        double pro = readNonNegative(protein, getString(R.string.nutrition_protein));
+                        double carb = readNonNegative(carbs, getString(R.string.nutrition_carbs));
+                        double fats = readNonNegative(fat, getString(R.string.nutrition_fat));
                         if (meal == null) {
                             viewModel.addMeal(mealType.name(), foodName, cal, pro, carb, fats,
                                     selectedDate);
@@ -357,29 +501,33 @@ public class NutritionFragment extends Fragment {
         }
         Context context = requireContext();
         LinearLayout fields = createDialogFields();
-        EditText calories = addField(fields, "Calorías", value(goals.calories),
+        EditText calories = addField(fields, getString(R.string.nutrition_calories),
+                value(goals.calories),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText protein = addField(fields, "Proteínas (g)", value(goals.proteinGrams),
+        EditText protein = addField(fields, getString(R.string.nutrition_hint_protein),
+                value(goals.proteinGrams),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText carbs = addField(fields, "Carbohidratos (g)", value(goals.carbsGrams),
+        EditText carbs = addField(fields, getString(R.string.nutrition_hint_carbs),
+                value(goals.carbsGrams),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText fat = addField(fields, "Grasas (g)", value(goals.fatGrams),
+        EditText fat = addField(fields, getString(R.string.nutrition_hint_fat),
+                value(goals.fatGrams),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
 
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Metas diarias")
+                .setTitle(R.string.nutrition_daily_goals_title)
                 .setView(fields)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Guardar", null)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_save, null)
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     try {
                         NutritionGoals updated = new NutritionGoals(
-                                readPositive(calories, "Calorías"),
-                                readPositive(protein, "Proteínas"),
-                                readPositive(carbs, "Carbohidratos"),
-                                readPositive(fat, "Grasas"));
+                                readPositive(calories, getString(R.string.nutrition_calories)),
+                                readPositive(protein, getString(R.string.nutrition_protein)),
+                                readPositive(carbs, getString(R.string.nutrition_carbs)),
+                                readPositive(fat, getString(R.string.nutrition_fat)));
                         viewModel.saveGoals(updated);
                         dialog.dismiss();
                     } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -415,31 +563,31 @@ public class NutritionFragment extends Fragment {
         return editText;
     }
 
-    private static String requiredName(String input) {
+    private String requiredName(String input) {
         String clean = input.trim();
         if (clean.isEmpty()) {
-            throw new IllegalArgumentException("Escribe el nombre del alimento.");
+            throw new IllegalArgumentException(getString(R.string.nutrition_error_food_required));
         }
         return clean;
     }
 
-    private static double readNonNegative(EditText field, String label) {
+    private double readNonNegative(EditText field, String label) {
         double value = parseNumber(field, label);
         if (value < 0) {
-            throw new IllegalArgumentException(label + " no puede ser negativo.");
+            throw new IllegalArgumentException(getString(R.string.nutrition_error_non_negative, label));
         }
         return value;
     }
 
-    private static double readPositive(EditText field, String label) {
+    private double readPositive(EditText field, String label) {
         double value = parseNumber(field, label);
         if (value <= 0) {
-            throw new IllegalArgumentException(label + " debe ser mayor que cero.");
+            throw new IllegalArgumentException(getString(R.string.nutrition_error_positive, label));
         }
         return value;
     }
 
-    private static double parseNumber(EditText field, String label) {
+    private double parseNumber(EditText field, String label) {
         String raw = field.getText().toString().trim().replace(',', '.');
         try {
             double value = Double.parseDouble(raw);
@@ -448,7 +596,7 @@ public class NutritionFragment extends Fragment {
             }
             return value;
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Ingresa un valor válido para " + label + ".");
+            throw new IllegalArgumentException(getString(R.string.nutrition_error_invalid_number, label));
         }
     }
 

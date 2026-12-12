@@ -26,6 +26,8 @@ import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
 import com.gymcore.app.BuildConfig;
+import com.gymcore.app.R;
+import com.gymcore.app.utils.LocaleHelper;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -46,6 +48,7 @@ public final class BillingManager implements PurchasesUpdatedListener {
                     "gymcore_pro_monthly", "gymcore_pro_yearly"));
     private static volatile BillingManager instance;
 
+    private final Context appContext;
     private final BillingClient billingClient;
     private final SharedPreferences preferences;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -72,7 +75,8 @@ public final class BillingManager implements PurchasesUpdatedListener {
     }
 
     private BillingManager(Context context) {
-        preferences = createSecurePreferences(context);
+        this.appContext = context.getApplicationContext();
+        preferences = createSecurePreferences(appContext);
         updateProState();
         billingClient = BillingClient.newBuilder(context)
                 .setListener(this)
@@ -126,14 +130,14 @@ public final class BillingManager implements PurchasesUpdatedListener {
     public void launchSubscriptionPurchase(Activity activity, String productId) {
         ProductDetails productDetails = subscriptionProducts.get(productId);
         if (!serviceReady || productDetails == null) {
-            publishMessage("Los planes todavía no están disponibles. Inténtalo de nuevo.");
+            publishMessage(str(R.string.billing_plans_unavailable));
             querySubscriptionProducts(null);
             return;
         }
         List<ProductDetails.SubscriptionOfferDetails> offers =
                 productDetails.getSubscriptionOfferDetails();
         if (offers == null || offers.isEmpty()) {
-            publishMessage("Este plan no tiene una oferta disponible en Google Play.");
+            publishMessage(str(R.string.billing_offer_unavailable));
             return;
         }
         BillingFlowParams.ProductDetailsParams productParams =
@@ -146,13 +150,13 @@ public final class BillingManager implements PurchasesUpdatedListener {
                         .setProductDetailsParamsList(Collections.singletonList(productParams))
                         .build());
         if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-            publishMessage("No se pudo iniciar la compra: " + result.getDebugMessage());
+            publishMessage(str(R.string.billing_launch_failed, result.getDebugMessage()));
         }
     }
 
     public void restorePurchases() {
         if (!serviceReady) {
-            publishMessage("Conectando con Google Play para restaurar las compras...");
+            publishMessage(str(R.string.billing_restoring));
             connect();
             return;
         }
@@ -189,8 +193,8 @@ public final class BillingManager implements PurchasesUpdatedListener {
                     }
                 } else {
                     scheduleReconnect();
-                    publishMessage("Google Play no está disponible: "
-                            + billingResult.getDebugMessage());
+                    publishMessage(str(R.string.billing_play_unavailable,
+                            billingResult.getDebugMessage()));
                 }
             }
 
@@ -265,11 +269,11 @@ public final class BillingManager implements PurchasesUpdatedListener {
         if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK
                 && purchases != null) {
             processPurchases(purchases);
-            publishMessage("Compra recibida. Verificando tu suscripción...");
+            publishMessage(str(R.string.billing_purchase_verifying));
         } else if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
-            publishMessage("Compra cancelada.");
+            publishMessage(str(R.string.billing_purchase_canceled));
         } else if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-            publishMessage("No se pudo completar la compra: " + billingResult.getDebugMessage());
+            publishMessage(str(R.string.billing_purchase_failed, billingResult.getDebugMessage()));
         }
     }
 
@@ -299,11 +303,11 @@ public final class BillingManager implements PurchasesUpdatedListener {
         billingClient.acknowledgePurchase(params, billingResult -> {
             if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
                 saveProEntitlement(true);
-                publishMessage("Suscripción Gym Core Pro activada.");
+                publishMessage(str(R.string.billing_pro_activated));
             } else {
                 Log.e(TAG, "Purchase acknowledgment failed: "
                         + billingResult.getDebugMessage());
-                publishMessage("No se pudo confirmar la compra. Se volverá a intentar.");
+                publishMessage(str(R.string.billing_ack_failed));
             }
         });
     }
@@ -321,6 +325,11 @@ public final class BillingManager implements PurchasesUpdatedListener {
 
     private void publishMessage(String message) {
         billingMessage.postValue(message);
+    }
+
+    private String str(int resId, Object... args) {
+        Context loc = LocaleHelper.localizedContext(appContext);
+        return args.length == 0 ? loc.getString(resId) : loc.getString(resId, args);
     }
 
     public interface ProductDetailsResponseListener {

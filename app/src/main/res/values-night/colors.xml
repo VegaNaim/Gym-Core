@@ -27,6 +27,7 @@
     <!-- Barra de navegación (Modo Oscuro) -->
     <color name="accent_workout">#38BDF8</color>
     <color name="accent_nutrition">#34D399</color>
+    <color name="on_accent_nutrition">#09090B</color>
     <color name="accent_analytics">#A78BFA</color>
     <color name="accent_pro">#FBBF24</color>
     <color name="nav_inactive_icon">#71717A</color>

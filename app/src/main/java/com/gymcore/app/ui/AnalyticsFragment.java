@@ -65,7 +65,12 @@ public class AnalyticsFragment extends Fragment {
     private AnalyticsData latestAnalyticsData;
 
     private final String[] periods = {"DAY", "WEEK", "MONTH", "YEAR"};
-    private final String[] periodLabels = {"Día", "Semana", "Mes", "Año"};
+    private final int[] periodLabelRes = {
+            R.string.analytics_period_day,
+            R.string.analytics_period_week,
+            R.string.analytics_period_month,
+            R.string.analytics_period_year
+    };
     private int currentPeriodIndex = 0;
 
     @Nullable
@@ -104,7 +109,7 @@ public class AnalyticsFragment extends Fragment {
             updatePeriodView();
         });
 
-        tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
+        tvAnalyticsUnit.setText(getString(R.string.analytics_unit_header, currentUnit));
 
         btnPeriodToggle.setOnClickListener(v -> {
             UiHelper.vibrateClick(requireContext());
@@ -123,7 +128,7 @@ public class AnalyticsFragment extends Fragment {
             String preferred = UnitConverter.getPreferredUnit(requireContext());
             if (!preferred.equals(currentUnit)) {
                 currentUnit = preferred;
-                tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
+                tvAnalyticsUnit.setText(getString(R.string.analytics_unit_header, currentUnit));
                 if (latestAnalyticsData != null) {
                     renderAnalyticsData(latestAnalyticsData);
                 }
@@ -135,8 +140,9 @@ public class AnalyticsFragment extends Fragment {
         String period = periods[currentPeriodIndex];
         boolean periodAvailable = EntitlementsManager.hasAccess(
                 featureForPeriod(period), isProUser, false);
-        btnPeriodToggle.setText("Periodo: " + periodLabels[currentPeriodIndex]
-                + (periodAvailable ? "  ↻" : "  🔒"));
+        btnPeriodToggle.setText(getString(R.string.analytics_period_label,
+                getString(periodLabelRes[currentPeriodIndex]),
+                periodAvailable ? "  ↻" : "  🔒"));
         layoutProAnalyticsLock.setVisibility(periodAvailable ? View.GONE : View.VISIBLE);
         scrollAnalytics.setVisibility(periodAvailable ? View.VISIBLE : View.GONE);
         if (periodAvailable) {
@@ -172,7 +178,7 @@ public class AnalyticsFragment extends Fragment {
             return;
         }
         String unitSuffix = UnitConverter.UNIT_KG.equals(currentUnit) ? "kg" : "lb";
-        tvSessionVolumeUnit.setText("Volumen total por sesión • " + unitSuffix + " × reps");
+        tvSessionVolumeUnit.setText(getString(R.string.analytics_session_volume_title, unitSuffix));
         renderSessionVolumeChart(data.sessionVolumes, unitSuffix);
         renderExerciseProgress(data.exerciseProgress);
     }
@@ -180,7 +186,7 @@ public class AnalyticsFragment extends Fragment {
     private void renderSessionVolumeChart(List<AnalyticsData.SessionVolume> volumes, String unitSuffix) {
         Context context = requireContext();
         int labelColor = ContextCompat.getColor(context, R.color.text_secondary);
-        chartSessionVolume.setNoDataText("Se necesitan al menos dos sesiones para mostrar esta gráfica.");
+        chartSessionVolume.setNoDataText(getString(R.string.analytics_chart_no_data));
         chartSessionVolume.setNoDataTextColor(labelColor);
         chartSessionVolume.setDescription(null);
         chartSessionVolume.setDrawGridBackground(false);
@@ -225,7 +231,8 @@ public class AnalyticsFragment extends Fragment {
             double displayVolume = UnitConverter.fromStorageKg(volumes.get(i).volumeKg, currentUnit);
             entries.add(new BarEntry(i, (float) displayVolume));
         }
-        BarDataSet dataSet = new BarDataSet(entries, "Volumen (" + unitSuffix + " × reps)");
+        BarDataSet dataSet = new BarDataSet(entries,
+                getString(R.string.analytics_chart_volume_legend, unitSuffix));
         dataSet.setColor(ContextCompat.getColor(context, R.color.accent_analytics));
         dataSet.setValueTextColor(ContextCompat.getColor(context, R.color.text_primary));
         dataSet.setValueTextSize(9f);
@@ -247,7 +254,7 @@ public class AnalyticsFragment extends Fragment {
 
         if (list.isEmpty()) {
             TextView empty = new TextView(context);
-            empty.setText("Aún no hay ejercicios finalizados en este rango.");
+            empty.setText(R.string.analytics_empty_exercises);
             empty.setGravity(Gravity.CENTER);
             empty.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
             empty.setTextSize(14f);
@@ -285,7 +292,7 @@ public class AnalyticsFragment extends Fragment {
 
             MaterialButton btnDeleteExerciseLogs = new MaterialButton(context);
             btnDeleteExerciseLogs.setAllCaps(false);
-            btnDeleteExerciseLogs.setText("Borrar reg.");
+            btnDeleteExerciseLogs.setText(R.string.analytics_delete_logs_btn);
             btnDeleteExerciseLogs.setTextSize(12f);
             btnDeleteExerciseLogs.setPadding(dp(8), 0, dp(8), 0);
             btnDeleteExerciseLogs.setCornerRadius(dp(12));
@@ -297,14 +304,14 @@ public class AnalyticsFragment extends Fragment {
             btnDeleteExerciseLogs.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
                 new AlertDialog.Builder(context)
-                        .setTitle("Borrar registros")
-                        .setMessage("¿Eliminar todos los registros guardados de \"" + item.exerciseName + "\"?")
-                        .setPositiveButton("Borrar", (d, w) -> {
+                        .setTitle(R.string.analytics_delete_logs_title)
+                        .setMessage(getString(R.string.analytics_delete_logs_message, item.exerciseName))
+                        .setPositiveButton(R.string.analytics_delete_logs_confirm, (d, w) -> {
                             UiHelper.vibrateSuccess(context);
                             viewModel.deleteExerciseRecords(item.exerciseName);
-                            UiHelper.showToast(context, "Registros eliminados");
+                            UiHelper.showToast(context, getString(R.string.analytics_logs_deleted_toast));
                         })
-                        .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(context))
+                        .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
                         .show();
             });
             UiHelper.attachPressAnimation(btnDeleteExerciseLogs);
@@ -321,15 +328,15 @@ public class AnalyticsFragment extends Fragment {
             if (item.hasPreviousSession()) {
                 tvDates.setText(item.previousDate + "  →  " + item.latestDate);
             } else {
-                tvDates.setText("Primera sesión registrada (" + item.latestDate + ")");
+                tvDates.setText(getString(R.string.analytics_first_session, item.latestDate));
             }
             card.addView(tvDates);
 
             List<String> badges = new ArrayList<>();
-            if (item.beatWeight()) badges.add("🏆 +Peso");
-            if (item.beatReps()) badges.add("🏆 +Reps");
-            if (item.beatSets()) badges.add("🏆 +Series");
-            if (item.beatVolume()) badges.add("🏆 +Volumen");
+            if (item.beatWeight()) badges.add(getString(R.string.analytics_badge_weight));
+            if (item.beatReps()) badges.add(getString(R.string.analytics_badge_reps));
+            if (item.beatSets()) badges.add(getString(R.string.analytics_badge_sets));
+            if (item.beatVolume()) badges.add(getString(R.string.analytics_badge_volume));
 
             if (!badges.isEmpty()) {
                 TextView tvBadges = new TextView(context);
@@ -343,7 +350,7 @@ public class AnalyticsFragment extends Fragment {
             }
 
             TextView chartTitle = new TextView(context);
-            chartTitle.setText("Peso máximo / 1RM estimado (" + unitSuffix + ")");
+            chartTitle.setText(getString(R.string.analytics_chart_max_1rm_title, unitSuffix));
             chartTitle.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
             chartTitle.setTextSize(12f);
             chartTitle.setPadding(0, dp(4), 0, dp(2));
@@ -361,9 +368,9 @@ public class AnalyticsFragment extends Fragment {
             LinearLayout headerRow = new LinearLayout(context);
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
             headerRow.setPadding(0, 0, 0, dp(4));
-            headerRow.addView(makeCell("Serie", 0.6f, R.color.text_muted, true));
-            headerRow.addView(makeCell("Anterior", 1.2f, R.color.text_muted, true));
-            headerRow.addView(makeCell("Actual", 1.4f, R.color.text_muted, true));
+            headerRow.addView(makeCell(getString(R.string.col_set), 0.6f, R.color.text_muted, true));
+            headerRow.addView(makeCell(getString(R.string.analytics_col_previous), 1.2f, R.color.text_muted, true));
+            headerRow.addView(makeCell(getString(R.string.analytics_col_current), 1.4f, R.color.text_muted, true));
             card.addView(headerRow);
 
             int maxRows = Math.max(item.latestSets.size(), item.previousSets.size());
@@ -425,7 +432,7 @@ public class AnalyticsFragment extends Fragment {
         LineChart chart = new LineChart(context);
         chart.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(190)));
-        chart.setNoDataText("Se necesitan al menos dos sesiones para mostrar esta gráfica.");
+        chart.setNoDataText(getString(R.string.analytics_chart_no_data));
         chart.setNoDataTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         chart.setDescription(null);
         chart.setDrawGridBackground(false);
@@ -483,9 +490,11 @@ public class AnalyticsFragment extends Fragment {
                     point.estimated1RMKg, currentUnit)));
         }
 
-        LineDataSet maxWeightDataSet = new LineDataSet(maxWeightEntries, "Peso máximo");
+        LineDataSet maxWeightDataSet = new LineDataSet(maxWeightEntries,
+                getString(R.string.analytics_legend_max_weight));
         styleProgressLine(maxWeightDataSet, ContextCompat.getColor(context, R.color.accent_analytics));
-        LineDataSet estimated1RMDataSet = new LineDataSet(estimated1RMEntries, "1RM estimado");
+        LineDataSet estimated1RMDataSet = new LineDataSet(estimated1RMEntries,
+                getString(R.string.analytics_legend_est_1rm));
         styleProgressLine(estimated1RMDataSet, ContextCompat.getColor(context, R.color.positive_gain));
         chart.setData(new LineData(maxWeightDataSet, estimated1RMDataSet));
         chart.animateX(650, Easing.EaseInOutCubic);
@@ -508,7 +517,7 @@ public class AnalyticsFragment extends Fragment {
     private void showEditOrDeleteSetDialog(final SetLog setLog, String exerciseName, int setNumber) {
         Context context = requireContext();
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle("Editar / Borrar — " + exerciseName + " (Serie " + setNumber + ")");
+        builder.setTitle(getString(R.string.analytics_edit_set_title, exerciseName, setNumber));
 
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -519,7 +528,7 @@ public class AnalyticsFragment extends Fragment {
         final EditText etWeight = new EditText(context);
         etWeight.setText(String.format(Locale.US, "%.1f", currentDisplayW));
         etWeight.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        etWeight.setHint("Peso (" + currentUnit + ")");
+        etWeight.setHint(getString(R.string.hint_weight_unit, currentUnit));
         etWeight.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         etWeight.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         etWeight.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
@@ -528,7 +537,7 @@ public class AnalyticsFragment extends Fragment {
         final EditText etReps = new EditText(context);
         etReps.setText(String.valueOf(setLog.reps));
         etReps.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etReps.setHint("Repeticiones");
+        etReps.setHint(R.string.hint_reps);
         etReps.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         etReps.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         etReps.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
@@ -542,7 +551,7 @@ public class AnalyticsFragment extends Fragment {
         box.addView(etReps);
         builder.setView(box);
 
-        builder.setPositiveButton("Guardar", (d, w) -> {
+        builder.setPositiveButton(R.string.common_save, (d, w) -> {
             try {
                 double newW = Double.parseDouble(etWeight.getText().toString().trim());
                 int newR = Integer.parseInt(etReps.getText().toString().trim());
@@ -550,19 +559,19 @@ public class AnalyticsFragment extends Fragment {
                     UiHelper.vibrateSuccess(context);
                     double kg = UnitConverter.toStorageKg(newW, currentUnit);
                     viewModel.updateSet(setLog.id, kg, newR, setLog.setNumber);
-                    UiHelper.showToast(context, "Serie actualizada");
+                    UiHelper.showToast(context, getString(R.string.toast_set_updated));
                 }
             } catch (NumberFormatException ignored) {
             }
         });
 
-        builder.setNeutralButton("Eliminar serie", (d, w) -> {
+        builder.setNeutralButton(R.string.btn_delete_set, (d, w) -> {
             UiHelper.vibrateSuccess(context);
             viewModel.deleteSet(setLog.id);
-            UiHelper.showToast(context, "Serie eliminada");
+            UiHelper.showToast(context, getString(R.string.toast_set_deleted));
         });
 
-        builder.setNegativeButton("Cerrar", (d, w) -> UiHelper.vibrateClick(context));
+        builder.setNegativeButton(R.string.common_close, (d, w) -> UiHelper.vibrateClick(context));
         builder.show();
     }
 

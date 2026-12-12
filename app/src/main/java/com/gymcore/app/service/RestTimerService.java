@@ -7,6 +7,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
@@ -22,7 +23,9 @@ import android.os.SystemClock;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 
+import com.gymcore.app.R;
 import com.gymcore.app.WorkoutActivity;
+import com.gymcore.app.utils.LocaleHelper;
 
 import java.util.Locale;
 import java.nio.charset.StandardCharsets;
@@ -182,9 +185,12 @@ public class RestTimerService extends Service {
     }
 
     private void startTimer(long durationMillis, String exercise) {
+        Context loc = LocaleHelper.localizedContext(this);
         remainingMillis = clamp(durationMillis);
         totalMillis = remainingMillis;
-        exerciseName = exercise == null || exercise.trim().isEmpty() ? "Descanso" : exercise.trim();
+        exerciseName = exercise == null || exercise.trim().isEmpty()
+                ? loc.getString(R.string.workout_rest_default_label)
+                : exercise.trim();
         running = true;
         paused = false;
         endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
@@ -281,6 +287,7 @@ public class RestTimerService extends Service {
     }
 
     private Notification buildNotification(String channelId, boolean finished) {
+        Context loc = LocaleHelper.localizedContext(this);
         Intent activityIntent = new Intent(this, WorkoutActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(
@@ -288,11 +295,13 @@ public class RestTimerService extends Service {
 
         String content = finished
                 ? exerciseName + " - 00:00"
-                : exerciseName + " - " + formatTime(remainingMillis) + (paused ? " (Pausado)" : "");
+                : exerciseName + " - " + formatTime(remainingMillis)
+                + (paused ? loc.getString(R.string.notif_rest_paused_suffix) : "");
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(finished ? "Descanso terminado" : "Temporizador de descanso")
+                .setContentTitle(loc.getString(finished
+                        ? R.string.notif_rest_title_finished : R.string.notif_rest_title_running))
                 .setContentText(content)
                 .setContentIntent(contentIntent)
                 .setCategory(finished
@@ -307,7 +316,8 @@ public class RestTimerService extends Service {
                     serviceAction(ACTION_ADJUST, -15_000L, 1));
             builder.addAction(android.R.drawable.ic_input_add, "+15s",
                     serviceAction(ACTION_ADJUST, 15_000L, 2));
-            builder.addAction(android.R.drawable.ic_media_next, "Saltar",
+            builder.addAction(android.R.drawable.ic_media_next,
+                    loc.getString(R.string.notif_rest_action_skip),
                     serviceAction(ACTION_SKIP, 0L, 3));
         } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             Uri sound = getFinishedSound();
@@ -339,10 +349,12 @@ public class RestTimerService extends Service {
             return;
         }
 
+        Context loc = LocaleHelper.localizedContext(this);
         NotificationManager manager = getSystemService(NotificationManager.class);
         NotificationChannel timerChannel = new NotificationChannel(
-                CHANNEL_TIMER, "Temporizador de descanso", NotificationManager.IMPORTANCE_LOW);
-        timerChannel.setDescription("Cuenta regresiva del descanso actual");
+                CHANNEL_TIMER, loc.getString(R.string.notif_rest_title_running),
+                NotificationManager.IMPORTANCE_LOW);
+        timerChannel.setDescription(loc.getString(R.string.notif_channel_timer_desc));
         timerChannel.enableVibration(false);
         timerChannel.setSound(null, null);
         manager.createNotificationChannel(timerChannel);
@@ -351,9 +363,11 @@ public class RestTimerService extends Service {
     }
 
     private void createFinishedChannel(NotificationManager manager, String channelId) {
+        Context loc = LocaleHelper.localizedContext(this);
         NotificationChannel finishedChannel = new NotificationChannel(
-                channelId, "Descanso terminado", NotificationManager.IMPORTANCE_HIGH);
-        finishedChannel.setDescription("Aviso cuando termina el descanso");
+                channelId, loc.getString(R.string.notif_rest_title_finished),
+                NotificationManager.IMPORTANCE_HIGH);
+        finishedChannel.setDescription(loc.getString(R.string.notif_channel_finished_desc));
         boolean vibrate = isVibrationEnabled();
         finishedChannel.enableVibration(vibrate);
         if (vibrate) {

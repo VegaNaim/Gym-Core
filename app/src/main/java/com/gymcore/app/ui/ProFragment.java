@@ -23,6 +23,7 @@ import com.gymcore.app.BuildConfig;
 import com.gymcore.app.R;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.util.BackupManager;
+import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
 
 import java.util.HashMap;
@@ -78,8 +79,18 @@ public class ProFragment extends Fragment {
         tvBillingStatus = view.findViewById(R.id.tvBillingStatus);
         Button btnRestore = view.findViewById(R.id.btnRestorePurchases);
         Button btnBackups = view.findViewById(R.id.btnOpenBackups);
+        Button btnChangeLanguage = view.findViewById(R.id.btnChangeLanguage);
 
-        UiHelper.attachPressAnimation(btnBackups, btnMonthly, btnYearly, btnRestore);
+        if (btnChangeLanguage != null) {
+            btnChangeLanguage.setText(getString(R.string.language_button_label,
+                    LocaleHelper.getDisplayLanguage(requireContext())));
+            btnChangeLanguage.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                LocaleHelper.showLanguageSelectorDialog(requireContext());
+            });
+        }
+
+        UiHelper.attachPressAnimation(btnChangeLanguage, btnBackups, btnMonthly, btnYearly, btnRestore);
 
         btnMonthly.setEnabled(false);
         btnYearly.setEnabled(false);
@@ -97,8 +108,8 @@ public class ProFragment extends Fragment {
         });
         billingManager.getIsProUser().observe(getViewLifecycleOwner(), isPro -> {
             tvBillingStatus.setText(Boolean.TRUE.equals(isPro)
-                    ? "Gym Core Pro está activo en esta cuenta."
-                    : "Plan Gratis");
+                    ? getString(R.string.pro_status_active)
+                    : getString(R.string.pro_status_free));
         });
 
         View debugControls = view.findViewById(R.id.layoutDebugProPreview);
@@ -116,8 +127,11 @@ public class ProFragment extends Fragment {
     private void showBackupOptions() {
         Context context = requireContext();
         new AlertDialog.Builder(context)
-                .setTitle("Respaldos")
-                .setItems(new String[]{"Exportar JSON", "Exportar CSV", "Importar JSON"},
+                .setTitle(R.string.pro_backups_dialog_title)
+                .setItems(new String[]{
+                                getString(R.string.pro_backup_export_json),
+                                getString(R.string.pro_backup_export_csv),
+                                getString(R.string.pro_backup_import_json)},
                         (dialog, selected) -> {
                             if (selected == 0) {
                                 createJsonDocument.launch("gym-core-backup.json");
@@ -127,7 +141,7 @@ public class ProFragment extends Fragment {
                                 openJsonDocument.launch(new String[]{"application/json"});
                             }
                         })
-                .setNegativeButton("Cerrar", null)
+                .setNegativeButton(R.string.common_close, null)
                 .show();
     }
 
@@ -136,17 +150,18 @@ public class ProFragment extends Fragment {
         Context context = requireContext();
         if (error != null) {
             new AlertDialog.Builder(context)
-                    .setTitle("No se pudo completar el respaldo")
+                    .setTitle(R.string.pro_backup_error_title)
                     .setMessage(error.getMessage() == null
-                            ? "Ocurrió un error al procesar el archivo." : error.getMessage())
-                    .setPositiveButton("Aceptar", null)
+                            ? getString(R.string.pro_backup_error_generic) : error.getMessage())
+                    .setPositiveButton(R.string.common_ok, null)
                     .show();
             return;
         }
         new AlertDialog.Builder(context)
-                .setTitle("Respaldo completado")
-                .setMessage("Rutinas: " + summary.routines + "\nSesiones: " + summary.sessions)
-                .setPositiveButton("Aceptar", null)
+                .setTitle(R.string.pro_backup_done_title)
+                .setMessage(getString(R.string.pro_backup_done_message,
+                        summary.routines, summary.sessions))
+                .setPositiveButton(R.string.common_ok, null)
                 .show();
     }
 
@@ -156,17 +171,17 @@ public class ProFragment extends Fragment {
             return;
         }
         if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-            tvBillingStatus.setText("No se pudieron cargar los planes de Google Play.");
+            tvBillingStatus.setText(R.string.pro_billing_load_error);
             return;
         }
         products.clear();
         for (ProductDetails product : details) {
             products.put(product.getProductId(), product);
         }
-        updatePlanButton(btnMonthly, "gymcore_pro_monthly", "Suscripción mensual");
-        updatePlanButton(btnYearly, "gymcore_pro_yearly", "Suscripción anual");
+        updatePlanButton(btnMonthly, "gymcore_pro_monthly", getString(R.string.pro_subscribe_monthly));
+        updatePlanButton(btnYearly, "gymcore_pro_yearly", getString(R.string.pro_subscribe_yearly));
         if (details.isEmpty()) {
-            tvBillingStatus.setText("Los planes no están configurados en Google Play todavía.");
+            tvBillingStatus.setText(R.string.pro_billing_not_configured);
         }
     }
 

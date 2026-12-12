@@ -1,0 +1,920 @@
+{
+  "version": 1,
+  "exercises": [
+    {
+      "id": "bench_press",
+      "name": {
+        "es": "Press de banca plano",
+        "en": "Flat Barbell Bench Press"
+      },
+      "aliases": [
+        "press de banca",
+        "press banca",
+        "press de banca plano",
+        "press de banca con mancuernas",
+        "press de pecho",
+        "press pecho",
+        "floor press",
+        "floor press con mancuernas",
+        "bench press",
+        "flat bench press",
+        "flat barbell bench press",
+        "flat dumbbell bench press",
+        "chest press",
+        "chest press machine",
+        "dumbbell floor press"
+      ],
+      "primaryMuscle": { "es": "Pectoral mayor", "en": "Pectoralis major" },
+      "secondaryMuscles": { "es": "Tríceps, deltoides anterior", "en": "Triceps, anterior deltoids" },
+      "equipment": { "es": "Barra o mancuernas + banco plano", "en": "Barbell or dumbbells + flat bench" },
+      "animationAsset": "animations/anim_press_horizontal.json",
+      "steps": {
+        "es": [
+          "Apoya pies firmes en el suelo, retrae escápulas y mantén un ligero arco natural en la espalda baja.",
+          "Sujeta la barra ligeramente más ancho que los hombros con muñecas alineadas sobre los codos.",
+          "Desciende con control hacia la línea media-baja del pecho manteniendo codos a ~45°.",
+          "Empuja de forma explosiva manteniendo glúteos y escápulas pegados al banco."
+        ],
+        "en": [
+          "Plant both feet firmly, retract your shoulder blades, and hold a light natural arch in your lower back.",
+          "Grip the bar slightly wider than shoulder-width with wrists stacked directly over elbows.",
+          "Lower under control toward the mid-to-lower chest with elbows tucked around 45°.",
+          "Press up smoothly while keeping glutes and upper back anchored to the bench."
+        ]
+      },
+      "tip": {
+        "es": "Evita abrir los codos a 90° ni rebotar la barra sobre el esternón para proteger el manguito rotador.",
+        "en": "Avoid flaring elbows to 90° or bouncing the bar off your sternum to protect your shoulders."
+      }
+    },
+    {
+      "id": "incline_press",
+      "name": {
+        "es": "Press inclinado",
+        "en": "Incline Press"
+      },
+      "aliases": [
+        "press inclinado",
+        "press inclinado con mancuernas",
+        "press inclinado con mancuerna",
+        "press inclinado con barra",
+        "incline press",
+        "incline dumbbell press",
+        "incline barbell press",
+        "incline barbell bench press"
+      ],
+      "primaryMuscle": { "es": "Pectoral superior (clavicular)", "en": "Upper chest (clavicular pec)" },
+      "secondaryMuscles": { "es": "Deltoides anterior, tríceps", "en": "Anterior deltoids, triceps" },
+      "equipment": { "es": "Banco inclinado (30°) + mancuernas o barra", "en": "Incline bench (30°) + dumbbells or barbell" },
+      "animationAsset": "animations/anim_press_horizontal.json",
+      "steps": {
+        "es": [
+          "Ajusta el banco entre 25° y 35° para priorizar el haz clavicular sin sobrecargar el hombro.",
+          "Estabiliza escápulas contra el respaldo y desciende el peso hacia la parte alta del pecho.",
+          "Haz una breve pausa en el punto de máximo estiramiento con codos a ~45°.",
+          "Extiende hacia arriba convergiendo suavemente sin chocar las mancuernas."
+        ],
+        "en": [
+          "Set the bench between 25° and 35° to emphasize the upper chest without overloading the shoulders.",
+          "Pin your shoulder blades into the pad and lower the load toward your upper chest.",
+          "Pause briefly at the bottom stretch with elbows tucked around 45°.",
+          "Drive upward smoothly without locking out forcefully or clanking dumbbells."
+        ]
+      },
+      "tip": {
+        "es": "Si la inclinación supera 45°, el trabajo pasa principalmente a los hombros en lugar del pectoral superior.",
+        "en": "Setting the bench steeper than 45° shifts most of the load onto the front delts instead of the upper chest."
+      }
+    },
+    {
+      "id": "overhead_press",
+      "name": {
+        "es": "Press militar / Press de hombro",
+        "en": "Overhead Shoulder Press"
+      },
+      "aliases": [
+        "press militar",
+        "press militar de pie",
+        "press militar con barra",
+        "press militar con mancuernas",
+        "press de hombro",
+        "press hombro",
+        "press de hombro con mancuernas",
+        "press de hombro de pie con mancuernas",
+        "overhead press",
+        "standing overhead press",
+        "barbell overhead press",
+        "shoulder press",
+        "dumbbell shoulder press",
+        "seated dumbbell shoulder press",
+        "standing dumbbell overhead press",
+        "ohp"
+      ],
+      "primaryMuscle": { "es": "Deltoides anterior y medio", "en": "Anterior & lateral deltoids" },
+      "secondaryMuscles": { "es": "Tríceps, trapecio superior, core", "en": "Triceps, upper traps, core" },
+      "equipment": { "es": "Barra o mancuernas", "en": "Barbell or dumbbells" },
+      "animationAsset": "animations/anim_press_vertical.json",
+      "steps": {
+        "es": [
+          "Activa abdomen y glúteos para mantener la columna neutra sin arquear la espalda baja.",
+          "Inicia con las manos a la altura de las clavículas y antebrazos verticales.",
+          "Empuja verticalmente llevando la cabeza ligeramente hacia adelante al pasar la barra.",
+          "Desciende con control hasta el punto inicial manteniendo los codos levemente adelantados."
+        ],
+        "en": [
+          "Brace your core and squeeze your glutes to keep a neutral spine without lower-back hyperextension.",
+          "Start at collarbone height with vertical forearms and neutral wrists.",
+          "Press straight overhead, gently shifting your head forward once the weight clears.",
+          "Lower under control back to shoulder height with elbows slightly in front of the torso."
+        ]
+      },
+      "tip": {
+        "es": "Si necesitas arquear la espalda lumbar para subir el peso, reduce ligeramente la carga.",
+        "en": "If you have to lean back to finish the rep, lighten the load to protect your lumbar spine."
+      }
+    },
+    {
+      "id": "cable_fly",
+      "name": {
+        "es": "Cruces en polea / Aperturas",
+        "en": "Cable Chest Fly"
+      },
+      "aliases": [
+        "cruces en polea",
+        "cruces en polea alta",
+        "aperturas",
+        "aperturas con mancuernas",
+        "pec deck",
+        "contractora",
+        "cable fly",
+        "cable chest fly",
+        "dumbbell fly",
+        "chest fly"
+      ],
+      "primaryMuscle": { "es": "Pectoral mayor", "en": "Pectoralis major" },
+      "secondaryMuscles": { "es": "Deltoides anterior", "en": "Anterior deltoids" },
+      "equipment": { "es": "Polea doble o mancuernas", "en": "Dual cable machine or dumbbells" },
+      "animationAsset": "animations/anim_press_horizontal.json",
+      "steps": {
+        "es": [
+          "Adelanta un pie para mayor estabilidad e inclina ligeramente el torso hacia adelante.",
+          "Mantén una semiflexión fija en los codos durante todo el recorrido.",
+          "Abre los brazos controladamente hasta sentir un estiramiento cómodo en el pecho.",
+          "Junta las manos frente al pecho apretando el pectoral durante 1 segundo."
+        ],
+        "en": [
+          "Take a staggered stance for balance and hinge slightly forward from the hips.",
+          "Keep a slight, fixed bend in your elbows throughout the entire range of motion.",
+          "Open your arms under control until you feel a clean stretch across the chest.",
+          "Sweep your hands together in front of your torso and squeeze for 1 second."
+        ]
+      },
+      "tip": {
+        "es": "No dejes que los hombros se vayan hacia atrás en exceso; detén la apertura a la línea del torso.",
+        "en": "Stop the stretch once your elbows align with your torso to avoid anterior shoulder strain."
+      }
+    },
+    {
+      "id": "lateral_raise",
+      "name": {
+        "es": "Elevaciones laterales",
+        "en": "Lateral Raises"
+      },
+      "aliases": [
+        "elevaciones laterales",
+        "elevaciones laterales con mancuernas",
+        "elevaciones laterales en polea",
+        "vuelos laterales",
+        "lateral raise",
+        "lateral raises",
+        "dumbbell lateral raises",
+        "cable lateral raises"
+      ],
+      "primaryMuscle": { "es": "Deltoides lateral", "en": "Lateral deltoid" },
+      "secondaryMuscles": { "es": "Trapecio superior, supraespinoso", "en": "Upper trapezius, supraspinatus" },
+      "equipment": { "es": "Mancuernas o polea", "en": "Dumbbells or cable" },
+      "animationAsset": "animations/anim_press_vertical.json",
+      "steps": {
+        "es": [
+          "Ponte de pie con el torso firme y los brazos ligeramente adelantados (~20° plano escapular).",
+          "Eleva los brazos hacia los lados liderando con los codos, no con las muñecas.",
+          "Detente a la altura de los hombros sin encoger el trapecio hacia las orejas.",
+          "Desciende lentamente en 2-3 segundos manteniendo tensión constante."
+        ],
+        "en": [
+          "Stand tall with arms slightly angled forward (~20° in the scapular plane).",
+          "Raise your arms out to the sides by leading with your elbows, not your hands.",
+          "Pause at shoulder height while keeping your traps relaxed and down.",
+          "Lower slowly over 2–3 seconds to keep continuous tension on the side delts."
+        ]
+      },
+      "tip": {
+        "es": "Usa un peso moderado y evita balancear la cadera; el control en la bajada multiplica el estímulo.",
+        "en": "Use moderate weight without swinging your torso; controlled eccentrics drive better growth."
+      }
+    },
+    {
+      "id": "tricep_pushdown",
+      "name": {
+        "es": "Extensión de tríceps",
+        "en": "Tricep Extension / Pushdown"
+      },
+      "aliases": [
+        "extension de triceps",
+        "extension de triceps en polea",
+        "extension de triceps en polea con cuerda",
+        "extension de triceps tras nuca",
+        "extension de triceps tras nuca con mancuerna",
+        "jalon de triceps",
+        "press frances",
+        "tricep pushdown",
+        "rope tricep pushdown",
+        "tricep extension",
+        "overhead tricep extension",
+        "overhead dumbbell tricep extension",
+        "skullcrusher"
+      ],
+      "primaryMuscle": { "es": "Tríceps braquial", "en": "Triceps brachii" },
+      "secondaryMuscles": { "es": "Antebrazo, estabilizadores del hombro", "en": "Forearms, shoulder stabilizers" },
+      "equipment": { "es": "Polea con cuerda/barra o mancuerna", "en": "Cable machine or dumbbell" },
+      "animationAsset": "animations/anim_curl_arm.json",
+      "steps": {
+        "es": [
+          "Fija los codos junto a los costados (o apuntando al techo en variante tras nuca).",
+          "Extiende únicamente el antebrazo hasta completar la contracción del tríceps.",
+          "Separa ligeramente la cuerda al final si trabajas en polea para mayor contracción.",
+          "Regresa despacio sin despegar los codos ni usar impulso del hombro."
+        ],
+        "en": [
+          "Anchor your elbows close to your ribs (or pointing upward in overhead variations).",
+          "Extend strictly through the elbow joint until your triceps fully contract.",
+          "Gently spread the rope at the bottom if using a cable for peak contraction.",
+          "Return slowly under control without letting your elbows drift forward."
+        ]
+      },
+      "tip": {
+        "es": "Mantén las muñecas neutras y evita inclinar todo tu peso corporal sobre la polea.",
+        "en": "Keep wrists neutral and avoid leaning your entire bodyweight over the cable."
+      }
+    },
+    {
+      "id": "dips",
+      "name": {
+        "es": "Fondos en paralelas",
+        "en": "Parallel Bar Dips"
+      },
+      "aliases": [
+        "fondos",
+        "fondos en paralelas",
+        "fondos en paralelas o extension de triceps",
+        "dips",
+        "parallel bar dips",
+        "parallel bar dips or tricep extension",
+        "chest dips",
+        "tricep dips"
+      ],
+      "primaryMuscle": { "es": "Tríceps y pectoral inferior", "en": "Triceps & lower chest" },
+      "secondaryMuscles": { "es": "Deltoides anterior, core", "en": "Anterior deltoids, core" },
+      "equipment": { "es": "Barras paralelas", "en": "Parallel dip bars" },
+      "animationAsset": "animations/anim_press_horizontal.json",
+      "steps": {
+        "es": [
+          "Sujeta las barras con hombros deprimidos (lejos de las orejas) y abdomen firme.",
+          "Inclina ligeramente el torso adelante para enfatizar pecho o mantenlo vertical para tríceps.",
+          "Desciende controlado hasta que los hombros queden cerca del nivel de los codos (~90°).",
+          "Empuja de vuelta manteniendo los codos estables sin hiperextender bruscamente."
+        ],
+        "en": [
+          "Grip the bars with shoulders depressed away from your ears and core braced.",
+          "Lean slightly forward for more chest focus or stay upright for triceps.",
+          "Lower under control until elbows reach roughly 90 degrees.",
+          "Press back up smoothly without shrugging your shoulders."
+        ]
+      },
+      "tip": {
+        "es": "No bajes más allá de tu movilidad cómoda de hombro para evitar molestias en la cápsula anterior.",
+        "en": "Only descend as deep as your comfortable shoulder mobility allows."
+      }
+    },
+    {
+      "id": "push_up",
+      "name": {
+        "es": "Flexiones de pecho",
+        "en": "Push-Ups"
+      },
+      "aliases": [
+        "flexiones",
+        "flexiones de pecho",
+        "lagartijas",
+        "push up",
+        "push ups",
+        "push-ups",
+        "push-up"
+      ],
+      "primaryMuscle": { "es": "Pectoral mayor", "en": "Pectoralis major" },
+      "secondaryMuscles": { "es": "Tríceps, deltoides anterior, core", "en": "Triceps, anterior deltoids, core" },
+      "equipment": { "es": "Peso corporal", "en": "Bodyweight" },
+      "animationAsset": "animations/anim_press_horizontal.json",
+      "steps": {
+        "es": [
+          "Coloca las manos ligeramente más anchas que los hombros y forma una línea recta de cabeza a talones.",
+          "Activa glúteos y abdomen para evitar que la cadera se hunda.",
+          "Desciende hasta acercar el pecho al suelo con codos a ~45° respecto al torso.",
+          "Empuja el suelo de forma firme hasta extender brazos completamente."
+        ],
+        "en": [
+          "Place hands slightly wider than shoulder-width and form a straight line from head to heels.",
+          "Brace your core and glutes so your hips never sag.",
+          "Lower your chest close to the floor with elbows angled around 45° from your sides.",
+          "Press firmly through your palms back to full extension."
+        ]
+      },
+      "tip": {
+        "es": "Mantén la mirada ligeramente al frente en el suelo para conservar el cuello alineado.",
+        "en": "Look slightly ahead on the floor to keep your neck neutral with your spine."
+      }
+    },
+    {
+      "id": "pull_up_lat_pulldown",
+      "name": {
+        "es": "Dominadas / Jalón al pecho",
+        "en": "Pull-Ups / Lat Pulldown"
+      },
+      "aliases": [
+        "dominadas",
+        "dominadas pronas",
+        "dominadas pronas o jalon al pecho",
+        "dominadas lastradas",
+        "jalon al pecho",
+        "jalon al pecho en polea",
+        "jalon al pecho agarre amplio",
+        "jalon dorsal",
+        "pull ups",
+        "pull-ups",
+        "pull-ups or lat pulldown",
+        "weighted pull-ups",
+        "lat pulldown",
+        "wide-grip lat pulldown",
+        "chin ups"
+      ],
+      "primaryMuscle": { "es": "Dorsal ancho", "en": "Latissimus dorsi" },
+      "secondaryMuscles": { "es": "Bíceps, romboides, trapecio medio", "en": "Biceps, rhomboids, mid traps" },
+      "equipment": { "es": "Barra de dominadas o máquina de polea", "en": "Pull-up bar or lat pulldown machine" },
+      "animationAsset": "animations/anim_pull_vertical.json",
+      "steps": {
+        "es": [
+          "Toma la barra algo más ancho que los hombros y comienza deprimiendo las escápulas.",
+          "Tira llevando los codos hacia abajo y ligeramente hacia tus costados.",
+          "Lleva la parte superior del pecho hacia la barra (o la barra hacia las clavículas en jalón).",
+          "Controla el retorno hasta estirar por completo los dorsales sin balanceo."
+        ],
+        "en": [
+          "Grip the bar slightly wider than shoulder-width and initiate by depressing your shoulder blades.",
+          "Pull by driving your elbows down and slightly inward toward your ribs.",
+          "Bring your upper chest toward the bar (or bar to upper chest on pulldowns).",
+          "Return under full control to a complete overhead stretch without swinging."
+        ]
+      },
+      "tip": {
+        "es": "Evita jalar la barra detrás de la nuca; tirar hacia el pecho es más seguro y efectivo para los dorsales.",
+        "en": "Always pull to the front of your chest rather than behind your neck to protect your shoulders."
+      }
+    },
+    {
+      "id": "barbell_row",
+      "name": {
+        "es": "Remo (Barra / Mancuerna / Polea)",
+        "en": "Row (Barbell / Dumbbell / Cable)"
+      },
+      "aliases": [
+        "remo",
+        "remo con barra",
+        "remo con barra pendlay",
+        "remo inclinado con mancuernas",
+        "remo con mancuerna",
+        "remo con mancuerna a un brazo",
+        "remo apoyo en pecho con mancuernas",
+        "remo sentado en polea",
+        "remo sentado en polea neutra",
+        "remo en polea baja",
+        "barbell row",
+        "barbell bent-over row",
+        "pendlay barbell row",
+        "pendlay row",
+        "dumbbell row",
+        "bent-over dumbbell row",
+        "single-arm dumbbell row",
+        "chest-supported dumbbell row",
+        "cable row",
+        "seated neutral cable row",
+        "low cable row"
+      ],
+      "primaryMuscle": { "es": "Dorsal ancho y romboides", "en": "Lats & rhomboids" },
+      "secondaryMuscles": { "es": "Trapecio medio, bíceps, erectores espinales", "en": "Mid traps, biceps, spinal erectors" },
+      "equipment": { "es": "Barra, mancuernas o polea baja", "en": "Barbell, dumbbells or cable row" },
+      "animationAsset": "animations/anim_row_pull.json",
+      "steps": {
+        "es": [
+          "Mantén la espalda recta y el abdomen activado en ángulo estable (~45° en remos libres).",
+          "Inicia el tirón retrayendo escápulas y llevando los codos hacia la cadera.",
+          "Haz una breve pausa al contraer la espalda en la parte alta del movimiento.",
+          "Extiende los brazos de forma controlada sin redondear la zona lumbar."
+        ],
+        "en": [
+          "Keep a flat back and braced core at a steady torso angle (~45° on free-weight rows).",
+          "Initiate the pull by retracting your shoulder blades and driving elbows toward your hips.",
+          "Pause briefly at peak back contraction.",
+          "Lower smoothly to full arm extension without rounding your lower back."
+        ]
+      },
+      "tip": {
+        "es": "Piensa en tus manos como ganchos y dirige el movimiento con los codos para no fatigar antes los bíceps.",
+        "en": "Treat your hands like hooks and lead with your elbows so your back does the work."
+      }
+    },
+    {
+      "id": "face_pull",
+      "name": {
+        "es": "Face pull en polea",
+        "en": "Cable Face Pull"
+      },
+      "aliases": [
+        "face pull",
+        "face pull en polea",
+        "cable face pull",
+        "pajaros",
+        "rear delt fly"
+      ],
+      "primaryMuscle": { "es": "Deltoides posterior", "en": "Rear deltoids" },
+      "secondaryMuscles": { "es": "Manguito rotador, trapecio medio y romboides", "en": "Rotator cuff, mid traps, rhomboids" },
+      "equipment": { "es": "Polea alta con cuerda", "en": "Cable machine with rope attachment" },
+      "animationAsset": "animations/anim_row_pull.json",
+      "steps": {
+        "es": [
+          "Coloca la polea a la altura del rostro y sujeta la cuerda con agarre neutro.",
+          "Tira llevando la cuerda hacia la frente mientras separas las manos y rotas externamente.",
+          "Mantén los codos altos y alineados con los hombros en la contracción final.",
+          "Regresa con control sintiendo el trabajo en la parte trasera del hombro."
+        ],
+        "en": [
+          "Set the pulley at face height and grasp the rope with a neutral thumb-back grip.",
+          "Pull the rope toward your forehead while pulling handles apart and externally rotating.",
+          "Keep elbows high and squeeze your rear delts and upper back at the end position.",
+          "Return slowly under control without letting the weight pull your torso forward."
+        ]
+      },
+      "tip": {
+        "es": "Prioriza la rotación externa al final (puños a la altura o por detrás de los codos) con carga ligera.",
+        "en": "Use light weight and finish with wrists in line with or behind your elbows for rotator cuff health."
+      }
+    },
+    {
+      "id": "bicep_curl",
+      "name": {
+        "es": "Curl de bíceps",
+        "en": "Bicep Curl"
+      },
+      "aliases": [
+        "curl",
+        "curl de biceps",
+        "curl biceps",
+        "curl de biceps con barra",
+        "curl de biceps con barra z",
+        "curl con mancuernas",
+        "curl de biceps con mancuernas",
+        "curl de biceps alterno",
+        "curl inclinado con mancuernas",
+        "curl martillo",
+        "curl martillo con mancuernas",
+        "bicep curl",
+        "ez-bar bicep curl",
+        "incline dumbbell curl",
+        "dumbbell hammer curl",
+        "hammer curl",
+        "alternating dumbbell curl",
+        "standing dumbbell bicep curl"
+      ],
+      "primaryMuscle": { "es": "Bíceps braquial y braquial", "en": "Biceps brachii & brachialis" },
+      "secondaryMuscles": { "es": "Braquiorradial, flexores de antebrazo", "en": "Brachioradialis, forearm flexors" },
+      "equipment": { "es": "Mancuernas o barra Z", "en": "Dumbbells or EZ-bar" },
+      "animationAsset": "animations/anim_curl_arm.json",
+      "steps": {
+        "es": [
+          "Ponte erguido con los codos pegados al torso y hombros hacia atrás.",
+          "Flexiona los codos elevando el peso con control y sin balancear la espalda.",
+          "Aprieta el bíceps en la parte superior manteniendo la muñeca firme.",
+          "Desciende completamente hasta casi extender el brazo en 2-3 segundos."
+        ],
+        "en": [
+          "Stand tall with elbows anchored at your sides and shoulders pulled back.",
+          "Curl the weight upward smoothly without swinging your torso.",
+          "Squeeze your biceps firmly at the top while keeping wrists neutral.",
+          "Lower all the way down over 2–3 seconds to full stretch."
+        ]
+      },
+      "tip": {
+        "es": "Evita adelantar los codos en exceso al subir; menos impulso implica mayor tensión real en el bíceps.",
+        "en": "Avoid swinging elbows forward—less momentum means significantly more tension on the biceps."
+      }
+    },
+    {
+      "id": "back_squat",
+      "name": {
+        "es": "Sentadilla",
+        "en": "Squat"
+      },
+      "aliases": [
+        "sentadilla",
+        "sentadilla trasera",
+        "sentadilla trasera con barra",
+        "sentadilla con barra",
+        "sentadilla frontal",
+        "sentadilla frontal o hack squat",
+        "sentadilla goblet",
+        "sentadilla goblet con mancuerna",
+        "hack squat",
+        "squat",
+        "barbell squat",
+        "barbell back squat",
+        "front squat",
+        "front squat or hack squat",
+        "goblet squat",
+        "dumbbell goblet squat"
+      ],
+      "primaryMuscle": { "es": "Cuádriceps y glúteo mayor", "en": "Quadriceps & gluteus maximus" },
+      "secondaryMuscles": { "es": "Aductores, isquiotibiales, core", "en": "Adductors, hamstrings, core" },
+      "equipment": { "es": "Barra con rack o mancuerna", "en": "Barbell & rack or dumbbell" },
+      "animationAsset": "animations/anim_squat.json",
+      "steps": {
+        "es": [
+          "Coloca pies al ancho de los hombros con puntas ligeramente abiertas (~15-30°) y abdomen presurizado.",
+          "Inicia el descenso flexionando cadera y rodillas de forma simultánea con el peso sobre medio pie.",
+          "Baja al menos hasta paralelo manteniendo las rodillas alineadas en la dirección de las puntas.",
+          "Empuja el suelo de forma uniforme manteniendo el pecho erguido hasta extender por completo."
+        ],
+        "en": [
+          "Set feet shoulder-width apart with toes slightly angled out (~15–30°) and brace your core.",
+          "Break at hips and knees together while keeping balance over your mid-foot.",
+          "Descend to at least parallel, tracking your knees in line with your toes.",
+          "Drive evenly through your feet while keeping your chest proud to lockout."
+        ]
+      },
+      "tip": {
+        "es": "Nunca dejes que las rodillas colapsen hacia adentro ni levantes los talones durante la subida.",
+        "en": "Keep knees tracking outward over your toes and heels firmly planted throughout the lift."
+      }
+    },
+    {
+      "id": "deadlift",
+      "name": {
+        "es": "Peso muerto convencional",
+        "en": "Conventional Deadlift"
+      },
+      "aliases": [
+        "peso muerto",
+        "peso muerto convencional",
+        "peso muerto sumo",
+        "deadlift",
+        "conventional deadlift",
+        "sumo deadlift"
+      ],
+      "primaryMuscle": { "es": "Cadena posterior (isquios, glúteos, espalda baja)", "en": "Posterior chain (hamstrings, glutes, lower back)" },
+      "secondaryMuscles": { "es": "Cuádriceps, dorsales, trapecio, agarre", "en": "Quads, lats, traps, grip" },
+      "equipment": { "es": "Barra olímpica y discos", "en": "Barbell and plates" },
+      "animationAsset": "animations/anim_hinge_deadlift.json",
+      "steps": {
+        "es": [
+          "Acerca la barra sobre la mitad del pie, sujétala firme y activa los dorsales como si protegieras las axilas.",
+          "Toma aire profundo hacia el abdomen y elimina la holgura de la barra antes de despegar.",
+          "Empuja el suelo con las piernas manteniendo la barra rozando espinillas y muslos.",
+          "Bloquea apretando glúteos sin hiperextender la columna lumbar y baja invirtiendo la bisagra."
+        ],
+        "en": [
+          "Position the bar over mid-foot, grip tightly, and engage your lats to pull the slack out of the bar.",
+          "Take a deep diaphragmatic brace before lifting off the floor.",
+          "Push the floor away with your legs while keeping the bar close along your shins and thighs.",
+          "Lock out by squeezing your glutes without leaning back, then hinge cleanly to lower."
+        ]
+      },
+      "tip": {
+        "es": "Mantén la columna neutra en todo momento; si la espalda baja se redondea, detén la serie.",
+        "en": "Maintain a neutral spine on every rep—never pull through a rounded lower back."
+      }
+    },
+    {
+      "id": "romanian_deadlift",
+      "name": {
+        "es": "Peso muerto rumano (RDL)",
+        "en": "Romanian Deadlift (RDL)"
+      },
+      "aliases": [
+        "peso muerto rumano",
+        "peso muerto rumano con barra",
+        "peso muerto rumano con mancuernas",
+        "rdl",
+        "romanian deadlift",
+        "barbell romanian deadlift",
+        "dumbbell romanian deadlift"
+      ],
+      "primaryMuscle": { "es": "Isquiotibiales y glúteo mayor", "en": "Hamstrings & gluteus maximus" },
+      "secondaryMuscles": { "es": "Erectores espinales, dorsales, agarre", "en": "Spinal erectors, lats, grip" },
+      "equipment": { "es": "Barra o mancuernas", "en": "Barbell or dumbbells" },
+      "animationAsset": "animations/anim_hinge_deadlift.json",
+      "steps": {
+        "es": [
+          "Comienza de pie con ligera semiflexión fija de rodillas y dorsales activos.",
+          "Empuja la cadera hacia atrás deslizando la barra o mancuernas pegadas a los muslos.",
+          "Detén la bajada cuando la cadera deje de retroceder y sientas un estiramiento profundo en isquios.",
+          "Sube empujando la cadera hacia adelante y apretando glúteos al llegar arriba."
+        ],
+        "en": [
+          "Start standing tall with a soft, fixed knee bend and engaged lats.",
+          "Push your hips straight back while gliding the weight close along your thighs.",
+          "Stop descending once your hips stop moving back and your hamstrings reach a strong stretch.",
+          "Drive your hips forward to stand tall and squeeze your glutes at the top."
+        ]
+      },
+      "tip": {
+        "es": "No bajes buscando tocar el suelo doblando la espalda; la profundidad la marca tu bisagra de cadera.",
+        "en": "Don't chase floor depth by rounding your back—end range is determined strictly by your hip hinge."
+      }
+    },
+    {
+      "id": "leg_press",
+      "name": {
+        "es": "Prensa inclinada de pierna",
+        "en": "45-Degree Leg Press"
+      },
+      "aliases": [
+        "prensa",
+        "prensa de pierna",
+        "prensa inclinada",
+        "prensa inclinada de pierna",
+        "leg press",
+        "45-degree leg press"
+      ],
+      "primaryMuscle": { "es": "Cuádriceps", "en": "Quadriceps" },
+      "secondaryMuscles": { "es": "Glúteos, aductores, isquiotibiales", "en": "Glutes, adductors, hamstrings" },
+      "equipment": { "es": "Máquina prensa inclinada", "en": "Leg press machine" },
+      "animationAsset": "animations/anim_squat.json",
+      "steps": {
+        "es": [
+          "Apoya completamente la espalda baja y cadera contra el asiento sujetando las agarraderas laterales.",
+          "Coloca los pies al ancho de los hombros en la plataforma con puntas levemente hacia afuera.",
+          "Desciende la plataforma de forma controlada hasta máxima flexión sin despegar el glúteo.",
+          "Empuja de forma fluida evitando bloquear bruscamente las rodillas al final."
+        ],
+        "en": [
+          "Keep your lower back and glutes firmly pressed into the pad while gripping the side handles.",
+          "Place feet shoulder-width apart on the sled with toes slightly turned out.",
+          "Lower the sled under control as deep as possible without your hips lifting off the seat.",
+          "Press up smoothly and stop just shy of hyperextending your knees."
+        ]
+      },
+      "tip": {
+        "es": "Nunca hiperextiendas las rodillas con cargas altas ni dejes que la cadera se despegue del respaldo.",
+        "en": "Never snap your knees into hard lockout under heavy load, and keep your pelvis anchored."
+      }
+    },
+    {
+      "id": "lunges_bulgarian",
+      "name": {
+        "es": "Zancadas / Sentadilla búlgara",
+        "en": "Lunges / Bulgarian Split Squat"
+      },
+      "aliases": [
+        "zancada",
+        "zancadas",
+        "zancadas alternas",
+        "zancadas alternas con mancuernas",
+        "zancada bulgara",
+        "zancada bulgara con mancuernas",
+        "sentadilla bulgara",
+        "desplantes",
+        "bulgarian split squat",
+        "dumbbell bulgarian split squat",
+        "split squat",
+        "lunges",
+        "alternating dumbbell lunges"
+      ],
+      "primaryMuscle": { "es": "Cuádriceps y glúteo mayor", "en": "Quadriceps & glutes" },
+      "secondaryMuscles": { "es": "Glúteo medio, aductores, core", "en": "Gluteus medius, adductors, core" },
+      "equipment": { "es": "Mancuernas (y banco en búlgara)", "en": "Dumbbells (plus bench for split squat)" },
+      "animationAsset": "animations/anim_squat.json",
+      "steps": {
+        "es": [
+          "Da un paso estable (o apoya el empeine trasero en banco para búlgara) manteniendo la cadera nivelada.",
+          "Desciende verticalmente llevando la rodilla trasera hacia el suelo con control.",
+          "Mantén el peso principalmente sobre la pierna delantera con rodilla alineada al pie.",
+          "Empuja a través de todo el pie delantero para regresar arriba."
+        ],
+        "en": [
+          "Take a stable stride (or rest your rear foot on a bench for Bulgarian split squats) with level hips.",
+          "Lower smoothly toward the floor with your front shin staying stable.",
+          "Keep most of your weight over the front leg with your knee tracking over your toes.",
+          "Drive through the full front foot back to the starting position."
+        ]
+      },
+      "tip": {
+        "es": "Controla el ritmo de bajada y usa un apoyo lateral ligero si pierdes equilibrio al aprenderla.",
+        "en": "Use a controlled tempo and hold a light support if needed until balance becomes automatic."
+      }
+    },
+    {
+      "id": "leg_curl",
+      "name": {
+        "es": "Curl femoral",
+        "en": "Leg Curl"
+      },
+      "aliases": [
+        "curl femoral",
+        "curl femoral tumbado",
+        "curl femoral sentado",
+        "femoral tumbado",
+        "femoral sentado",
+        "leg curl",
+        "lying leg curl",
+        "seated leg curl",
+        "hamstring curl"
+      ],
+      "primaryMuscle": { "es": "Isquiotibiales", "en": "Hamstrings" },
+      "secondaryMuscles": { "es": "Gemelos (gastrocnemio)", "en": "Calves (gastrocnemius)" },
+      "equipment": { "es": "Máquina de curl femoral", "en": "Leg curl machine" },
+      "animationAsset": "animations/anim_hinge_deadlift.json",
+      "steps": {
+        "es": [
+          "Alinea el eje de la máquina con tus rodillas y ajusta el rodillo justo por encima de los talones.",
+          "Mantén la cadera pegada al asiento o banco durante toda la serie.",
+          "Flexiona las rodillas de manera potente llevando los talones al máximo recorrido.",
+          "Extiende las piernas despacio en 2-3 segundos controlando el retorno."
+        ],
+        "en": [
+          "Align your knees with the machine pivot and set the roller pad just above your heels.",
+          "Keep your hips firmly pressed into the pad throughout every rep.",
+          "Curl your heels smoothly through full knee flexion and pause at the squeeze.",
+          "Extend slowly over 2–3 seconds under full muscular control."
+        ]
+      },
+      "tip": {
+        "es": "Evita despegar la pelvis del banco al flexionar para no compensar con la zona lumbar.",
+        "en": "Avoid lifting your hips off the pad so you don't shift stress into your lower back."
+      }
+    },
+    {
+      "id": "leg_extension",
+      "name": {
+        "es": "Extensión de cuádriceps",
+        "en": "Leg Extension"
+      },
+      "aliases": [
+        "extension de cuadriceps",
+        "extension cuadriceps",
+        "cuadriceps en maquina",
+        "leg extension",
+        "quad extension"
+      ],
+      "primaryMuscle": { "es": "Cuádriceps", "en": "Quadriceps" },
+      "secondaryMuscles": { "es": "Recto femoral", "en": "Rectus femoris" },
+      "equipment": { "es": "Máquina de extensión de piernas", "en": "Leg extension machine" },
+      "animationAsset": "animations/anim_squat.json",
+      "steps": {
+        "es": [
+          "Ajusta el respaldo para que tus rodillas coincidan con el eje de giro de la máquina.",
+          "Sujeta firmemente las asas laterales para mantener la cadera fija en el asiento.",
+          "Extiende ambas piernas de forma fluida hasta lograr una contracción clara arriba.",
+          "Desciende despacio evitando que las placas golpeen entre repeticiones."
+        ],
+        "en": [
+          "Adjust the backrest so your knee joint aligns directly with the machine pivot point.",
+          "Grip the side handles tightly to anchor your hips into the seat.",
+          "Extend both knees smoothly to a clean contraction at the top.",
+          "Lower slowly without slamming the weight stack between reps."
+        ]
+      },
+      "tip": {
+        "es": "Evita dar patadas bruscas al inicio del movimiento para cuidar el tendón rotuliano.",
+        "en": "Avoid kicking violently out of the bottom to protect your patellar tendons."
+      }
+    },
+    {
+      "id": "calf_raise",
+      "name": {
+        "es": "Elevación de gemelos",
+        "en": "Calf Raise"
+      },
+      "aliases": [
+        "elevacion de gemelos",
+        "elevacion de gemelos de pie",
+        "elevacion de gemelos sentado",
+        "gemelos",
+        "pantorrillas",
+        "calf raise",
+        "standing calf raise",
+        "seated calf raise"
+      ],
+      "primaryMuscle": { "es": "Gastrocnemio y sóleo", "en": "Gastrocnemius & soleus" },
+      "secondaryMuscles": { "es": "Estabilizadores de tobillo", "en": "Ankle stabilizers" },
+      "equipment": { "es": "Máquina de gemelos o escalón", "en": "Calf raise machine or step" },
+      "animationAsset": "animations/anim_core_plank.json",
+      "steps": {
+        "es": [
+          "Apoya el antepié firme sobre la plataforma dejando los talones libres.",
+          "Desciende los talones lentamente hasta sentir un estiramiento completo y pausa 1 segundo.",
+          "Empuja hacia arriba elevando los talones al máximo sobre la punta de los pies.",
+          "Mantén la contracción arriba 1 segundo y repite sin rebotar."
+        ],
+        "en": [
+          "Place the balls of your feet securely on the edge with heels free to drop.",
+          "Lower your heels slowly into a full bottom stretch and pause for 1 second.",
+          "Drive upward onto the balls of your feet to peak contraction.",
+          "Hold the top squeeze briefly and repeat without bouncing."
+        ]
+      },
+      "tip": {
+        "es": "La pausa abajo elimina el rebote del tendón de Aquiles y obliga al gemelo a trabajar de verdad.",
+        "en": "Pausing at the bottom removes Achilles tendon bounce and forces real calf engagement."
+      }
+    },
+    {
+      "id": "hip_thrust",
+      "name": {
+        "es": "Hip thrust / Puente de glúteo",
+        "en": "Barbell Hip Thrust / Glute Bridge"
+      },
+      "aliases": [
+        "hip thrust",
+        "hip thrust con barra",
+        "puente de gluteo",
+        "empuje de cadera",
+        "barbell hip thrust",
+        "glute bridge"
+      ],
+      "primaryMuscle": { "es": "Glúteo mayor", "en": "Gluteus maximus" },
+      "secondaryMuscles": { "es": "Isquiotibiales, cuádriceps, core", "en": "Hamstrings, quads, core" },
+      "equipment": { "es": "Barra acolchada y banco", "en": "Padded barbell and bench" },
+      "animationAsset": "animations/anim_hinge_deadlift.json",
+      "steps": {
+        "es": [
+          "Apoya la parte inferior de las escápulas contra el banco y coloca la barra acolchada sobre la cadera.",
+          "Sitúa los pies de modo que tus espinillas queden verticales en la parte alta del empuje.",
+          "Empuja la cadera hacia arriba manteniendo la barbilla ligeramente recogida y costillas abajo.",
+          "Aprieta fuerte los glúteos arriba durante 1 segundo y desciende con control."
+        ],
+        "en": [
+          "Rest your lower shoulder blades against the bench with a padded barbell across your hips.",
+          "Position your feet so your shins are vertical at full hip extension.",
+          "Drive your hips upward while keeping ribs tucked and chin slightly down.",
+          "Squeeze your glutes hard at the top for 1 second, then lower under control."
+        ]
+      },
+      "tip": {
+        "es": "Realiza retroversión pélvica arriba en lugar de arquear la espalda baja.",
+        "en": "Tuck your pelvis slightly at lockout instead of hyperextending your lower back."
+      }
+    },
+    {
+      "id": "core_plank",
+      "name": {
+        "es": "Plancha y trabajo de core",
+        "en": "Plank & Core Training"
+      },
+      "aliases": [
+        "plancha",
+        "plancha abdominal",
+        "crunch",
+        "crunch en polea",
+        "crunch en polea alta",
+        "elevaciones de piernas",
+        "elevaciones de piernas colgado",
+        "abdominales",
+        "plank",
+        "forearm plank",
+        "cable crunch",
+        "hanging leg raises",
+        "leg raises"
+      ],
+      "primaryMuscle": { "es": "Recto abdominal y transverso", "en": "Rectus abdominis & transverse core" },
+      "secondaryMuscles": { "es": "Oblicuos, glúteos, serrato anterior", "en": "Obliques, glutes, serratus anterior" },
+      "equipment": { "es": "Peso corporal, barra o polea", "en": "Bodyweight, pull-up bar or cable" },
+      "animationAsset": "animations/anim_core_plank.json",
+      "steps": {
+        "es": [
+          "Alinea codos debajo de los hombros (en plancha) o estabiliza la pelvis antes de flexionar el tronco.",
+          "Contrae abdomen y glúteos llevando ligeramente las costillas hacia la pelvis.",
+          "Mantén respiración fluida y controlada sin bloquear el diafragma.",
+          "Conserva la postura limpia durante todo el tiempo o repeticiones objetivo."
+        ],
+        "en": [
+          "Stack elbows under shoulders (for planks) or stabilize your pelvis before flexing the spine.",
+          "Brace your abs and glutes while drawing your ribs slightly down toward your pelvis.",
+          "Breathe steadily under tension instead of holding your breath.",
+          "Maintain crisp alignment for the entire hold or target rep count."
+        ]
+      },
+      "tip": {
+        "es": "Detén la serie en cuanto la zona lumbar empiece a hundirse o arquease sin control.",
+        "en": "Stop the set as soon as your lower back begins to sag or lose neutral control."
+      }
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityOptionsCompat;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.gymcore.app.utils.UiHelper;
@@ -23,7 +24,9 @@ public class SplashActivity extends AppCompatActivity {
                     ? AuthActivity.class
                     : MainActivity.class;
             Intent intent = new Intent(SplashActivity.this, destination);
-            startActivity(intent);
+            ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
+                    SplashActivity.this, R.anim.fade_in, R.anim.fade_out);
+            startActivity(intent, options.toBundle());
             finish();
         }, 1300);
     }

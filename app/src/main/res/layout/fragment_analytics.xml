@@ -38,21 +38,21 @@
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_marginEnd="6dp"
-                    android:contentDescription="Logo Gym Core"
+                    android:contentDescription="@string/cd_logo"
                     android:src="@drawable/ic_gym_core_logo" />
 
                 <ImageView
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_marginEnd="6dp"
-                    android:contentDescription="Análisis"
+                    android:contentDescription="@string/analytics_title"
                     android:src="@drawable/ic_nav_analytics"
                     app:tint="@color/accent_analytics" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Análisis"
+                    android:text="@string/analytics_title"
                     android:textColor="@color/text_primary"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -64,7 +64,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
-                android:text="Volumen, 1RM y tiempo"
+                android:text="@string/analytics_subtitle_default"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -78,7 +78,6 @@
         android:layout_height="44dp"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
-        android:text="Periodo: Día  ↻"
         android:textAllCaps="false"
         android:textColor="@color/btn_secondary_text"
         android:textSize="14sp"
@@ -113,7 +112,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
-            android:text="Analítica histórica con Gym Core Pro"
+            android:text="@string/analytics_pro_lock_title"
             android:textColor="@color/accent_analytics"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -122,7 +121,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Los periodos Día y Semana son gratis. Desbloquea Mes y Año para explorar tu progreso a largo plazo."
+            android:text="@string/analytics_pro_lock_desc"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
@@ -132,7 +131,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:backgroundTint="@color/pastel_blue"
-            android:text="Ver Gym Core Pro"
+            android:text="@string/analytics_pro_lock_cta"
             android:textAllCaps="false"
             android:textColor="@color/bg_dark"
             android:textSize="14sp"
@@ -165,7 +164,6 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:paddingBottom="8dp"
-                android:text="Volumen total por sesión • kg × reps"
                 android:textColor="@color/accent_analytics"
                 android:textSize="14sp"
                 android:textStyle="bold" />

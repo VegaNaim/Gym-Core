@@ -3,17 +3,17 @@
     <item
         android:id="@+id/nav_workout"
         android:icon="@drawable/ic_nav_workout"
-        android:title="Entrenar" />
+        android:title="@string/nav_workout" />
     <item
         android:id="@+id/nav_nutrition"
         android:icon="@drawable/ic_nav_nutrition"
-        android:title="Nutrición" />
+        android:title="@string/nav_nutrition" />
     <item
         android:id="@+id/nav_analytics"
         android:icon="@drawable/ic_nav_analytics"
-        android:title="Análisis" />
+        android:title="@string/nav_analytics" />
     <item
         android:id="@+id/nav_pro"
         android:icon="@drawable/ic_nav_pro"
-        android:title="Pro" />
+        android:title="@string/nav_pro" />
 </menu>

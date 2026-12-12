@@ -24,13 +24,18 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.airbnb.lottie.LottieAnimationView;
+import com.airbnb.lottie.LottieDrawable;
 import com.google.android.material.button.MaterialButton;
+import com.gymcore.app.ExploreRoutinesActivity;
 import com.gymcore.app.MainActivity;
 import com.gymcore.app.MainViewModel;
 import com.gymcore.app.R;
 import com.gymcore.app.WorkoutActivity;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.models.Routine;
+import com.gymcore.app.utils.LocaleHelper;
+import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -65,12 +70,23 @@ public class WorkoutFragment extends Fragment {
         UiHelper.enableSmoothLayoutTransitions(layoutRoutinesContainer);
 
         ImageView ivMainLogo = view.findViewById(R.id.ivMainLogo);
+        Button btnLanguage = view.findViewById(R.id.btnLanguage);
         Button btnToggleUnit = view.findViewById(R.id.btnToggleUnit);
         Button btnNewRoutine = view.findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = view.findViewById(R.id.btnFreeSession);
+        Button btnExploreRoutines = view.findViewById(R.id.btnExploreRoutines);
         Button btnSignOut = view.findViewById(R.id.btnSignOut);
 
-        UiHelper.attachPressAnimation(btnToggleUnit, btnNewRoutine, btnFreeSession, btnSignOut);
+        UiHelper.attachPressAnimation(btnLanguage, btnToggleUnit, btnNewRoutine,
+                btnFreeSession, btnExploreRoutines, btnSignOut);
+
+        if (btnLanguage != null) {
+            btnLanguage.setText(LocaleHelper.getShortLabel(requireContext()));
+            btnLanguage.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                LocaleHelper.showLanguageSelectorDialog(requireContext());
+            });
+        }
 
         updateUnitLabel();
         viewModel.getRoutines().observe(getViewLifecycleOwner(), this::renderRoutines);
@@ -84,7 +100,8 @@ public class WorkoutFragment extends Fragment {
                     : UnitConverter.UNIT_KG;
             UnitConverter.setPreferredUnit(requireContext(), currentUnit);
             updateUnitLabel();
-            UiHelper.showToast(requireContext(), "Sistema cambiado a " + currentUnit);
+            UiHelper.showToast(requireContext(),
+                    getString(R.string.workout_unit_changed_toast, currentUnit));
         });
 
         btnNewRoutine.setOnClickListener(v -> {
@@ -94,8 +111,18 @@ public class WorkoutFragment extends Fragment {
 
         btnFreeSession.setOnClickListener(v -> {
             UiHelper.vibrateClick(requireContext());
-            launchWorkout(null, "Sesión libre", new ArrayList<>());
+            launchWorkout(null, getString(R.string.workout_free_session), new ArrayList<>());
         });
+
+        if (btnExploreRoutines != null) {
+            btnExploreRoutines.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                Intent intent = new Intent(requireContext(), ExploreRoutinesActivity.class);
+                ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
+                        requireContext(), R.anim.slide_in_right, R.anim.slide_out_left);
+                startActivity(intent, options.toBundle());
+            });
+        }
 
         btnSignOut.setOnClickListener(v -> {
             UiHelper.vibrateClick(requireContext());
@@ -115,20 +142,21 @@ public class WorkoutFragment extends Fragment {
     }
 
     private void updateUnitLabel() {
-        tvUnitIndicator.setText("Unidad activa: " + currentUnit.toLowerCase(java.util.Locale.US));
+        tvUnitIndicator.setText(getString(R.string.workout_unit_active,
+                currentUnit.toLowerCase(java.util.Locale.US)));
     }
 
     private void showCreateRoutineDialog() {
         Context context = requireContext();
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle("Nueva Rutina");
+        builder.setTitle(R.string.dialog_new_routine_title);
 
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(20), dp(12), dp(20), dp(6));
 
         final EditText etName = new EditText(context);
-        etName.setHint("Nombre de sesión/rutina (Ejemplo: Torso)");
+        etName.setHint(R.string.dialog_routine_name_hint);
         etName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         etName.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         etName.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
@@ -136,7 +164,7 @@ public class WorkoutFragment extends Fragment {
         etName.setOnClickListener(v -> UiHelper.vibrateClick(context));
 
         final EditText etExercises = new EditText(context);
-        etExercises.setHint("Ejercicios separados por coma (Ejemplo: Press Banca, Remo)");
+        etExercises.setHint(R.string.dialog_routine_exercises_hint);
         etExercises.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         etExercises.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         etExercises.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
@@ -152,13 +180,13 @@ public class WorkoutFragment extends Fragment {
         container.addView(etExercises);
         builder.setView(container);
 
-        builder.setPositiveButton("Guardar", (dialog, which) -> {
+        builder.setPositiveButton(R.string.common_save, (dialog, which) -> {
             UiHelper.vibrateSuccess(context);
             String routineName = etName.getText().toString().trim();
             String rawExercises = etExercises.getText().toString().trim();
 
             if (routineName.isEmpty()) {
-                UiHelper.showToast(context, "Escribe un nombre para la rutina");
+                UiHelper.showToast(context, getString(R.string.error_routine_name_empty));
                 return;
             }
 
@@ -174,22 +202,22 @@ public class WorkoutFragment extends Fragment {
 
             viewModel.createRoutine(routineName, "", exerciseList, id -> {
                 if (id != -1 && isAdded()) {
-                    UiHelper.showToast(requireContext(), "Rutina guardada");
+                    UiHelper.showToast(requireContext(), getString(R.string.toast_routine_saved));
                 }
             });
         });
 
-        builder.setNegativeButton("Cancelar", (dialog, which) -> UiHelper.vibrateClick(context));
+        builder.setNegativeButton(R.string.common_cancel, (dialog, which) -> UiHelper.vibrateClick(context));
         builder.show();
     }
 
     private void showEditRoutineNameDialog(long routineId, String currentName, TextView titleView) {
-        showEditNameDialog("Editar rutina", currentName, updatedName -> {
+        showEditNameDialog(getString(R.string.dialog_edit_routine_title), currentName, updatedName -> {
             if (!updatedName.equals(currentName)) {
                 viewModel.updateRoutineName(routineId, updatedName);
                 titleView.setText(updatedName);
-                titleView.setContentDescription("Editar nombre de rutina " + updatedName);
-                UiHelper.showToast(requireContext(), "Rutina actualizada");
+                titleView.setContentDescription(getString(R.string.cd_edit_routine_name, updatedName));
+                UiHelper.showToast(requireContext(), getString(R.string.toast_routine_updated));
             }
         });
     }
@@ -203,7 +231,7 @@ public class WorkoutFragment extends Fragment {
         scrollView.addView(root);
 
         TextView lblName = new TextView(context);
-        lblName.setText("Nombre de la rutina");
+        lblName.setText(R.string.label_routine_name);
         lblName.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         lblName.setTextSize(12f);
         lblName.setPadding(0, 0, 0, dp(4));
@@ -213,7 +241,7 @@ public class WorkoutFragment extends Fragment {
         etRoutineName.setSingleLine(true);
         etRoutineName.setText(routine.name);
         etRoutineName.setSelection(etRoutineName.length());
-        etRoutineName.setHint("Nombre de la rutina");
+        etRoutineName.setHint(R.string.label_routine_name);
         etRoutineName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         etRoutineName.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         etRoutineName.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
@@ -222,7 +250,7 @@ public class WorkoutFragment extends Fragment {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView lblExercises = new TextView(context);
-        lblExercises.setText("Ejercicios (usa ↑ ↓ para reordenar)");
+        lblExercises.setText(R.string.label_routine_exercises_reorder);
         lblExercises.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         lblExercises.setTextSize(12f);
         lblExercises.setPadding(0, dp(14), 0, dp(6));
@@ -263,7 +291,7 @@ public class WorkoutFragment extends Fragment {
             EditText etExercise = new EditText(context);
             etExercise.setSingleLine(true);
             etExercise.setText(initialName);
-            etExercise.setHint("Nombre del ejercicio");
+            etExercise.setHint(R.string.hint_exercise_name);
             etExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
             etExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
             etExercise.setTextSize(13.5f);
@@ -336,7 +364,7 @@ public class WorkoutFragment extends Fragment {
 
         EditText etNewExercise = new EditText(context);
         etNewExercise.setSingleLine(true);
-        etNewExercise.setHint("Nuevo ejercicio...");
+        etNewExercise.setHint(R.string.hint_new_exercise);
         etNewExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         etNewExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         etNewExercise.setTextSize(13.5f);
@@ -347,7 +375,7 @@ public class WorkoutFragment extends Fragment {
         etNewExercise.setLayoutParams(newExParams);
 
         MaterialButton btnAddEx = new MaterialButton(context);
-        btnAddEx.setText("+ Añadir");
+        btnAddEx.setText(R.string.btn_add_exercise_short);
         btnAddEx.setTextSize(12f);
         btnAddEx.setInsetTop(0);
         btnAddEx.setInsetBottom(0);
@@ -364,7 +392,7 @@ public class WorkoutFragment extends Fragment {
             UiHelper.vibrateClick(context);
             String candidate = etNewExercise.getText().toString().trim();
             if (candidate.isEmpty()) {
-                etNewExercise.setError("Escribe un ejercicio");
+                etNewExercise.setError(getString(R.string.error_enter_exercise));
                 return;
             }
             addExerciseRow.accept(candidate);
@@ -377,16 +405,16 @@ public class WorkoutFragment extends Fragment {
         root.addView(addRow);
 
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle("Editar rutina")
+                .setTitle(R.string.dialog_edit_routine_title)
                 .setView(scrollView)
-                .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(context))
-                .setPositiveButton("Guardar", null)
+                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
+                .setPositiveButton(R.string.common_save, null)
                 .create();
 
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String updatedName = etRoutineName.getText().toString().trim();
             if (updatedName.isEmpty()) {
-                etRoutineName.setError("Escribe un nombre");
+                etRoutineName.setError(getString(R.string.error_enter_name));
                 return;
             }
             List<String> updatedExercises = new ArrayList<>();
@@ -402,7 +430,7 @@ public class WorkoutFragment extends Fragment {
             }
             UiHelper.vibrateSuccess(context);
             viewModel.updateRoutine(routine.id, updatedName, updatedExercises);
-            UiHelper.showToast(context, "Rutina actualizada");
+            UiHelper.showToast(context, getString(R.string.toast_routine_updated));
             dialog.dismiss();
         }));
         dialog.show();
@@ -435,7 +463,7 @@ public class WorkoutFragment extends Fragment {
         input.setSingleLine(true);
         input.setText(currentName);
         input.setSelection(input.length());
-        input.setHint("Nombre");
+        input.setHint(R.string.common_name);
         input.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
         input.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
         input.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
@@ -447,8 +475,8 @@ public class WorkoutFragment extends Fragment {
         AlertDialog dialog = new AlertDialog.Builder(context)
                 .setTitle(title)
                 .setView(container)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Guardar", null)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_save, null)
                 .create();
         dialog.setOnShowListener(ignored -> {
             input.requestFocus();
@@ -464,7 +492,7 @@ public class WorkoutFragment extends Fragment {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String updatedName = input.getText().toString().trim();
                 if (updatedName.isEmpty()) {
-                    input.setError("Escribe un nombre");
+                    input.setError(getString(R.string.error_enter_name));
                     return;
                 }
                 onSave.accept(updatedName);
@@ -498,13 +526,28 @@ public class WorkoutFragment extends Fragment {
         }
 
         if (routines.isEmpty()) {
+            LinearLayout emptyBox = new LinearLayout(context);
+            emptyBox.setOrientation(LinearLayout.VERTICAL);
+            emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
+            emptyBox.setPadding(dp(16), dp(20), dp(16), dp(20));
+
+            LottieAnimationView lottieEmpty = new LottieAnimationView(context);
+            lottieEmpty.setLayoutParams(new LinearLayout.LayoutParams(dp(108), dp(108)));
+            lottieEmpty.setAnimation("animations/anim_empty_routines.json");
+            lottieEmpty.setRepeatCount(LottieDrawable.INFINITE);
+            LottieThemeHelper.applyMonochromeAccentTint(context, lottieEmpty, R.color.accent_workout);
+            lottieEmpty.playAnimation();
+
             TextView emptyView = new TextView(context);
-            emptyView.setText("Aún no tienes rutinas.\nToca '+ Rutina' para crear la primera.");
+            emptyView.setText(R.string.workout_empty_routines);
             emptyView.setGravity(Gravity.CENTER);
             emptyView.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
             emptyView.setTextSize(14f);
-            emptyView.setPadding(dp(12), dp(24), dp(12), dp(24));
-            layoutRoutinesContainer.addView(emptyView);
+            emptyView.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+            emptyBox.addView(lottieEmpty);
+            emptyBox.addView(emptyView);
+            layoutRoutinesContainer.addView(emptyBox);
             return;
         }
 
@@ -542,7 +585,7 @@ public class WorkoutFragment extends Fragment {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
             ));
-            tvTitle.setContentDescription("Editar nombre de rutina " + routine.name);
+            tvTitle.setContentDescription(getString(R.string.cd_edit_routine_name, routine.name));
             tvTitle.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
                 showEditRoutineNameDialog(routine.id, routine.name, tvTitle);
@@ -561,7 +604,7 @@ public class WorkoutFragment extends Fragment {
 
             if (routine.exerciseNames.isEmpty()) {
                 TextView emptyEx = new TextView(context);
-                emptyEx.setText("Sin ejercicios configurados");
+                emptyEx.setText(R.string.workout_no_exercises_configured);
                 emptyEx.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
                 emptyEx.setTextSize(13f);
                 exercisesList.addView(emptyEx);
@@ -585,7 +628,7 @@ public class WorkoutFragment extends Fragment {
             cardActions.setGravity(Gravity.CENTER_VERTICAL);
 
             MaterialButton btnStart = createRoutineCardButton(
-                    "Iniciar", R.color.pastel_blue, R.color.bg_dark, 0, true, 0, dp(6));
+                    getString(R.string.workout_start), R.color.pastel_blue, R.color.bg_dark, 0, true, 0, dp(6));
             btnStart.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
                 launchWorkout(
@@ -596,7 +639,7 @@ public class WorkoutFragment extends Fragment {
             });
 
             MaterialButton btnEdit = createRoutineCardButton(
-                    "Editar", R.color.btn_secondary_bg, R.color.btn_secondary_text,
+                    getString(R.string.common_edit), R.color.btn_secondary_bg, R.color.btn_secondary_text,
                     R.color.btn_secondary_stroke, false, 0, dp(6));
             btnEdit.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
@@ -604,19 +647,19 @@ public class WorkoutFragment extends Fragment {
             });
 
             MaterialButton btnDelete = createRoutineCardButton(
-                    "Eliminar", R.color.btn_secondary_bg, R.color.negative_drop,
+                    getString(R.string.common_delete), R.color.btn_secondary_bg, R.color.negative_drop,
                     R.color.btn_secondary_stroke, false, 0, 0);
             btnDelete.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
                 new AlertDialog.Builder(context)
-                        .setTitle("Eliminar rutina")
-                        .setMessage("¿Seguro que quieres eliminar \"" + routine.name + "\"? Tu historial de entrenamientos pasados se conservará.")
-                        .setPositiveButton("Eliminar", (dialog, which) -> {
+                        .setTitle(R.string.dialog_delete_routine_title)
+                        .setMessage(getString(R.string.dialog_delete_routine_message, routine.name))
+                        .setPositiveButton(R.string.common_delete, (dialog, which) -> {
                             UiHelper.vibrateSuccess(context);
                             viewModel.deleteRoutine(routine.id);
-                            UiHelper.showToast(context, "Rutina eliminada");
+                            UiHelper.showToast(context, getString(R.string.toast_routine_deleted));
                         })
-                        .setNegativeButton("Cancelar", (dialog, which) -> UiHelper.vibrateClick(context))
+                        .setNegativeButton(R.string.common_cancel, (dialog, which) -> UiHelper.vibrateClick(context))
                         .show();
             });
 

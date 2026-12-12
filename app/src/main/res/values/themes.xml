@@ -80,4 +80,13 @@
     </style>
 
     <style name="ThemeOverlay.GymCore.LightDialog" parent="ThemeOverlay.GymCore.DarkDialog" />
+
+    <style name="ThemeOverlay.GymCore.BottomSheetDialog" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.GymCore.BottomSheet</item>
+    </style>
+
+    <style name="Widget.GymCore.BottomSheet" parent="Widget.MaterialComponents.BottomSheet">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+    </style>
 </resources>

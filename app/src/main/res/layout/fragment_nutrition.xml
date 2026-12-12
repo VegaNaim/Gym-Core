@@ -20,7 +20,7 @@
         <ImageView
             android:layout_width="24dp"
             android:layout_height="24dp"
-            android:contentDescription="Logo Gym Core"
+            android:contentDescription="@string/cd_logo"
             android:src="@drawable/ic_gym_core_logo" />
 
         <LinearLayout
@@ -34,14 +34,14 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_marginEnd="6dp"
-                android:contentDescription="Nutrición"
+                android:contentDescription="@string/nutrition_title"
                 android:src="@drawable/ic_nav_nutrition"
                 app:tint="@color/accent_nutrition" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nutrición"
+                android:text="@string/nutrition_title"
                 android:textColor="@color/text_primary"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -58,7 +58,7 @@
             android:minHeight="0dp"
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
-            android:text="Metas"
+            android:text="@string/nutrition_goals_btn"
             android:textAllCaps="false"
             android:textColor="@color/btn_secondary_text"
             android:textSize="13sp"
@@ -103,7 +103,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:padding="8dp"
-            android:text="Hoy"
+            android:text="@string/nutrition_today"
             android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -135,7 +135,7 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="12dp">
+        android:paddingBottom="10dp">
 
         <Button
             android:id="@+id/btnToday"
@@ -143,7 +143,7 @@
             android:layout_height="38dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            android:text="Hoy"
+            android:text="@string/nutrition_today"
             android:textAllCaps="false"
             android:textColor="@color/btn_secondary_text"
             android:textSize="13sp"
@@ -158,7 +158,7 @@
             android:layout_height="38dp"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="Ayer"
+            android:text="@string/nutrition_yesterday"
             android:textAllCaps="false"
             android:textColor="@color/btn_secondary_text"
             android:textSize="13sp"
@@ -167,6 +167,27 @@
             app:strokeColor="@color/btn_secondary_stroke"
             app:strokeWidth="1dp" />
     </LinearLayout>
+
+    <!-- Botón destacado de Escáner de Macros por Foto con IA -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnScanMealAi"
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:layout_marginBottom="12dp"
+        android:elevation="2dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="@string/nutrition_scan_ai_btn"
+        android:textAllCaps="false"
+        android:textColor="@color/on_accent_nutrition"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:backgroundTint="@color/accent_nutrition"
+        app:cornerRadius="14dp"
+        app:icon="@drawable/ic_camera_ai"
+        app:iconGravity="textStart"
+        app:iconPadding="8dp"
+        app:iconTint="@color/on_accent_nutrition" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -194,7 +215,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
                     android:paddingBottom="12dp"
-                    android:text="Resumen diario"
+                    android:text="@string/nutrition_daily_summary"
                     android:textColor="@color/accent_nutrition"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -203,7 +224,7 @@
                     android:id="@+id/tvCaloriesProgress"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Calorías"
+                    android:text="@string/nutrition_calories"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 
@@ -221,7 +242,7 @@
                     android:id="@+id/tvProteinProgress"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Proteínas"
+                    android:text="@string/nutrition_protein"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 
@@ -239,7 +260,7 @@
                     android:id="@+id/tvCarbsProgress"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Carbohidratos"
+                    android:text="@string/nutrition_carbs"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 
@@ -257,7 +278,7 @@
                     android:id="@+id/tvFatProgress"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Grasas"
+                    android:text="@string/nutrition_fat"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 

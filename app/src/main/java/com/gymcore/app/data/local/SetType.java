@@ -1,21 +1,33 @@
 package com.gymcore.app.data.local;
 
+import androidx.annotation.StringRes;
+
+import com.gymcore.app.R;
+
 import java.util.Locale;
 
 public enum SetType {
-    NORMAL("Efectiva"),
-    WARMUP("Calentamiento"),
-    FAILURE("Al fallo"),
-    DROPSET("Drop set");
+    NORMAL("Efectiva", R.string.set_type_normal),
+    WARMUP("Calentamiento", R.string.set_type_warmup),
+    FAILURE("Al fallo", R.string.set_type_failure),
+    DROPSET("Drop set", R.string.set_type_dropset);
 
     private final String label;
+    @StringRes
+    private final int labelRes;
 
-    SetType(String label) {
+    SetType(String label, @StringRes int labelRes) {
         this.label = label;
+        this.labelRes = labelRes;
     }
 
     public String displayName() {
         return label;
+    }
+
+    @StringRes
+    public int getLabelRes() {
+        return labelRes;
     }
 
     public SetType next() {

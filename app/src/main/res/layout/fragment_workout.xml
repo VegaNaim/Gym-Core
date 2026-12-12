@@ -10,13 +10,17 @@
     android:paddingEnd="16dp"
     android:paddingBottom="0dp">
 
-    <!-- Barra superior simétrica y centrada -->
+    <!-- Barra superior simétrica con selector de idioma -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingBottom="12dp">
+
+        <View
+            android:layout_width="44dp"
+            android:layout_height="40dp" />
 
         <LinearLayout
             android:id="@+id/layoutBrandHeader"
@@ -36,14 +40,14 @@
                     android:id="@+id/ivMainLogo"
                     android:layout_width="28dp"
                     android:layout_height="28dp"
-                    android:contentDescription="Logo Gym Core"
+                    android:contentDescription="@string/cd_logo"
                     android:src="@drawable/ic_gym_core_logo" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="Gym Core"
+                    android:text="@string/app_name"
                     android:textColor="@color/text_primary"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -55,10 +59,30 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:fontFamily="sans-serif-medium"
-                android:text="Unidad activa: kg"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btnLanguage"
+            android:layout_width="44dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/cd_change_language"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text="@string/language_code_es"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_secondary_text"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/btn_secondary_stroke"
+            app:strokeWidth="1dp" />
 
     </LinearLayout>
 
@@ -66,7 +90,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -77,7 +101,7 @@
             android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:text="Cambiar unidad (kg / lb)"
+            android:text="@string/workout_toggle_unit"
             android:textAllCaps="false"
             android:textColor="@color/btn_secondary_text"
             android:textSize="13sp"
@@ -96,7 +120,7 @@
             android:minWidth="0dp"
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
-            android:text="Salir"
+            android:text="@string/workout_sign_out"
             android:textAllCaps="false"
             android:textColor="@color/btn_secondary_text"
             android:textSize="13sp"
@@ -120,7 +144,7 @@
             android:layout_height="46dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            android:text="Nueva rutina"
+            android:text="@string/workout_new_routine"
             android:textAllCaps="false"
             android:textColor="@color/btn_secondary_text"
             android:textSize="14sp"
@@ -138,7 +162,7 @@
             android:layout_weight="1"
             android:backgroundTint="@color/pastel_blue"
             android:elevation="2dp"
-            android:text="Sesión libre"
+            android:text="@string/workout_free_session"
             android:textAllCaps="false"
             android:textColor="@color/bg_dark"
             android:textSize="14sp"
@@ -146,14 +170,32 @@
             app:cornerRadius="12dp" />
     </LinearLayout>
 
+    <!-- Explorar rutinas precargadas -->
+    <Button
+        android:id="@+id/btnExploreRoutines"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="@string/workout_explore_routines"
+        android:textAllCaps="false"
+        android:textColor="@color/btn_secondary_text"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:backgroundTint="@color/btn_secondary_bg"
+        app:cornerRadius="12dp"
+        app:strokeColor="@color/btn_secondary_stroke"
+        app:strokeWidth="1dp" />
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="14dp"
         android:layout_marginBottom="10dp"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
-        android:text="Tus rutinas"
+        android:text="@string/workout_your_routines"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 

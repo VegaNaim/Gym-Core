@@ -1,5 +1,7 @@
 package com.gymcore.app;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ComponentName;
@@ -27,6 +29,8 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,11 +42,13 @@ import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 import android.view.animation.OvershootInterpolator;
 
+import com.airbnb.lottie.LottieAnimationView;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.service.RestTimerService;
+import com.gymcore.app.ui.ExerciseGuideBottomSheet;
 import com.gymcore.app.util.PlateCalculator;
 import com.gymcore.app.util.PrCalculator;
 import com.gymcore.app.utils.UiHelper;
@@ -74,6 +80,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
     private TextView tvChronometer;
     private TextView tvPrBanner;
+    private LottieAnimationView lottiePrCelebration;
     private LinearLayout layoutExercisesContainer;
     private Button btnWorkoutUnit;
 
@@ -145,7 +152,8 @@ public class WorkoutActivity extends AppCompatActivity {
                             .putBoolean("vibrate", selectedTone == null)
                             .apply();
                     Toast.makeText(this, selectedTone == null
-                            ? "Temporizador en silencio" : "Tono guardado", Toast.LENGTH_SHORT).show();
+                            ? getString(R.string.timer_sound_silent_toast)
+                            : getString(R.string.timer_sound_saved), Toast.LENGTH_SHORT).show();
                 });
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -166,6 +174,18 @@ public class WorkoutActivity extends AppCompatActivity {
         UiHelper.enableSmoothLayoutTransitions(layoutExercisesContainer);
         layoutRestTimerBar = findViewById(R.id.layoutRestTimerBar);
         tvPrBanner = findViewById(R.id.tvPrBanner);
+        lottiePrCelebration = findViewById(R.id.lottiePrCelebration);
+        if (lottiePrCelebration != null) {
+            lottiePrCelebration.setAnimation("animations/anim_pr_celebration.json");
+            lottiePrCelebration.addAnimatorListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (lottiePrCelebration != null) {
+                        lottiePrCelebration.setVisibility(View.GONE);
+                    }
+                }
+            });
+        }
         tvRestTimer = findViewById(R.id.tvRestTimer);
         btnRestToggle = findViewById(R.id.btnRestToggle);
 
@@ -192,7 +212,7 @@ public class WorkoutActivity extends AppCompatActivity {
         );
 
         btnWorkoutUnit.setText(currentUnit.toLowerCase(Locale.US));
-        tvSessionTitle.setContentDescription("Toca para editar el nombre de la sesión");
+        tvSessionTitle.setContentDescription(getString(R.string.cd_edit_session_name));
         UiHelper.attachPressAnimation(tvSessionTitle);
         tvSessionTitle.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
@@ -215,12 +235,13 @@ public class WorkoutActivity extends AppCompatActivity {
             for (UnitRefreshListener listener : unitRefreshListeners) {
                 listener.onUnitChanged(oldUnit, currentUnit);
             }
-            UiHelper.showToast(this, "Unidad cambiada a " + currentUnit.toLowerCase(Locale.US));
+            UiHelper.showToast(this, getString(R.string.workout_unit_switched_toast,
+                    currentUnit.toLowerCase(Locale.US)));
         });
 
         String sessionName = getIntent().getStringExtra("session_name");
         if (sessionName == null || sessionName.trim().isEmpty()) {
-            sessionName = "Sesión";
+            sessionName = getString(R.string.workout_default_session);
         }
         routineId = getIntent().getLongExtra("routine_id", -1L);
         ArrayList<String> exercises = getIntent().getStringArrayListExtra("exercises");
@@ -292,14 +313,14 @@ public class WorkoutActivity extends AppCompatActivity {
 
     private void showExitConfirmation() {
         new AlertDialog.Builder(this)
-                .setTitle("¿Salir de la sesión?")
-                .setMessage("Puedes guardar y terminar tu avance actual o seguir entrenando.")
-                .setPositiveButton("Guardar y salir", (d, w) -> {
+                .setTitle(R.string.dialog_exit_workout_title)
+                .setMessage(R.string.dialog_exit_workout_message)
+                .setPositiveButton(R.string.dialog_save_and_exit, (d, w) -> {
                     UiHelper.vibrateSuccess(this);
                     handleFinishWorkoutRequested();
                 })
-                .setNeutralButton("Seguir", (d, w) -> UiHelper.vibrateClick(this))
-                .setNegativeButton("Descartar", (d, w) -> {
+                .setNeutralButton(R.string.common_continue, (d, w) -> UiHelper.vibrateClick(this))
+                .setNegativeButton(R.string.common_discard, (d, w) -> {
                     UiHelper.vibrateClick(this);
                     sendRestTimerCommand(RestTimerService.ACTION_STOP, 0L, null);
                     finish();
@@ -397,9 +418,12 @@ public class WorkoutActivity extends AppCompatActivity {
 
     private void showTimerSoundOptions() {
         new AlertDialog.Builder(this)
-                .setTitle("Sonido del temporizador")
-                .setItems(new String[]{"Elegir sonido", "Alarma predeterminada",
-                                "Silencio + vibración", "Silencio"},
+                .setTitle(R.string.dialog_timer_sound_title)
+                .setItems(new String[]{
+                                getString(R.string.timer_sound_pick),
+                                getString(R.string.timer_sound_default_alarm),
+                                getString(R.string.timer_sound_silent_vibrate),
+                                getString(R.string.timer_sound_silent)},
                         (dialog, selected) -> {
                             android.content.SharedPreferences.Editor preferences =
                                     getTimerPreferences().edit();
@@ -408,7 +432,7 @@ public class WorkoutActivity extends AppCompatActivity {
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,
                                                 RingtoneManager.TYPE_ALL)
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,
-                                                "Selecciona un sonido")
+                                                getString(R.string.timer_sound_picker_title))
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
                                         .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI,
@@ -422,26 +446,28 @@ public class WorkoutActivity extends AppCompatActivity {
                             } else if (selected == 1) {
                                 preferences.remove("tone_uri").putBoolean("silent", false)
                                         .putBoolean("vibrate", false).apply();
-                                Toast.makeText(this, "Alarma predeterminada seleccionada",
+                                Toast.makeText(this, getString(R.string.timer_sound_default_selected),
                                         Toast.LENGTH_SHORT).show();
                             } else {
                                 preferences.putBoolean("silent", true)
                                         .putBoolean("vibrate", selected == 2).apply();
                                 Toast.makeText(this, selected == 2
-                                        ? "Silencio con vibración" : "Temporizador en silencio",
+                                                ? getString(R.string.timer_sound_silent_vibrate_toast)
+                                                : getString(R.string.timer_sound_silent_toast),
                                         Toast.LENGTH_SHORT).show();
                             }
                         })
-                .setNegativeButton("Cerrar", null)
+                .setNegativeButton(R.string.common_close, null)
                 .show();
     }
 
     private void showEditWorkoutNameDialog() {
-        showEditNameDialog(routineId > 0 ? "Editar nombre de rutina" : "Editar sesión",
+        showEditNameDialog(getString(routineId > 0
+                        ? R.string.dialog_edit_routine_name_title : R.string.dialog_edit_session_title),
                 tvSessionTitle.getText().toString(),
                 updatedName -> {
                     tvSessionTitle.setText(updatedName);
-                    tvSessionTitle.setContentDescription("Editar nombre de rutina " + updatedName);
+                    tvSessionTitle.setContentDescription(getString(R.string.cd_edit_routine_name, updatedName));
                     if (routineId > 0) {
                         viewModel.updateRoutineName(routineId, updatedName);
                     } else if (sessionId > 0) {
@@ -454,13 +480,13 @@ public class WorkoutActivity extends AppCompatActivity {
 
     private void showEditExerciseNameDialog(String[] exerciseName, TextView titleView) {
         String oldName = exerciseName[0];
-        showEditNameDialog("Editar ejercicio", oldName, updatedName -> {
+        showEditNameDialog(getString(R.string.dialog_edit_exercise_title), oldName, updatedName -> {
             if (updatedName.equals(oldName)) {
                 return;
             }
             exerciseName[0] = updatedName;
             titleView.setText(updatedName);
-            titleView.setContentDescription("Editar nombre del ejercicio " + updatedName);
+            titleView.setContentDescription(getString(R.string.cd_edit_exercise_name, updatedName));
             List<SetLog> previous = previousSetsByExercise.remove(oldName);
             if (previous != null) {
                 previousSetsByExercise.put(updatedName, previous);
@@ -487,8 +513,8 @@ public class WorkoutActivity extends AppCompatActivity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(container)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Guardar", null)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_save, null)
                 .create();
         dialog.setOnShowListener(ignored -> {
             input.requestFocus();
@@ -502,7 +528,7 @@ public class WorkoutActivity extends AppCompatActivity {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String updatedName = input.getText().toString().trim();
                 if (updatedName.isEmpty()) {
-                    input.setError("Escribe un nombre");
+                    input.setError(getString(R.string.error_enter_name));
                     return;
                 }
                 onSave.accept(updatedName);
@@ -526,7 +552,7 @@ public class WorkoutActivity extends AppCompatActivity {
     private void startRestTimer(long durationMillis, String exerciseName) {
         restRemainingMillis = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, durationMillis));
         currentRestExerciseName = exerciseName == null || exerciseName.trim().isEmpty()
-                ? "Descanso" : exerciseName;
+                ? getString(R.string.workout_rest_default_label) : exerciseName;
         sendRestTimerCommand(RestTimerService.ACTION_START, restRemainingMillis, currentRestExerciseName);
     }
 
@@ -565,18 +591,18 @@ public class WorkoutActivity extends AppCompatActivity {
         currentRestExerciseName = state.exerciseName;
         updateRestDisplay(restRemainingMillis);
         if (isRestRunning) {
-            btnRestToggle.setText("Pausar");
+            btnRestToggle.setText(R.string.workout_rest_pause);
             tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
         } else if (state.paused) {
-            btnRestToggle.setText("Seguir");
+            btnRestToggle.setText(R.string.workout_rest_resume);
             tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         } else {
-            btnRestToggle.setText("Iniciar");
+            btnRestToggle.setText(R.string.workout_rest_start);
             tvRestTimer.setTextColor(ContextCompat.getColor(this,
                     restRemainingMillis == 0L ? R.color.positive_gain : R.color.text_secondary));
         }
         if (wasRunning && restRemainingMillis == 0L) {
-            Toast.makeText(this, "¡Descanso terminado! Siguiente serie", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.workout_rest_finished_toast), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -675,14 +701,14 @@ public class WorkoutActivity extends AppCompatActivity {
 
     private void showAddExerciseDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Nuevo ejercicio");
+        builder.setTitle(R.string.dialog_new_exercise_title);
 
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(20), dp(10), dp(20), dp(6));
 
         final EditText etExercise = new EditText(this);
-        etExercise.setHint("Ejemplo. Press inclinado con mancuerna");
+        etExercise.setHint(R.string.hint_example_exercise);
         etExercise.setTextColor(ContextCompat.getColor(this, R.color.text_white));
         etExercise.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
         etExercise.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
@@ -690,7 +716,7 @@ public class WorkoutActivity extends AppCompatActivity {
         etExercise.setOnClickListener(v -> UiHelper.vibrateClick(this));
 
         final EditText etRest = new EditText(this);
-        etRest.setHint("Descanso en segundos (ej. 90)");
+        etRest.setHint(R.string.hint_rest_seconds);
         etRest.setText("90");
         etRest.setInputType(InputType.TYPE_CLASS_NUMBER);
         etRest.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
@@ -709,7 +735,7 @@ public class WorkoutActivity extends AppCompatActivity {
         container.addView(etRest);
         builder.setView(container);
 
-        builder.setPositiveButton("Agregar", (dialog, which) -> {
+        builder.setPositiveButton(R.string.common_add, (dialog, which) -> {
             UiHelper.vibrateSuccess(this);
             String name = etExercise.getText().toString().trim();
             String restVal = etRest.getText().toString().replaceAll("[^0-9]", "").trim();
@@ -719,7 +745,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 loadExerciseBlock(name, restVal);
             }
         });
-        builder.setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this));
+        builder.setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(this));
         builder.show();
     }
 
@@ -760,16 +786,32 @@ public class WorkoutActivity extends AppCompatActivity {
         tvExName.setTextSize(16f);
         tvExName.setTypeface(tvExName.getTypeface(), Typeface.BOLD);
         tvExName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        tvExName.setContentDescription("Toca para editar el nombre del ejercicio " + exerciseName);
+        tvExName.setContentDescription(getString(R.string.cd_edit_exercise_name, exerciseName));
         UiHelper.attachPressAnimation(tvExName);
         tvExName.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             showEditExerciseNameDialog(activeExerciseName, tvExName);
         });
 
+        ImageButton btnExerciseGuide = new ImageButton(this);
+        btnExerciseGuide.setImageResource(R.drawable.ic_info);
+        btnExerciseGuide.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        btnExerciseGuide.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        btnExerciseGuide.setPadding(dp(6), dp(6), dp(6), dp(6));
+        btnExerciseGuide.setContentDescription(getString(R.string.cd_exercise_guide));
+        LinearLayout.LayoutParams guideParams = new LinearLayout.LayoutParams(dp(32), dp(32));
+        guideParams.setMargins(dp(4), 0, dp(6), 0);
+        btnExerciseGuide.setLayoutParams(guideParams);
+        UiHelper.attachPressAnimation(btnExerciseGuide);
+        btnExerciseGuide.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            ExerciseGuideBottomSheet.newInstance(activeExerciseName[0])
+                    .show(getSupportFragmentManager(), "exercise_guide");
+        });
+
         MaterialButton btnDeleteExercise = new MaterialButton(this);
         btnDeleteExercise.setAllCaps(false);
-        btnDeleteExercise.setText("- Quitar");
+        btnDeleteExercise.setText(R.string.btn_remove_short);
         btnDeleteExercise.setTextSize(12f);
         btnDeleteExercise.setPadding(dp(8), 0, dp(8), 0);
         btnDeleteExercise.setCornerRadius(dp(12));
@@ -781,14 +823,14 @@ public class WorkoutActivity extends AppCompatActivity {
         btnDeleteExercise.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             new AlertDialog.Builder(this)
-                    .setTitle("Quitar ejercicio")
-                    .setMessage("¿Quitar \"" + activeExerciseName[0] + "\" de esta sesión?")
-                    .setPositiveButton("Quitar", (d, w) -> {
+                    .setTitle(R.string.dialog_remove_exercise_title)
+                    .setMessage(getString(R.string.dialog_remove_exercise_message, activeExerciseName[0]))
+                    .setPositiveButton(R.string.common_remove, (d, w) -> {
                         UiHelper.vibrateSuccess(this);
                         userModifiedRoutineStructure = true;
                         layoutExercisesContainer.removeView(card);
                     })
-                    .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this))
+                    .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(this))
                     .show();
         });
 
@@ -796,6 +838,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
         titleRow.addView(tvDragHandle);
         titleRow.addView(tvExName);
+        titleRow.addView(btnExerciseGuide);
         titleRow.addView(btnDeleteExercise);
         card.addView(titleRow);
 
@@ -805,7 +848,7 @@ public class WorkoutActivity extends AppCompatActivity {
         restRow.setPadding(0, 0, 0, dp(8));
 
         TextView tvRestLabel = new TextView(this);
-        tvRestLabel.setText("Descanso general (seg):");
+        tvRestLabel.setText(R.string.label_exercise_rest_seconds);
         tvRestLabel.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         tvRestLabel.setTextSize(12f);
         tvRestLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -843,10 +886,10 @@ public class WorkoutActivity extends AppCompatActivity {
         headerRow.setPadding(dp(2), 0, dp(2), dp(4));
 
         final TextView tvUnitHeader = makeHeaderText(currentUnit.toLowerCase(Locale.US), 1.05f);
-        headerRow.addView(makeHeaderText("Serie", 0.65f));
-        headerRow.addView(makeHeaderText("Ant.", 1.0f));
+        headerRow.addView(makeHeaderText(getString(R.string.col_set), 0.65f));
+        headerRow.addView(makeHeaderText(getString(R.string.col_previous_short), 1.0f));
         headerRow.addView(tvUnitHeader);
-        headerRow.addView(makeHeaderText("Reps", 0.9f));
+        headerRow.addView(makeHeaderText(getString(R.string.col_reps), 0.9f));
         headerRow.addView(makeHeaderText("✓", 0.7f));
         card.addView(headerRow);
 
@@ -868,7 +911,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
         MaterialButton btnAddSet = new MaterialButton(this);
         btnAddSet.setAllCaps(false);
-        btnAddSet.setText("+ Agregar");
+        btnAddSet.setText(R.string.btn_add_set);
         btnAddSet.setTextSize(13f);
         btnAddSet.setCornerRadius(dp(12));
         btnAddSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
@@ -885,7 +928,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
         MaterialButton btnRemoveSet = new MaterialButton(this);
         btnRemoveSet.setAllCaps(false);
-        btnRemoveSet.setText("- Quitar");
+        btnRemoveSet.setText(R.string.btn_remove_short);
         btnRemoveSet.setTextSize(13f);
         btnRemoveSet.setCornerRadius(dp(12));
         btnRemoveSet.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
@@ -978,7 +1021,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
                 1.05f
         );
-        etWeight.setContentDescription("Peso de la serie; mantén pulsado para calcular los discos");
+        etWeight.setContentDescription(getString(R.string.cd_weight_plate_hint));
         etWeight.setOnLongClickListener(v -> {
             double targetWeight = 0.0;
             try {
@@ -1018,7 +1061,7 @@ public class WorkoutActivity extends AppCompatActivity {
         checkTapContainer.setLayoutParams(checkParams);
         checkTapContainer.setClickable(true);
         checkTapContainer.setFocusable(true);
-        checkTapContainer.setContentDescription("Completar serie");
+        checkTapContainer.setContentDescription(getString(R.string.cd_complete_set));
 
         final View checkBoxView = new View(this);
         checkBoxView.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_checkbox_selector));
@@ -1039,7 +1082,7 @@ public class WorkoutActivity extends AppCompatActivity {
         statusRow.setPadding(dp(4), dp(2), dp(4), 0);
 
         TextView tvSetType = new TextView(this);
-        tvSetType.setText(selectedSetType[0].displayName());
+        tvSetType.setText(selectedSetType[0].getLabelRes());
         tvSetType.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         tvSetType.setTextSize(12f);
         tvSetType.setGravity(Gravity.CENTER_VERTICAL);
@@ -1048,7 +1091,7 @@ public class WorkoutActivity extends AppCompatActivity {
         ));
 
         TextView tvPrBadge = new TextView(this);
-        tvPrBadge.setText("🏆 PR");
+        tvPrBadge.setText(R.string.pr_badge);
         tvPrBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_pro));
         tvPrBadge.setTextSize(12f);
         tvPrBadge.setTypeface(tvPrBadge.getTypeface(), Typeface.BOLD);
@@ -1057,7 +1100,7 @@ public class WorkoutActivity extends AppCompatActivity {
         tvSetType.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             selectedSetType[0] = selectedSetType[0].next();
-            tvSetType.setText(selectedSetType[0].displayName());
+            tvSetType.setText(selectedSetType[0].getLabelRes());
             tvPrBadge.setVisibility(rowPersonalRecords[0].hasAny()
                     && selectedSetType[0] != SetType.WARMUP ? View.VISIBLE : View.GONE);
             Object tag = row.getTag();
@@ -1072,7 +1115,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 String rStr = etReps.getText().toString().trim();
                 if (wStr.isEmpty() || rStr.isEmpty()) {
                     UiHelper.vibrateClick(this);
-                    UiHelper.showToast(this, "Ingresa peso y reps");
+                    UiHelper.showToast(this, getString(R.string.toast_enter_weight_reps));
                     return;
                 }
                 double inputWeight;
@@ -1082,12 +1125,12 @@ public class WorkoutActivity extends AppCompatActivity {
                     reps = Integer.parseInt(rStr);
                 } catch (NumberFormatException e) {
                     UiHelper.vibrateClick(this);
-                    UiHelper.showToast(this, "Número inválido");
+                    UiHelper.showToast(this, getString(R.string.toast_invalid_number));
                     return;
                 }
                 if (inputWeight <= 0 || reps <= 0) {
                     UiHelper.vibrateClick(this);
-                    UiHelper.showToast(this, "Deben ser mayores a 0");
+                    UiHelper.showToast(this, getString(R.string.toast_must_be_positive));
                     return;
                 }
 
@@ -1188,16 +1231,22 @@ public class WorkoutActivity extends AppCompatActivity {
         HapticFeedbackHelper.personalRecord(this);
         List<String> recordNames = new ArrayList<>();
         if (records.maxWeight) {
-            recordNames.add("peso máximo");
+            recordNames.add(getString(R.string.pr_max_weight));
         }
         if (records.estimatedOneRepMax) {
-            recordNames.add("1RM estimado");
+            recordNames.add(getString(R.string.pr_estimated_1rm));
         }
         if (records.singleSetVolume) {
-            recordNames.add("volumen por serie");
+            recordNames.add(getString(R.string.pr_single_set_volume));
         }
-        tvPrBanner.setText("🏆 Nuevo PR: " + String.join(", ", recordNames));
+        tvPrBanner.setText(getString(R.string.pr_banner_prefix, String.join(", ", recordNames)));
         tvPrBanner.setVisibility(View.VISIBLE);
+        if (lottiePrCelebration != null) {
+            lottiePrCelebration.cancelAnimation();
+            lottiePrCelebration.setProgress(0f);
+            lottiePrCelebration.setVisibility(View.VISIBLE);
+            lottiePrCelebration.playAnimation();
+        }
         timerHandler.removeCallbacks(hidePrBannerRunnable);
         timerHandler.postDelayed(hidePrBannerRunnable, 3500L);
     }
@@ -1211,7 +1260,7 @@ public class WorkoutActivity extends AppCompatActivity {
         android.widget.ScrollView dialogScroll = new android.widget.ScrollView(this);
         dialogScroll.addView(content);
 
-        TextView targetLabel = createPlateLabel("Peso objetivo (" + unit.getLabel() + ")");
+        TextView targetLabel = createPlateLabel(getString(R.string.plate_calc_target_weight, unit.getLabel()));
         content.addView(targetLabel);
         EditText targetInput = createPlateInput(initialTargetWeight);
         content.addView(targetInput);
@@ -1242,12 +1291,12 @@ public class WorkoutActivity extends AppCompatActivity {
         }
         content.addView(quickAdjustments);
 
-        TextView barLabel = createPlateLabel("Peso de la barra (" + unit.getLabel() + ")");
+        TextView barLabel = createPlateLabel(getString(R.string.plate_calc_bar_weight, unit.getLabel()));
         content.addView(barLabel);
         EditText barInput = createPlateInput(unit.getDefaultBarWeight());
         content.addView(barInput);
 
-        TextView combinationLabel = createPlateLabel("Discos por lado");
+        TextView combinationLabel = createPlateLabel(getString(R.string.plate_calc_per_side));
         combinationLabel.setPadding(0, dp(14), 0, dp(4));
         content.addView(combinationLabel);
         LinearLayout plateDisplay = new LinearLayout(this);
@@ -1272,7 +1321,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 PlateCalculator.Result result = PlateCalculator.calculate(target, bar, unit);
                 plateDisplay.removeAllViews();
                 if (result.getPlatesPerSide().isEmpty()) {
-                    TextView noPlates = createPlateLabel("Solo la barra");
+                    TextView noPlates = createPlateLabel(getString(R.string.plate_calc_bar_only));
                     noPlates.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
                     plateDisplay.addView(noPlates);
                 } else {
@@ -1297,24 +1346,23 @@ public class WorkoutActivity extends AppCompatActivity {
                     }
                 }
 
-                achievedText.setText("Peso alcanzado: "
-                        + formatPlateWeight(result.getAchievedWeight()) + " " + unit.getLabel());
+                achievedText.setText(getString(R.string.plate_calc_achieved,
+                        formatPlateWeight(result.getAchievedWeight()), unit.getLabel()));
                 if (!result.hasResidual()) {
-                    residualText.setText("Sin residuo");
+                    residualText.setText(R.string.plate_calc_no_residual);
                     residualText.setTextColor(ContextCompat.getColor(this, R.color.positive_gain));
                 } else if (result.getResidualWeight() < 0) {
-                    residualText.setText("La barra supera el objetivo por "
-                            + formatPlateWeight(Math.abs(result.getResidualWeight())) + " "
-                            + unit.getLabel());
+                    residualText.setText(getString(R.string.plate_calc_bar_exceeds,
+                            formatPlateWeight(Math.abs(result.getResidualWeight())), unit.getLabel()));
                     residualText.setTextColor(ContextCompat.getColor(this, R.color.negative_drop));
                 } else {
-                    residualText.setText("Residuo sin cubrir: "
-                            + formatPlateWeight(result.getResidualWeight()) + " " + unit.getLabel());
+                    residualText.setText(getString(R.string.plate_calc_residual,
+                            formatPlateWeight(result.getResidualWeight()), unit.getLabel()));
                     residualText.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
                 }
             } catch (IllegalArgumentException exception) {
                 plateDisplay.removeAllViews();
-                achievedText.setText("Ingresa pesos válidos");
+                achievedText.setText(R.string.plate_calc_invalid);
                 residualText.setText("");
             }
         };
@@ -1337,10 +1385,10 @@ public class WorkoutActivity extends AppCompatActivity {
         updateResult.run();
 
         new AlertDialog.Builder(this)
-                .setTitle("Calculadora de discos")
+                .setTitle(R.string.plate_calc_title)
                 .setView(dialogScroll)
-                .setNegativeButton("Cerrar", (dialog, which) -> UiHelper.vibrateClick(this))
-                .setPositiveButton("Listo", null)
+                .setNegativeButton(R.string.common_close, (dialog, which) -> UiHelper.vibrateClick(this))
+                .setPositiveButton(R.string.common_done, null)
                 .show();
     }
 
@@ -1389,7 +1437,7 @@ public class WorkoutActivity extends AppCompatActivity {
     private void showEditOrDeleteCompletedSetDialog(long setId, String exerciseName, int setNum,
                                                     EditText etWeight, EditText etReps) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Serie #" + setNum + " — " + exerciseName);
+        builder.setTitle(getString(R.string.dialog_edit_set_title, setNum, exerciseName));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1398,7 +1446,7 @@ public class WorkoutActivity extends AppCompatActivity {
         final EditText editW = new EditText(this);
         editW.setText(etWeight.getText().toString());
         editW.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        editW.setHint("Peso (" + currentUnit + ")");
+        editW.setHint(getString(R.string.hint_weight_unit, currentUnit));
         editW.setTextColor(ContextCompat.getColor(this, R.color.text_white));
         editW.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
         editW.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
@@ -1407,7 +1455,7 @@ public class WorkoutActivity extends AppCompatActivity {
         final EditText editR = new EditText(this);
         editR.setText(etReps.getText().toString());
         editR.setInputType(InputType.TYPE_CLASS_NUMBER);
-        editR.setHint("Repeticiones");
+        editR.setHint(R.string.hint_reps);
         editR.setTextColor(ContextCompat.getColor(this, R.color.text_white));
         editR.setHintTextColor(ContextCompat.getColor(this, R.color.text_muted));
         editR.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
@@ -1421,7 +1469,7 @@ public class WorkoutActivity extends AppCompatActivity {
         box.addView(editR);
         builder.setView(box);
 
-        builder.setPositiveButton("Guardar", (d, w) -> {
+        builder.setPositiveButton(R.string.common_save, (d, w) -> {
             try {
                 double newW = Double.parseDouble(editW.getText().toString().trim());
                 int newR = Integer.parseInt(editR.getText().toString().trim());
@@ -1431,21 +1479,21 @@ public class WorkoutActivity extends AppCompatActivity {
                     viewModel.updateSet(setId, kg, newR, setNum);
                     etWeight.setText(String.format(Locale.US, "%.1f", newW));
                     etReps.setText(String.valueOf(newR));
-                    Toast.makeText(this, "Serie actualizada", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getString(R.string.toast_set_updated), Toast.LENGTH_SHORT).show();
                 }
             } catch (NumberFormatException ignored) {
             }
         });
 
-        builder.setNeutralButton("Eliminar serie", (d, w) -> {
+        builder.setNeutralButton(R.string.btn_delete_set, (d, w) -> {
             UiHelper.vibrateSuccess(this);
             removeLoggedSetById(setId);
             etWeight.setText("0");
             etReps.setText("0");
-            Toast.makeText(this, "Serie eliminada", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_set_deleted), Toast.LENGTH_SHORT).show();
         });
 
-        builder.setNegativeButton("Cerrar", (d, w) -> UiHelper.vibrateClick(this));
+        builder.setNegativeButton(R.string.common_close, (d, w) -> UiHelper.vibrateClick(this));
         builder.show();
     }
 
@@ -1505,19 +1553,19 @@ public class WorkoutActivity extends AppCompatActivity {
         content.setPadding(dp(20), dp(12), dp(20), dp(18));
 
         TextView tvMessage = new TextView(this);
-        tvMessage.setText("Agregaste o modificaste ejercicios durante este entrenamiento. ¿Qué deseas hacer con la plantilla de tu rutina?");
+        tvMessage.setText(R.string.dialog_finish_workout_modified_message);
         tvMessage.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
         tvMessage.setTextSize(13.5f);
         tvMessage.setPadding(0, 0, 0, dp(16));
         content.addView(tvMessage);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Finalizar entrenamiento")
+                .setTitle(R.string.dialog_finish_workout_title)
                 .setView(content)
                 .create();
 
         MaterialButton btnUpdateAndFinish = createDialogOptionButton(
-                "Actualizar rutina y finalizar", R.color.pastel_blue, R.color.bg_dark, true);
+                getString(R.string.btn_update_routine_and_finish), R.color.pastel_blue, R.color.bg_dark, true);
         btnUpdateAndFinish.setOnClickListener(v -> {
             UiHelper.vibrateSuccess(this);
             viewModel.updateRoutineExercises(routineId, getCurrentExerciseNames());
@@ -1526,7 +1574,7 @@ public class WorkoutActivity extends AppCompatActivity {
         });
 
         MaterialButton btnFinishOnly = createDialogOptionButton(
-                "Solo finalizar sesión", R.color.btn_secondary_bg, R.color.btn_secondary_text, false);
+                getString(R.string.btn_finish_only), R.color.btn_secondary_bg, R.color.btn_secondary_text, false);
         btnFinishOnly.setStrokeColorResource(R.color.btn_secondary_stroke);
         btnFinishOnly.setStrokeWidth(dp(1));
         btnFinishOnly.setOnClickListener(v -> {
@@ -1536,7 +1584,7 @@ public class WorkoutActivity extends AppCompatActivity {
         });
 
         MaterialButton btnCancel = createDialogOptionButton(
-                "Cancelar", R.color.surface_elevated, R.color.pastel_gray, false);
+                getString(R.string.common_cancel), R.color.surface_elevated, R.color.pastel_gray, false);
         btnCancel.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
             dialog.dismiss();
@@ -1585,7 +1633,8 @@ public class WorkoutActivity extends AppCompatActivity {
         }
         isFinishingSession = true;
         viewModel.finishWorkoutSession(sessionId, elapsedSeconds);
-        UiHelper.showToast(this, "Sesión guardada (" + UnitConverter.formatDuration(elapsedSeconds) + ")");
+        UiHelper.showToast(this, getString(R.string.toast_session_saved,
+                UnitConverter.formatDuration(elapsedSeconds)));
         finish();
     }
 

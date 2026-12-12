@@ -61,9 +61,16 @@ public final class BottomNavigationHelper {
     private BottomNavigationHelper() {}
 
     public static void bindWithViewPager(BottomNavigationView navigation, ViewPager2 viewPager) {
+        bindWithViewPager(navigation, viewPager, 0);
+    }
+
+    public static void bindWithViewPager(BottomNavigationView navigation, ViewPager2 viewPager,
+                                         int initialPosition) {
         if (navigation == null || viewPager == null) {
             return;
         }
+        int safeInitial = (initialPosition >= 0 && initialPosition < TAB_NAV_IDS.length)
+                ? initialPosition : 0;
         Context context = navigation.getContext();
         final boolean[] isSyncing = {false};
 
@@ -78,8 +85,9 @@ public final class BottomNavigationHelper {
             page.setAlpha(0.75f + (1f - Math.min(abs, 1f)) * 0.25f);
         });
 
-        applyTabStyling(context, navigation, TAB_NAV_IDS[0]);
-        navigation.setSelectedItemId(TAB_NAV_IDS[0]);
+        viewPager.setCurrentItem(safeInitial, false);
+        applyTabStyling(context, navigation, TAB_NAV_IDS[safeInitial]);
+        navigation.setSelectedItemId(TAB_NAV_IDS[safeInitial]);
 
         navigation.setOnItemSelectedListener(item -> {
             if (isSyncing[0]) {
@@ -98,7 +106,7 @@ public final class BottomNavigationHelper {
         });
 
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
-            private int lastSelectedPosition = 0;
+            private int lastSelectedPosition = safeInitial;
 
             @Override
             public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
