@@ -2,12 +2,15 @@ package com.gymcore.app;
 
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.os.CountDownTimer;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.DragEvent;
@@ -20,12 +23,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.models.SetLog;
+import com.gymcore.app.service.RestTimerService;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -55,11 +60,28 @@ public class WorkoutActivity extends AppCompatActivity {
     private LinearLayout layoutRestTimerBar;
     private TextView tvRestTimer;
     private Button btnRestToggle;
-    private CountDownTimer restCountDownTimer;
     private long defaultRestMillis = 90_000L;
     private long restRemainingMillis = 90_000L;
     private boolean isRestRunning = false;
+    private String currentRestExerciseName = "Descanso";
     private boolean isKeyboardVisible = false;
+    private RestTimerService restTimerService;
+    private boolean isRestTimerBound;
+
+    private final RestTimerService.Listener restTimerListener = this::onRestTimerStateChanged;
+    private final ServiceConnection restTimerConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            RestTimerService.LocalBinder localBinder = (RestTimerService.LocalBinder) binder;
+            restTimerService = localBinder.getService();
+            restTimerService.setListener(restTimerListener);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            restTimerService = null;
+        }
+    };
 
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private long elapsedSeconds = 0;
@@ -88,6 +110,12 @@ public class WorkoutActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {})
+                    .launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        }
         setContentView(R.layout.activity_workout);
         final View rootView = findViewById(R.id.rootWorkout);
         UiHelper.applyNotchSafePadding(this, rootView);
@@ -215,6 +243,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 .setNeutralButton("Seguir", (d, w) -> UiHelper.vibrateClick(this))
                 .setNegativeButton("Descartar", (d, w) -> {
                     UiHelper.vibrateClick(this);
+                    sendRestTimerCommand(RestTimerService.ACTION_STOP, 0L, null);
                     finish();
                 })
                 .show();
@@ -295,57 +324,35 @@ public class WorkoutActivity extends AppCompatActivity {
                 pauseRestTimer();
             } else {
                 long toStart = restRemainingMillis <= 1000L ? defaultRestMillis : restRemainingMillis;
-                startRestTimer(toStart);
+                if (restTimerService != null && restTimerService.getState().paused) {
+                    sendRestTimerCommand(RestTimerService.ACTION_RESUME, 0L, null);
+                } else {
+                    startRestTimer(toStart, currentRestExerciseName);
+                }
             }
         });
     }
 
     private void adjustRestTimer(long deltaMillis) {
         long updated = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, restRemainingMillis + deltaMillis));
-        if (isRestRunning) {
-            startRestTimer(updated);
+        if (restTimerService != null
+                && (isRestRunning || restTimerService.getState().paused)) {
+            sendRestTimerCommand(RestTimerService.ACTION_ADJUST, deltaMillis, null);
         } else {
             restRemainingMillis = updated;
             updateRestDisplay(restRemainingMillis);
         }
     }
 
-    private void startRestTimer(long durationMillis) {
-        if (restCountDownTimer != null) {
-            restCountDownTimer.cancel();
-        }
+    private void startRestTimer(long durationMillis, String exerciseName) {
         restRemainingMillis = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, durationMillis));
-        isRestRunning = true;
-        btnRestToggle.setText("Pausar");
-        tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
-
-        restCountDownTimer = new CountDownTimer(restRemainingMillis, 250) {
-            @Override
-            public void onTick(long millisUntilFinished) {
-                restRemainingMillis = millisUntilFinished;
-                updateRestDisplay(millisUntilFinished);
-            }
-
-            @Override
-            public void onFinish() {
-                isRestRunning = false;
-                restRemainingMillis = defaultRestMillis;
-                tvRestTimer.setText("00:00");
-                tvRestTimer.setTextColor(ContextCompat.getColor(WorkoutActivity.this, R.color.positive_gain));
-                btnRestToggle.setText("Iniciar");
-                UiHelper.playTimerFinishedSound(WorkoutActivity.this);
-                Toast.makeText(WorkoutActivity.this, "¡Descanso terminado! Siguiente serie", Toast.LENGTH_SHORT).show();
-            }
-        }.start();
+        currentRestExerciseName = exerciseName == null || exerciseName.trim().isEmpty()
+                ? "Descanso" : exerciseName;
+        sendRestTimerCommand(RestTimerService.ACTION_START, restRemainingMillis, currentRestExerciseName);
     }
 
     private void pauseRestTimer() {
-        if (restCountDownTimer != null) {
-            restCountDownTimer.cancel();
-        }
-        isRestRunning = false;
-        btnRestToggle.setText("Seguir");
-        tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        sendRestTimerCommand(RestTimerService.ACTION_PAUSE, 0L, null);
     }
 
     private void updateRestDisplay(long millis) {
@@ -353,6 +360,45 @@ public class WorkoutActivity extends AppCompatActivity {
         long mins = totalSec / 60;
         long secs = totalSec % 60;
         tvRestTimer.setText(String.format(Locale.US, "%02d:%02d", mins, secs));
+    }
+
+    private void sendRestTimerCommand(String action, long value, String exerciseName) {
+        Intent intent = new Intent(this, RestTimerService.class).setAction(action);
+        if (RestTimerService.ACTION_START.equals(action)) {
+            intent.putExtra(RestTimerService.EXTRA_DURATION_MILLIS, value);
+            intent.putExtra(RestTimerService.EXTRA_EXERCISE_NAME, exerciseName);
+            ContextCompat.startForegroundService(this, intent);
+        } else {
+            if (RestTimerService.ACTION_ADJUST.equals(action)) {
+                intent.putExtra(RestTimerService.EXTRA_ADJUSTMENT_MILLIS, value);
+            }
+            startService(intent);
+        }
+    }
+
+    private void onRestTimerStateChanged(RestTimerService.TimerState state) {
+        if (!state.active && !state.paused && state.remainingMillis == 0L && state.totalMillis == 0L) {
+            return;
+        }
+        boolean wasRunning = isRestRunning;
+        restRemainingMillis = state.remainingMillis;
+        isRestRunning = state.active;
+        currentRestExerciseName = state.exerciseName;
+        updateRestDisplay(restRemainingMillis);
+        if (isRestRunning) {
+            btnRestToggle.setText("Pausar");
+            tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_blue));
+        } else if (state.paused) {
+            btnRestToggle.setText("Seguir");
+            tvRestTimer.setTextColor(ContextCompat.getColor(this, R.color.pastel_gray));
+        } else {
+            btnRestToggle.setText("Iniciar");
+            tvRestTimer.setTextColor(ContextCompat.getColor(this,
+                    restRemainingMillis == 0L ? R.color.positive_gain : R.color.pastel_gray));
+        }
+        if (wasRunning && restRemainingMillis == 0L) {
+            Toast.makeText(this, "¡Descanso terminado! Siguiente serie", Toast.LENGTH_SHORT).show();
+        }
     }
 
     // ================= ARRASTRAR Y SOLTAR (LONG PRESS) =================
@@ -788,7 +834,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
                 long restMillis = parseRestToMillis(etExerciseRest.getText().toString());
                 defaultRestMillis = restMillis;
-                startRestTimer(restMillis);
+                startRestTimer(restMillis, exerciseName);
             } else {
                 UiHelper.vibrateClick(this);
                 Object tag = row.getTag();
@@ -904,9 +950,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
     private void finishAndSaveSession() {
         timerHandler.removeCallbacks(timerRunnable);
-        if (restCountDownTimer != null) {
-            restCountDownTimer.cancel();
-        }
+        sendRestTimerCommand(RestTimerService.ACTION_STOP, 0L, null);
         if (!isSessionReady) {
             finishPending = true;
             return;
@@ -932,8 +976,25 @@ public class WorkoutActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         timerHandler.removeCallbacks(timerRunnable);
-        if (restCountDownTimer != null) {
-            restCountDownTimer.cancel();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        isRestTimerBound = bindService(
+                new Intent(this, RestTimerService.class), restTimerConnection, BIND_AUTO_CREATE);
+    }
+
+    @Override
+    protected void onStop() {
+        if (isRestTimerBound) {
+            if (restTimerService != null) {
+                restTimerService.setListener(null);
+            }
+            unbindService(restTimerConnection);
+            isRestTimerBound = false;
+            restTimerService = null;
         }
+        super.onStop();
     }
 }
