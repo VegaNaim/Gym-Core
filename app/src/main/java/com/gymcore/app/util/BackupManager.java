@@ -1,0 +1,346 @@
+package com.gymcore.app.util;
+
+import android.app.Application;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+
+import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
+import com.gymcore.app.data.repository.GymRepository;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class BackupManager {
+    public static final int SCHEMA_VERSION = 1;
+    private static final String CSV_HEADER =
+            "fecha,rutina,ejercicio,serie,tipo_serie,peso_kg,repeticiones,volumen_kg,notas";
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+
+    private final Application application;
+    private final GymRepository repository;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    public BackupManager(Application application) {
+        this.application = application;
+        repository = new GymRepository(application);
+    }
+
+    public void exportJson(Uri destination, ResultListener listener) {
+        EXECUTOR.execute(() -> {
+            try {
+                GymRepository.BackupSnapshot snapshot = repository.getBackupSnapshot();
+                try (OutputStream stream = openOutput(destination);
+                     BufferedWriter writer = new BufferedWriter(
+                             new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
+                    writer.write(serializeJson(snapshot));
+                }
+                postResult(listener, new Summary(snapshot.routines.size(), snapshot.sessions.size()), null);
+            } catch (Exception exception) {
+                postResult(listener, null, exception);
+            }
+        });
+    }
+
+    public void exportCsv(Uri destination, ResultListener listener) {
+        EXECUTOR.execute(() -> {
+            try {
+                GymRepository.BackupSnapshot snapshot = repository.getBackupSnapshot();
+                try (OutputStream stream = openOutput(destination);
+                     BufferedWriter writer = new BufferedWriter(
+                             new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
+                    writer.write(serializeCsv(snapshot));
+                }
+                postResult(listener, new Summary(snapshot.routines.size(), snapshot.sessions.size()), null);
+            } catch (Exception exception) {
+                postResult(listener, null, exception);
+            }
+        });
+    }
+
+    public void importJson(Uri source, ResultListener listener) {
+        EXECUTOR.execute(() -> {
+            try (InputStream stream = openInput(source);
+                 BufferedReader reader = new BufferedReader(
+                         new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                StringBuilder json = new StringBuilder();
+                char[] buffer = new char[4096];
+                int count;
+                while ((count = reader.read(buffer)) != -1) {
+                    json.append(buffer, 0, count);
+                }
+                GymRepository.BackupSnapshot backup = parseJson(json.toString());
+                repository.importBackup(backup);
+                postResult(listener, new Summary(backup.routines.size(), backup.sessions.size()), null);
+            } catch (Exception exception) {
+                postResult(listener, null, exception);
+            }
+        });
+    }
+
+    public static String serializeJson(GymRepository.BackupSnapshot snapshot) throws JSONException {
+        JSONObject root = new JSONObject();
+        root.put("schemaVersion", SCHEMA_VERSION);
+        root.put("exportedAt", System.currentTimeMillis());
+        JSONArray routines = new JSONArray();
+        for (RoutineEntity routine : snapshot.routines) {
+            JSONObject item = new JSONObject();
+            item.put("uuid", routine.uuid);
+            item.put("updatedAt", routine.updatedAt);
+            item.put("name", routine.name);
+            item.put("notes", nullable(routine.notes));
+            JSONArray exercises = new JSONArray();
+            if (routine.exerciseNames != null && !routine.exerciseNames.trim().isEmpty()) {
+                for (String exercise : routine.exerciseNames.split(",")) {
+                    String clean = exercise.trim();
+                    if (!clean.isEmpty()) {
+                        exercises.put(clean);
+                    }
+                }
+            }
+            item.put("exercises", exercises);
+            item.put("isDeleted", routine.isDeleted);
+            routines.put(item);
+        }
+        root.put("routines", routines);
+
+        JSONArray sessions = new JSONArray();
+        for (WorkoutSessionEntity session : snapshot.sessions) {
+            JSONObject item = new JSONObject();
+            item.put("uuid", session.uuid);
+            item.put("updatedAt", session.updatedAt);
+            item.put("routineUuid", nullable(session.routineUuid));
+            item.put("sessionName", nullable(session.sessionName));
+            item.put("startTimestamp", nullable(session.startTimestamp));
+            item.put("durationSeconds", session.durationSeconds);
+            item.put("isFinished", session.isFinished);
+            item.put("isDeleted", session.isDeleted);
+            sessions.put(item);
+        }
+        root.put("sessions", sessions);
+
+        JSONArray sets = new JSONArray();
+        for (SetLogEntity set : snapshot.sets) {
+            JSONObject item = new JSONObject();
+            item.put("uuid", set.uuid);
+            item.put("updatedAt", set.updatedAt);
+            item.put("sessionUuid", set.sessionUuid);
+            item.put("exerciseName", set.exerciseName);
+            item.put("setNumber", set.setNumber);
+            item.put("setType", set.setType);
+            item.put("weightKg", set.weightKg);
+            item.put("reps", set.reps);
+            item.put("notes", set.notes);
+            item.put("isCompleted", set.isCompleted);
+            item.put("isDeleted", set.isDeleted);
+            sets.put(item);
+        }
+        root.put("sets", sets);
+        return root.toString(2);
+    }
+
+    public static GymRepository.BackupSnapshot parseJson(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        int version = root.getInt("schemaVersion");
+        if (version < 1 || version > SCHEMA_VERSION) {
+            throw new JSONException("Versión de respaldo no compatible: " + version);
+        }
+        JSONArray routineItems = root.getJSONArray("routines");
+        JSONArray sessionItems = root.getJSONArray("sessions");
+        JSONArray setItems = root.getJSONArray("sets");
+        List<RoutineEntity> routines = new ArrayList<>();
+        for (int i = 0; i < routineItems.length(); i++) {
+            JSONObject item = routineItems.getJSONObject(i);
+            RoutineEntity routine = new RoutineEntity();
+            routine.uuid = requiredString(item, "uuid");
+            routine.updatedAt = item.getLong("updatedAt");
+            routine.name = requiredString(item, "name");
+            routine.notes = nullableString(item, "notes");
+            JSONArray exercises = item.getJSONArray("exercises");
+            List<String> names = new ArrayList<>();
+            for (int exerciseIndex = 0; exerciseIndex < exercises.length(); exerciseIndex++) {
+                names.add(exercises.getString(exerciseIndex));
+            }
+            routine.exerciseNames = String.join(", ", names);
+            routine.isDeleted = item.optBoolean("isDeleted", false);
+            routines.add(routine);
+        }
+
+        List<WorkoutSessionEntity> sessions = new ArrayList<>();
+        for (int i = 0; i < sessionItems.length(); i++) {
+            JSONObject item = sessionItems.getJSONObject(i);
+            WorkoutSessionEntity session = new WorkoutSessionEntity();
+            session.uuid = requiredString(item, "uuid");
+            session.updatedAt = item.getLong("updatedAt");
+            session.routineUuid = nullableString(item, "routineUuid");
+            session.sessionName = nullableString(item, "sessionName");
+            session.startTimestamp = nullableLong(item, "startTimestamp");
+            session.durationSeconds = item.optLong("durationSeconds", 0L);
+            session.isFinished = item.optBoolean("isFinished", false);
+            session.isDeleted = item.optBoolean("isDeleted", false);
+            sessions.add(session);
+        }
+
+        List<SetLogEntity> sets = new ArrayList<>();
+        for (int i = 0; i < setItems.length(); i++) {
+            JSONObject item = setItems.getJSONObject(i);
+            SetLogEntity set = new SetLogEntity();
+            set.uuid = requiredString(item, "uuid");
+            set.updatedAt = item.getLong("updatedAt");
+            set.sessionUuid = requiredString(item, "sessionUuid");
+            set.exerciseName = requiredString(item, "exerciseName");
+            set.setNumber = item.getInt("setNumber");
+            set.setType = requiredString(item, "setType");
+            set.weightKg = item.getDouble("weightKg");
+            set.reps = item.getInt("reps");
+            set.notes = item.optString("notes", "");
+            set.isCompleted = item.optBoolean("isCompleted", true);
+            set.isDeleted = item.optBoolean("isDeleted", false);
+            sets.add(set);
+        }
+        return new GymRepository.BackupSnapshot(routines, sessions, sets);
+    }
+
+    public static String serializeCsv(GymRepository.BackupSnapshot snapshot) {
+        Map<String, RoutineEntity> routinesByUuid = new HashMap<>();
+        for (RoutineEntity routine : snapshot.routines) {
+            routinesByUuid.put(routine.uuid, routine);
+        }
+        Map<String, WorkoutSessionEntity> sessionsByUuid = new HashMap<>();
+        Map<String, String> sessionNames = new HashMap<>();
+        for (WorkoutSessionEntity session : snapshot.sessions) {
+            sessionsByUuid.put(session.uuid, session);
+            RoutineEntity routine = routinesByUuid.get(session.routineUuid);
+            sessionNames.put(session.uuid, routine == null
+                    ? text(session.sessionName) : text(routine.name));
+        }
+        StringBuilder csv = new StringBuilder(CSV_HEADER).append('\n');
+        for (SetLogEntity set : snapshot.sets) {
+            WorkoutSessionEntity session = sessionsByUuid.get(set.sessionUuid);
+            if (session == null || session.startTimestamp == null || set.isDeleted || session.isDeleted) {
+                continue;
+            }
+            appendCsvRow(csv, new String[]{
+                    formatTimestamp(session.startTimestamp),
+                    sessionNames.get(set.sessionUuid),
+                    set.exerciseName,
+                    Integer.toString(set.setNumber),
+                    set.setType,
+                    Double.toString(set.weightKg),
+                    Integer.toString(set.reps),
+                    Double.toString(set.weightKg * set.reps),
+                    set.notes
+            });
+        }
+        return csv.toString();
+    }
+
+    public static boolean sameRoutineSignature(RoutineEntity first, RoutineEntity second) {
+        return GymRepository.routineSignature(first).equals(GymRepository.routineSignature(second));
+    }
+
+    public static boolean sameSessionSignature(WorkoutSessionEntity first, WorkoutSessionEntity second) {
+        return GymRepository.sessionSignature(first).equals(GymRepository.sessionSignature(second));
+    }
+
+    public static boolean sameSetSignature(SetLogEntity first, SetLogEntity second) {
+        return GymRepository.setSignature(first).equals(GymRepository.setSignature(second));
+    }
+
+    private OutputStream openOutput(Uri uri) throws IOException {
+        OutputStream stream = application.getContentResolver().openOutputStream(uri);
+        if (stream == null) {
+            throw new IOException("No se pudo abrir el archivo de destino.");
+        }
+        return stream;
+    }
+
+    private InputStream openInput(Uri uri) throws IOException {
+        InputStream stream = application.getContentResolver().openInputStream(uri);
+        if (stream == null) {
+            throw new IOException("No se pudo abrir el archivo seleccionado.");
+        }
+        return stream;
+    }
+
+    private void postResult(ResultListener listener, Summary summary, Exception error) {
+        mainHandler.post(() -> listener.onComplete(summary, error));
+    }
+
+    private static String requiredString(JSONObject object, String key) throws JSONException {
+        String value = object.getString(key);
+        if (value.trim().isEmpty()) {
+            throw new JSONException("El campo '" + key + "' no puede estar vacío.");
+        }
+        return value;
+    }
+
+    private static String nullableString(JSONObject object, String key) {
+        return object.isNull(key) ? null : object.optString(key, null);
+    }
+
+    private static Long nullableLong(JSONObject object, String key) throws JSONException {
+        return object.isNull(key) ? null : object.getLong(key);
+    }
+
+    private static Object nullable(Object value) {
+        return value == null ? JSONObject.NULL : value;
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String formatTimestamp(long timestamp) {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(new Date(timestamp));
+    }
+
+    private static void appendCsvRow(StringBuilder csv, String[] fields) {
+        for (int i = 0; i < fields.length; i++) {
+            if (i > 0) {
+                csv.append(',');
+            }
+            String field = text(fields[i]);
+            csv.append('"').append(field.replace("\"", "\"\"")).append('"');
+        }
+        csv.append('\n');
+    }
+
+    public interface ResultListener {
+        void onComplete(Summary summary, Exception error);
+    }
+
+    public static final class Summary {
+        public final int routines;
+        public final int sessions;
+
+        Summary(int routines, int sessions) {
+            this.routines = routines;
+            this.sessions = sessions;
+        }
+    }
+}

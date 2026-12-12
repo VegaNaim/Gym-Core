@@ -252,6 +252,7 @@ public final class FirebaseSyncManager {
         values.put("reps", entity.reps);
         values.put("setType", SetType.fromValue(entity.setType).name());
         values.put("isCompleted", entity.isCompleted);
+        values.put("notes", entity.notes);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
         Task<Void> write = setLogs.document(entity.uuid).set(values);

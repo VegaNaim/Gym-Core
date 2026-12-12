@@ -15,6 +15,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -23,6 +25,7 @@ import com.google.firebase.auth.FirebaseUser;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.repository.FirebaseSyncManager;
 import com.gymcore.app.models.Routine;
+import com.gymcore.app.util.BackupManager;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -32,15 +35,40 @@ import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
+    private BackupManager backupManager;
     private MainViewModel viewModel;
     private LinearLayout layoutRoutinesContainer;
     private TextView tvUnitIndicator;
     private String currentUnit;
     private FirebaseSyncManager syncManager;
+    private ActivityResultLauncher<String> createJsonDocument;
+    private ActivityResultLauncher<String> createCsvDocument;
+    private ActivityResultLauncher<String[]> openJsonDocument;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        createJsonDocument = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/json"),
+                uri -> {
+                    if (uri != null) {
+                        backupManager.exportJson(uri, this::showBackupResult);
+                    }
+                });
+        createCsvDocument = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("text/csv"),
+                uri -> {
+                    if (uri != null) {
+                        backupManager.exportCsv(uri, this::showBackupResult);
+                    }
+                });
+        openJsonDocument = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(),
+                uri -> {
+                    if (uri != null) {
+                        backupManager.importJson(uri, this::showBackupResult);
+                    }
+                });
         setContentView(R.layout.activity_main);
         UiHelper.applyNotchSafePadding(this, findViewById(R.id.rootMain));
 
@@ -52,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
             finish();
             return;
         }
+        backupManager = new BackupManager(getApplication());
         syncManager = FirebaseSyncManager.getInstance(this, user.getUid());
 
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
@@ -64,6 +93,7 @@ public class MainActivity extends AppCompatActivity {
         Button btnBack = findViewById(R.id.btnBack);
         Button btnForward = findViewById(R.id.btnForward);
         Button btnToggleUnit = findViewById(R.id.btnToggleUnit);
+        Button btnBackups = findViewById(R.id.btnBackups);
         Button btnNewRoutine = findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = findViewById(R.id.btnFreeSession);
         Button btnSignOut = findViewById(R.id.btnSignOut);
@@ -94,6 +124,10 @@ public class MainActivity extends AppCompatActivity {
             UnitConverter.setPreferredUnit(this, currentUnit);
             updateUnitLabel();
             Toast.makeText(this, "Sistema cambiado a " + currentUnit, Toast.LENGTH_SHORT).show();
+        });
+        btnBackups.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            showBackupOptions();
         });
 
         btnNewRoutine.setOnClickListener(v -> {
@@ -132,6 +166,43 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateUnitLabel() {
         tvUnitIndicator.setText("Unidad activa: " + currentUnit);
+    }
+
+    private void showBackupOptions() {
+        new AlertDialog.Builder(this)
+                .setTitle("Respaldos / Ajustes")
+                .setItems(new String[]{"Exportar JSON", "Exportar CSV", "Importar JSON"},
+                        (dialog, selected) -> {
+                            if (selected == 0) {
+                                createJsonDocument.launch("gym-core-backup.json");
+                            } else if (selected == 1) {
+                                createCsvDocument.launch("gym-core-entrenamientos.csv");
+                            } else {
+                                openJsonDocument.launch(new String[]{"application/json"});
+                            }
+                        })
+                .setNegativeButton("Cerrar", null)
+                .show();
+    }
+
+    private void showBackupResult(BackupManager.Summary summary, Exception error) {
+        if (isFinishing()) {
+            return;
+        }
+        if (error != null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No se pudo completar el respaldo")
+                    .setMessage(error.getMessage() == null
+                            ? "Ocurrió un error al procesar el archivo." : error.getMessage())
+                    .setPositiveButton("Aceptar", null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Respaldo completado")
+                .setMessage("Rutinas: " + summary.routines + "\nSesiones: " + summary.sessions)
+                .setPositiveButton("Aceptar", null)
+                .show();
     }
 
     private void showCreateRoutineDialog() {

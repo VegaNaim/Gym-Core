@@ -41,6 +41,7 @@ public class GymRepository {
     private final RoutineDao routineDao;
     private final WorkoutSessionDao workoutSessionDao;
     private final SetLogDao setLogDao;
+    private final AppDatabase database;
     private final FirebaseSyncManager syncManager;
     private final ExecutorService writeExecutor = AppDatabase.databaseWriteExecutor;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -50,11 +51,167 @@ public class GymRepository {
         if (currentUser == null) {
             throw new IllegalStateException("A signed-in Firebase user is required.");
         }
-        AppDatabase database = AppDatabase.getInstance(application, currentUser.getUid());
+        database = AppDatabase.getInstance(application, currentUser.getUid());
         routineDao = database.routineDao();
         workoutSessionDao = database.workoutSessionDao();
         setLogDao = database.setLogDao();
         syncManager = FirebaseSyncManager.getInstance(application, currentUser.getUid());
+    }
+
+    public BackupSnapshot getBackupSnapshot() {
+        return new BackupSnapshot(
+                routineDao.getAllForSync(),
+                workoutSessionDao.getAllForSync(),
+                setLogDao.getAllForSync()
+        );
+    }
+
+    public void importBackup(BackupSnapshot backup) {
+        database.runInTransaction(() -> {
+            List<RoutineEntity> routines = routineDao.getAllForSync();
+            List<WorkoutSessionEntity> sessions = workoutSessionDao.getAllForSync();
+            List<SetLogEntity> sets = setLogDao.getAllForSync();
+            Map<String, RoutineEntity> routinesByUuid = new HashMap<>();
+            Map<String, RoutineEntity> routinesBySignature = new HashMap<>();
+            Map<String, WorkoutSessionEntity> sessionsByUuid = new HashMap<>();
+            Map<String, WorkoutSessionEntity> sessionsBySignature = new HashMap<>();
+            Map<String, SetLogEntity> setsByUuid = new HashMap<>();
+            Map<String, SetLogEntity> setsBySignature = new HashMap<>();
+            for (RoutineEntity routine : routines) {
+                routinesByUuid.put(routine.uuid, routine);
+                routinesBySignature.put(routineSignature(routine), routine);
+            }
+            for (WorkoutSessionEntity session : sessions) {
+                sessionsByUuid.put(session.uuid, session);
+                sessionsBySignature.put(sessionSignature(session), session);
+            }
+            for (SetLogEntity set : sets) {
+                setsByUuid.put(set.uuid, set);
+                setsBySignature.put(setSignature(set), set);
+            }
+
+            for (RoutineEntity incoming : backup.routines) {
+                String importedUuid = incoming.uuid;
+                RoutineEntity existing = nonEmpty(incoming.uuid) ? routinesByUuid.get(incoming.uuid) : null;
+                if (existing == null) {
+                    existing = routinesBySignature.get(routineSignature(incoming));
+                }
+                incoming.isSynced = false;
+                if (existing == null) {
+                    incoming.id = routineDao.insert(incoming);
+                    routinesByUuid.put(incoming.uuid, incoming);
+                    routinesBySignature.put(routineSignature(incoming), incoming);
+                } else if (existing.updatedAt > incoming.updatedAt) {
+                    routinesByUuid.put(importedUuid, existing);
+                    routinesByUuid.put(existing.uuid, existing);
+                    routinesBySignature.put(routineSignature(existing), existing);
+                } else {
+                    incoming.id = existing.id;
+                    incoming.uuid = existing.uuid;
+                    routineDao.updateFromSync(incoming);
+                    routinesByUuid.put(importedUuid, incoming);
+                    routinesByUuid.put(incoming.uuid, incoming);
+                    routinesBySignature.put(routineSignature(incoming), incoming);
+                }
+            }
+
+            for (WorkoutSessionEntity incoming : backup.sessions) {
+                String importedUuid = incoming.uuid;
+                RoutineEntity routine = incoming.routineUuid == null
+                        ? null : routinesByUuid.get(incoming.routineUuid);
+                if (routine != null) {
+                    incoming.routineId = routine.id;
+                    incoming.routineUuid = routine.uuid;
+                } else {
+                    incoming.routineId = null;
+                }
+                WorkoutSessionEntity existing = nonEmpty(incoming.uuid)
+                        ? sessionsByUuid.get(incoming.uuid) : null;
+                if (existing == null) {
+                    existing = sessionsBySignature.get(sessionSignature(incoming));
+                }
+                incoming.isSynced = false;
+                if (existing == null) {
+                    incoming.id = workoutSessionDao.insert(incoming);
+                    sessionsByUuid.put(incoming.uuid, incoming);
+                    sessionsBySignature.put(sessionSignature(incoming), incoming);
+                } else if (existing.updatedAt > incoming.updatedAt) {
+                    sessionsByUuid.put(importedUuid, existing);
+                    sessionsByUuid.put(existing.uuid, existing);
+                    sessionsBySignature.put(sessionSignature(existing), existing);
+                } else {
+                    incoming.id = existing.id;
+                    incoming.uuid = existing.uuid;
+                    workoutSessionDao.updateFromSync(incoming);
+                    sessionsByUuid.put(importedUuid, incoming);
+                    sessionsByUuid.put(incoming.uuid, incoming);
+                    sessionsBySignature.put(sessionSignature(incoming), incoming);
+                }
+            }
+
+            for (SetLogEntity incoming : backup.sets) {
+                WorkoutSessionEntity session = sessionsByUuid.get(incoming.sessionUuid);
+                if (session == null) {
+                    throw new IllegalArgumentException("La serie referencia una sesión inexistente.");
+                }
+                incoming.sessionId = session.id;
+                incoming.sessionUuid = session.uuid;
+                SetLogEntity existing = nonEmpty(incoming.uuid) ? setsByUuid.get(incoming.uuid) : null;
+                if (existing == null) {
+                    existing = setsBySignature.get(setSignature(incoming));
+                }
+                incoming.isSynced = false;
+                if (existing == null) {
+                    incoming.id = setLogDao.insert(incoming);
+                    setsByUuid.put(incoming.uuid, incoming);
+                    setsBySignature.put(setSignature(incoming), incoming);
+                } else if (existing.updatedAt > incoming.updatedAt) {
+                    incoming = existing;
+                } else {
+                    incoming.id = existing.id;
+                    incoming.uuid = existing.uuid;
+                    setLogDao.updateFromSync(incoming);
+                    setsByUuid.put(incoming.uuid, incoming);
+                    setsBySignature.put(setSignature(incoming), incoming);
+                }
+            }
+        });
+        syncManager.syncAll(null);
+    }
+
+    private static boolean nonEmpty(String value) {
+        return value != null && !value.trim().isEmpty();
+    }
+
+    public static String routineSignature(RoutineEntity routine) {
+        return normalized(routine.name) + "|" + normalized(routine.exerciseNames);
+    }
+
+    public static String sessionSignature(WorkoutSessionEntity session) {
+        return normalized(session.routineUuid) + "|" + normalized(session.sessionName)
+                + "|" + (session.startTimestamp == null ? "" : session.startTimestamp);
+    }
+
+    public static String setSignature(SetLogEntity set) {
+        return normalized(set.sessionUuid) + "|" + normalized(set.exerciseName)
+                + "|" + set.setNumber;
+    }
+
+    private static String normalized(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.US);
+    }
+
+    public static final class BackupSnapshot {
+        public final List<RoutineEntity> routines;
+        public final List<WorkoutSessionEntity> sessions;
+        public final List<SetLogEntity> sets;
+
+        public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
+                              List<SetLogEntity> sets) {
+            this.routines = routines;
+            this.sessions = sessions;
+            this.sets = sets;
+        }
     }
 
     public LiveData<List<RoutineEntity>> observeRoutines() {
