@@ -15,8 +15,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.ViewModelProvider;
 
-import com.gymcore.app.database.GymCoreDbHelper;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.utils.UiHelper;
@@ -29,7 +29,7 @@ import java.util.Locale;
 
 public class AnalyticsActivity extends AppCompatActivity {
 
-    private GymCoreDbHelper dbHelper;
+    private AnalyticsViewModel viewModel;
     private LinearLayout layoutStatsContainer;
     private TextView tvAnalyticsUnit;
     private Button btnPeriodToggle;
@@ -45,7 +45,7 @@ public class AnalyticsActivity extends AppCompatActivity {
         setContentView(R.layout.activity_analytics);
         UiHelper.applyNotchSafePadding(this, findViewById(R.id.rootAnalytics));
 
-        dbHelper = new GymCoreDbHelper(this);
+        viewModel = new ViewModelProvider(this).get(AnalyticsViewModel.class);
         currentUnit = UnitConverter.getPreferredUnit(this);
 
         tvAnalyticsUnit = findViewById(R.id.tvAnalyticsUnit);
@@ -53,6 +53,7 @@ public class AnalyticsActivity extends AppCompatActivity {
         Button btnBack = findViewById(R.id.btnBack);
         Button btnForward = findViewById(R.id.btnForward);
         btnPeriodToggle = findViewById(R.id.btnPeriodToggle);
+        viewModel.getExerciseProgress().observe(this, this::renderExerciseProgress);
 
         tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
 
@@ -79,7 +80,7 @@ public class AnalyticsActivity extends AppCompatActivity {
 
     private void updatePeriodView() {
         btnPeriodToggle.setText("Periodo: " + periodLabels[currentPeriodIndex] + "  ↻");
-        renderExerciseProgress(dbHelper.getExerciseProgressByPeriod(periods[currentPeriodIndex]));
+        viewModel.setPeriod(periods[currentPeriodIndex]);
     }
 
     private void renderExerciseProgress(List<ExerciseProgress> list) {
@@ -137,8 +138,7 @@ public class AnalyticsActivity extends AppCompatActivity {
                         .setMessage("¿Eliminar todos los registros guardados de \"" + item.exerciseName + "\"?")
                         .setPositiveButton("Borrar", (d, w) -> {
                             UiHelper.vibrateSuccess(this);
-                            dbHelper.deleteExerciseRecords(item.exerciseName);
-                            updatePeriodView();
+                            viewModel.deleteExerciseRecords(item.exerciseName);
                             Toast.makeText(this, "Registros eliminados", Toast.LENGTH_SHORT).show();
                         })
                         .setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this))
@@ -300,8 +300,7 @@ public class AnalyticsActivity extends AppCompatActivity {
                 if (newW > 0 && newR > 0) {
                     UiHelper.vibrateSuccess(this);
                     double kg = UnitConverter.toStorageKg(newW, currentUnit);
-                    dbHelper.updateSet(setLog.id, kg, newR, setLog.setNumber);
-                    updatePeriodView();
+                    viewModel.updateSet(setLog.id, kg, newR, setLog.setNumber);
                     Toast.makeText(this, "Serie actualizada", Toast.LENGTH_SHORT).show();
                 }
             } catch (NumberFormatException ignored) {
@@ -310,8 +309,7 @@ public class AnalyticsActivity extends AppCompatActivity {
 
         builder.setNeutralButton("Eliminar serie", (d, w) -> {
             UiHelper.vibrateSuccess(this);
-            dbHelper.deleteSet(setLog.id);
-            updatePeriodView();
+            viewModel.deleteSet(setLog.id);
             Toast.makeText(this, "Serie eliminada", Toast.LENGTH_SHORT).show();
         });
 

@@ -3,9 +3,12 @@ package com.gymcore.app.data.local;
 import androidx.annotation.NonNull;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
+import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
-@Entity(tableName = "sessions")
+import java.util.UUID;
+
+@Entity(tableName = "sessions", indices = {@Index(value = {"uuid"}, unique = true)})
 public class WorkoutSessionEntity {
     @PrimaryKey(autoGenerate = true)
     public long id;
@@ -27,10 +30,10 @@ public class WorkoutSessionEntity {
 
     @NonNull
     @ColumnInfo(name = "uuid")
-    public String uuid = "";
+    public String uuid = UUID.randomUUID().toString();
 
     @ColumnInfo(name = "updatedAt")
-    public long updatedAt;
+    public long updatedAt = System.currentTimeMillis();
 
     @ColumnInfo(name = "isSynced")
     public boolean isSynced;

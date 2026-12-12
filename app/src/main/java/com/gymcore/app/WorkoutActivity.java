@@ -22,8 +22,9 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.ViewModelProvider;
 
-import com.gymcore.app.database.GymCoreDbHelper;
+import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -39,8 +40,11 @@ public class WorkoutActivity extends AppCompatActivity {
     private static final long MIN_REST_MILLIS = 5_000L;
     private static final long MAX_REST_MILLIS = 600_000L;
 
-    private GymCoreDbHelper dbHelper;
+    private WorkoutViewModel viewModel;
     private long sessionId;
+    private boolean isSessionReady;
+    private boolean finishPending;
+    private boolean isFinishingSession;
     private String currentUnit;
 
     private TextView tvChronometer;
@@ -88,7 +92,7 @@ public class WorkoutActivity extends AppCompatActivity {
         final View rootView = findViewById(R.id.rootWorkout);
         UiHelper.applyNotchSafePadding(this, rootView);
 
-        dbHelper = new GymCoreDbHelper(this);
+        viewModel = new ViewModelProvider(this).get(WorkoutViewModel.class);
         currentUnit = UnitConverter.getPreferredUnit(this);
 
         TextView tvSessionTitle = findViewById(R.id.tvSessionTitle);
@@ -142,11 +146,30 @@ public class WorkoutActivity extends AppCompatActivity {
         }
 
         tvSessionTitle.setText(sessionName);
-        sessionId = dbHelper.startWorkoutSession(routineId > 0 ? routineId : null, sessionName);
-
-        for (String exercise : exercises) {
-            addExerciseBlock(exercise, "90s");
-        }
+        ArrayList<String> initialExercises = exercises;
+        String initialSessionName = sessionName;
+        viewModel.startWorkoutSession(routineId > 0 ? routineId : null, initialSessionName, id -> {
+            if (isFinishing()) {
+                return;
+            }
+            sessionId = id;
+            isSessionReady = true;
+            viewModel.observeSessionSets(sessionId).observe(this, entities -> {
+                completedSetsToday.clear();
+                for (SetLogEntity entity : entities) {
+                    completedSetsToday.add(new SetLog(
+                            entity.id, entity.sessionId, entity.exerciseName, entity.setNumber,
+                            entity.weightKg, entity.reps, entity.isCompleted
+                    ));
+                }
+            });
+            for (String exercise : initialExercises) {
+                loadExerciseBlock(exercise, "90s");
+            }
+            if (finishPending) {
+                saveAndCloseSession();
+            }
+        });
 
         timerHandler.postDelayed(timerRunnable, 1000);
 
@@ -455,14 +478,19 @@ public class WorkoutActivity extends AppCompatActivity {
             String restVal = etRest.getText().toString().trim();
             if (restVal.isEmpty()) restVal = "90s";
             if (!name.isEmpty()) {
-                addExerciseBlock(name, restVal);
+                loadExerciseBlock(name, restVal);
             }
         });
         builder.setNegativeButton("Cancelar", (d, w) -> UiHelper.vibrateClick(this));
         builder.show();
     }
 
-    private void addExerciseBlock(String exerciseName, String initialRest) {
+    private void loadExerciseBlock(String exerciseName, String initialRest) {
+        viewModel.observePreviousSessionSets(exerciseName, sessionId).observe(this,
+                previousSets -> addExerciseBlock(exerciseName, initialRest, previousSets));
+    }
+
+    private void addExerciseBlock(String exerciseName, String initialRest, List<SetLog> previousSets) {
         final LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_dark));
@@ -548,8 +576,7 @@ public class WorkoutActivity extends AppCompatActivity {
         restRow.addView(etExerciseRest);
         card.addView(restRow);
 
-        List<SetLog> prevSets = dbHelper.getPreviousSessionSetsForExercise(exerciseName, sessionId);
-        previousSetsByExercise.put(exerciseName, prevSets);
+        previousSetsByExercise.put(exerciseName, previousSets);
 
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -569,7 +596,7 @@ public class WorkoutActivity extends AppCompatActivity {
         setsContainer.setOrientation(LinearLayout.VERTICAL);
         card.addView(setsContainer);
 
-        int initialRows = Math.max(3, prevSets.size());
+        int initialRows = Math.max(3, previousSets.size());
         for (int i = 0; i < initialRows; i++) {
             addSetInputRow(exerciseName, setsContainer, etExerciseRest);
         }
@@ -743,9 +770,14 @@ public class WorkoutActivity extends AppCompatActivity {
                 UiHelper.vibrateSuccess(this);
                 int currentSetNum = Integer.parseInt(tvSetNum.getText().toString());
                 double weightKg = UnitConverter.toStorageKg(inputWeight, currentUnit);
-                long insertedId = dbHelper.logSet(sessionId, exerciseName, currentSetNum, weightKg, reps);
-                row.setTag(insertedId);
-                completedSetsToday.add(new SetLog(insertedId, sessionId, exerciseName, currentSetNum, weightKg, reps, true));
+                viewModel.logSet(sessionId, exerciseName, currentSetNum, weightKg, reps,
+                        insertedId -> {
+                            if (isCompleted[0]) {
+                                row.setTag(insertedId);
+                            } else {
+                                viewModel.deleteSet(insertedId);
+                            }
+                        });
 
                 isCompleted[0] = true;
                 etWeight.setEnabled(false);
@@ -822,7 +854,7 @@ public class WorkoutActivity extends AppCompatActivity {
                 if (newW > 0 && newR > 0) {
                     UiHelper.vibrateSuccess(this);
                     double kg = UnitConverter.toStorageKg(newW, currentUnit);
-                    dbHelper.updateSet(setId, kg, newR, setNum);
+                    viewModel.updateSet(setId, kg, newR, setNum);
                     etWeight.setText(String.format(Locale.US, "%.1f", newW));
                     etReps.setText(String.valueOf(newR));
                     Toast.makeText(this, "Serie actualizada", Toast.LENGTH_SHORT).show();
@@ -867,13 +899,7 @@ public class WorkoutActivity extends AppCompatActivity {
     }
 
     private void removeLoggedSetById(long setId) {
-        dbHelper.deleteSet(setId);
-        for (int i = 0; i < completedSetsToday.size(); i++) {
-            if (completedSetsToday.get(i).id == setId) {
-                completedSetsToday.remove(i);
-                break;
-            }
-        }
+        viewModel.deleteSet(setId);
     }
 
     private void finishAndSaveSession() {
@@ -881,7 +907,19 @@ public class WorkoutActivity extends AppCompatActivity {
         if (restCountDownTimer != null) {
             restCountDownTimer.cancel();
         }
-        dbHelper.finishWorkoutSession(sessionId, elapsedSeconds);
+        if (!isSessionReady) {
+            finishPending = true;
+            return;
+        }
+        saveAndCloseSession();
+    }
+
+    private void saveAndCloseSession() {
+        if (isFinishingSession) {
+            return;
+        }
+        isFinishingSession = true;
+        viewModel.finishWorkoutSession(sessionId, elapsedSeconds);
         Toast.makeText(this, "Sesión guardada (" + UnitConverter.formatDuration(elapsedSeconds) + ")", Toast.LENGTH_SHORT).show();
         finish();
     }

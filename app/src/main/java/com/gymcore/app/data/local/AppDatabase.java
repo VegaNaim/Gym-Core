@@ -6,6 +6,9 @@ import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 @Database(
         entities = {RoutineEntity.class, WorkoutSessionEntity.class, SetLogEntity.class},
         version = 4,
@@ -13,6 +16,7 @@ import androidx.room.RoomDatabase;
 )
 public abstract class AppDatabase extends RoomDatabase {
     public static final String DATABASE_NAME = "gym_core.db";
+    public static final ExecutorService databaseWriteExecutor = Executors.newFixedThreadPool(4);
 
     private static volatile AppDatabase instance;
 
@@ -32,7 +36,6 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .addMigrations(Migrations.MIGRATION_3_4)
-                            .allowMainThreadQueries()
                             .build();
                 }
             }

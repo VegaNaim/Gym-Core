@@ -1,0 +1,297 @@
+package com.gymcore.app.data.repository;
+
+import android.app.Application;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MediatorLiveData;
+import androidx.lifecycle.MutableLiveData;
+
+import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.RoutineDao;
+import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.local.SetLogDao;
+import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
+import com.gymcore.app.data.local.WorkoutSessionDao;
+import com.gymcore.app.models.ExerciseProgress;
+import com.gymcore.app.models.SetLog;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicReference;
+
+public class GymRepository {
+    private final RoutineDao routineDao;
+    private final WorkoutSessionDao workoutSessionDao;
+    private final SetLogDao setLogDao;
+    private final ExecutorService writeExecutor = AppDatabase.databaseWriteExecutor;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    public GymRepository(Application application) {
+        AppDatabase database = AppDatabase.getInstance(application);
+        routineDao = database.routineDao();
+        workoutSessionDao = database.workoutSessionDao();
+        setLogDao = database.setLogDao();
+    }
+
+    public LiveData<List<RoutineEntity>> observeRoutines() {
+        return routineDao.observeAll();
+    }
+
+    public LiveData<List<SetLogEntity>> observeSessionSets(long sessionId) {
+        return setLogDao.observeForSession(sessionId);
+    }
+
+    public LiveData<List<SetLog>> observePreviousSessionSets(String exerciseName, long currentSessionId) {
+        MediatorLiveData<List<SetLog>> result = new MediatorLiveData<>();
+        writeExecutor.execute(() -> {
+            String cleanName = exerciseName.trim();
+            Long previousSessionId = setLogDao.getPreviousFinishedSessionId(cleanName, currentSessionId);
+            if (previousSessionId == null) {
+                previousSessionId = setLogDao.getPreviousSessionId(cleanName, currentSessionId);
+            }
+
+            if (previousSessionId == null) {
+                result.postValue(new ArrayList<>());
+                return;
+            }
+
+            LiveData<List<SetLogEntity>> previousSetLogs =
+                    setLogDao.observeForExercise(previousSessionId, cleanName);
+            mainHandler.post(() -> result.addSource(previousSetLogs,
+                    entities -> result.setValue(mapSetLogs(entities))));
+        });
+        return result;
+    }
+
+    public LiveData<List<ExerciseProgress>> observeExerciseProgress(String period) {
+        MediatorLiveData<List<ExerciseProgress>> result = new MediatorLiveData<>();
+        LiveData<List<WorkoutSessionEntity>> sessions = workoutSessionDao.observeAll();
+        LiveData<List<SetLogEntity>> setLogs = setLogDao.observeAll();
+        AtomicReference<List<WorkoutSessionEntity>> latestSessions = new AtomicReference<>();
+        AtomicReference<List<SetLogEntity>> latestSetLogs = new AtomicReference<>();
+
+        Runnable recompute = () -> {
+            if (latestSessions.get() == null || latestSetLogs.get() == null) {
+                return;
+            }
+            List<WorkoutSessionEntity> sessionSnapshot = new ArrayList<>(latestSessions.get());
+            List<SetLogEntity> setLogSnapshot = new ArrayList<>(latestSetLogs.get());
+            writeExecutor.execute(() -> result.postValue(
+                    calculateExerciseProgress(period, sessionSnapshot, setLogSnapshot)
+            ));
+        };
+
+        result.addSource(sessions, value -> {
+            latestSessions.set(value);
+            recompute.run();
+        });
+        result.addSource(setLogs, value -> {
+            latestSetLogs.set(value);
+            recompute.run();
+        });
+        return result;
+    }
+
+    public void createRoutine(String name, String notes, List<String> exercises, Consumer<Long> onCreated) {
+        RoutineEntity routine = new RoutineEntity();
+        routine.name = name;
+        routine.notes = notes != null ? notes : "";
+        routine.exerciseNames = String.join(", ", exercises);
+        writeExecutor.execute(() -> {
+            long id = routineDao.insert(routine);
+            mainHandler.post(() -> onCreated.accept(id));
+        });
+    }
+
+    public void deleteRoutine(long routineId) {
+        writeExecutor.execute(() -> routineDao.markDeleted(routineId, System.currentTimeMillis()));
+    }
+
+    public void startWorkoutSession(Long routineId, String sessionName, Consumer<Long> onStarted) {
+        WorkoutSessionEntity session = new WorkoutSessionEntity();
+        session.routineId = routineId != null && routineId > 0 ? routineId : null;
+        session.sessionName = sessionName;
+        session.startTimestamp = System.currentTimeMillis();
+        writeExecutor.execute(() -> {
+            long id = workoutSessionDao.insert(session);
+            mainHandler.post(() -> onStarted.accept(id));
+        });
+    }
+
+    public void finishWorkoutSession(long sessionId, long durationSeconds) {
+        writeExecutor.execute(() ->
+                workoutSessionDao.finish(sessionId, durationSeconds, System.currentTimeMillis())
+        );
+    }
+
+    public void logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
+                       Consumer<Long> onLogged) {
+        SetLogEntity setLog = new SetLogEntity();
+        setLog.sessionId = sessionId;
+        setLog.exerciseName = exerciseName;
+        setLog.setNumber = setNumber;
+        setLog.weightKg = weightKg;
+        setLog.reps = reps;
+        setLog.isCompleted = true;
+        writeExecutor.execute(() -> {
+            long id = setLogDao.insert(setLog);
+            mainHandler.post(() -> onLogged.accept(id));
+        });
+    }
+
+    public void updateSet(long setId, double weightKg, int reps, int setNumber) {
+        writeExecutor.execute(() ->
+                setLogDao.update(setId, weightKg, reps, setNumber, System.currentTimeMillis())
+        );
+    }
+
+    public void deleteSet(long setId) {
+        writeExecutor.execute(() -> setLogDao.markDeleted(setId, System.currentTimeMillis()));
+    }
+
+    public void deleteExerciseRecords(String exerciseName) {
+        writeExecutor.execute(() ->
+                setLogDao.markExerciseDeleted(exerciseName.trim(), System.currentTimeMillis())
+        );
+    }
+
+    private static List<ExerciseProgress> calculateExerciseProgress(
+            String period,
+            List<WorkoutSessionEntity> sessions,
+            List<SetLogEntity> setLogs
+    ) {
+        long now = System.currentTimeMillis();
+        long cutoffTime = periodCutoffTime(period, now);
+        Map<Long, WorkoutSessionEntity> sessionsById = new HashMap<>();
+        for (WorkoutSessionEntity session : sessions) {
+            sessionsById.put(session.id, session);
+        }
+
+        Set<String> exerciseNames = new LinkedHashSet<>();
+        for (SetLogEntity setLog : setLogs) {
+            WorkoutSessionEntity session = sessionsById.get(setLog.sessionId);
+            if (!setLog.isDeleted && session != null && session.startTimestamp != null
+                    && session.startTimestamp >= cutoffTime && setLog.exerciseName != null) {
+                exerciseNames.add(setLog.exerciseName);
+            }
+        }
+        List<String> sortedExerciseNames = new ArrayList<>(exerciseNames);
+        Collections.sort(sortedExerciseNames);
+
+        List<ExerciseProgress> progressList = new ArrayList<>();
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+        for (String exerciseName : sortedExerciseNames) {
+            List<WorkoutSessionEntity> matchingSessions = new ArrayList<>();
+            for (SetLogEntity setLog : setLogs) {
+                WorkoutSessionEntity session = sessionsById.get(setLog.sessionId);
+                if (!setLog.isDeleted && session != null && session.startTimestamp != null
+                        && setLog.exerciseName != null
+                        && setLog.exerciseName.equalsIgnoreCase(exerciseName)
+                        && !matchingSessions.contains(session)) {
+                    matchingSessions.add(session);
+                }
+            }
+            matchingSessions.sort((left, right) -> {
+                int timestampOrder = Long.compare(right.startTimestamp, left.startTimestamp);
+                return timestampOrder != 0 ? timestampOrder : Long.compare(right.id, left.id);
+            });
+            if (matchingSessions.isEmpty()) {
+                continue;
+            }
+
+            ExerciseProgress progress = new ExerciseProgress();
+            progress.exerciseName = exerciseName;
+            WorkoutSessionEntity latest = matchingSessions.get(0);
+            progress.latestDate = dateFormat.format(latest.startTimestamp);
+            progress.latestSets = getSessionSets(setLogs, latest.id, exerciseName);
+            addLatestStats(progress);
+
+            if (matchingSessions.size() > 1) {
+                WorkoutSessionEntity previous = matchingSessions.get(1);
+                progress.previousDate = dateFormat.format(previous.startTimestamp);
+                progress.previousSets = getSessionSets(setLogs, previous.id, exerciseName);
+                addPreviousStats(progress);
+            } else {
+                progress.previousDate = "";
+            }
+            progressList.add(progress);
+        }
+        return progressList;
+    }
+
+    private static long periodCutoffTime(String period, long now) {
+        switch (period != null ? period.toUpperCase(Locale.US) : "DAY") {
+            case "WEEK":
+                return now - 7L * 24L * 3600L * 1000L;
+            case "MONTH":
+                return now - 30L * 24L * 3600L * 1000L;
+            case "YEAR":
+                return now - 365L * 24L * 3600L * 1000L;
+            case "DAY":
+                return now - 24L * 3600L * 1000L;
+            default:
+                return 0L;
+        }
+    }
+
+    private static List<SetLog> getSessionSets(List<SetLogEntity> entities, long sessionId, String exerciseName) {
+        List<SetLogEntity> matching = new ArrayList<>();
+        for (SetLogEntity entity : entities) {
+            if (!entity.isDeleted && entity.sessionId == sessionId && entity.exerciseName != null
+                    && entity.exerciseName.equalsIgnoreCase(exerciseName)) {
+                matching.add(entity);
+            }
+        }
+        matching.sort((left, right) -> {
+            int setOrder = Integer.compare(left.setNumber, right.setNumber);
+            return setOrder != 0 ? setOrder : Long.compare(left.id, right.id);
+        });
+        return mapSetLogs(matching);
+    }
+
+    private static List<SetLog> mapSetLogs(List<SetLogEntity> entities) {
+        List<SetLog> setLogs = new ArrayList<>();
+        for (SetLogEntity entity : entities) {
+            setLogs.add(new SetLog(
+                    entity.id,
+                    entity.sessionId,
+                    entity.exerciseName,
+                    entity.setNumber,
+                    entity.weightKg,
+                    entity.reps,
+                    entity.isCompleted
+            ));
+        }
+        return setLogs;
+    }
+
+    private static void addLatestStats(ExerciseProgress progress) {
+        for (SetLog set : progress.latestSets) {
+            progress.latestVolumeKg += set.weightKg * set.reps;
+            progress.latestMaxWeightKg = Math.max(progress.latestMaxWeightKg, set.weightKg);
+            progress.latestTotalReps += set.reps;
+        }
+        progress.latestSetCount = progress.latestSets.size();
+    }
+
+    private static void addPreviousStats(ExerciseProgress progress) {
+        for (SetLog set : progress.previousSets) {
+            progress.previousVolumeKg += set.weightKg * set.reps;
+            progress.previousMaxWeightKg = Math.max(progress.previousMaxWeightKg, set.weightKg);
+            progress.previousTotalReps += set.reps;
+        }
+        progress.previousSetCount = progress.previousSets.size();
+    }
+}
