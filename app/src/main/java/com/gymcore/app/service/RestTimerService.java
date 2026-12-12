@@ -1,0 +1,362 @@
+package com.gymcore.app.service;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
+
+import com.gymcore.app.WorkoutActivity;
+
+import java.util.Locale;
+
+public class RestTimerService extends Service {
+
+    public static final String ACTION_START = "com.gymcore.app.action.REST_TIMER_START";
+    public static final String ACTION_ADJUST = "com.gymcore.app.action.REST_TIMER_ADJUST";
+    public static final String ACTION_PAUSE = "com.gymcore.app.action.REST_TIMER_PAUSE";
+    public static final String ACTION_RESUME = "com.gymcore.app.action.REST_TIMER_RESUME";
+    public static final String ACTION_SKIP = "com.gymcore.app.action.REST_TIMER_SKIP";
+    public static final String ACTION_STOP = "com.gymcore.app.action.REST_TIMER_STOP";
+    public static final String EXTRA_DURATION_MILLIS = "duration_millis";
+    public static final String EXTRA_ADJUSTMENT_MILLIS = "adjustment_millis";
+    public static final String EXTRA_EXERCISE_NAME = "exercise_name";
+
+    private static final String CHANNEL_TIMER = "rest_timer_countdown";
+    private static final String CHANNEL_FINISHED = "rest_timer_finished";
+    private static final int NOTIFICATION_ID = 4101;
+    private static final long MIN_REST_MILLIS = 5_000L;
+    private static final long MAX_REST_MILLIS = 600_000L;
+    private static final long TICK_INTERVAL_MILLIS = 1_000L;
+
+    private final IBinder binder = new LocalBinder();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private long remainingMillis;
+    private long totalMillis;
+    private long endElapsedRealtime;
+    private boolean running;
+    private boolean paused;
+    private String exerciseName = "Descanso";
+    private Listener listener;
+    private boolean hasStartedForeground;
+
+    public interface Listener {
+        void onRestTimerStateChanged(TimerState state);
+    }
+
+    public static final class TimerState {
+        public final long remainingMillis;
+        public final long totalMillis;
+        public final boolean active;
+        public final boolean paused;
+        public final String exerciseName;
+
+        private TimerState(long remainingMillis, long totalMillis, boolean active,
+                           boolean paused, String exerciseName) {
+            this.remainingMillis = remainingMillis;
+            this.totalMillis = totalMillis;
+            this.active = active;
+            this.paused = paused;
+            this.exerciseName = exerciseName;
+        }
+    }
+
+    public class LocalBinder extends Binder {
+        public RestTimerService getService() {
+            return RestTimerService.this;
+        }
+    }
+
+    private final Runnable timerTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) {
+                return;
+            }
+
+            remainingMillis = Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime());
+            if (remainingMillis == 0L) {
+                completeTimer();
+                return;
+            }
+
+            notifyListener();
+            updateOngoingNotification();
+            handler.postDelayed(this, TICK_INTERVAL_MILLIS);
+        }
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createNotificationChannels();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            return START_NOT_STICKY;
+        }
+
+        String action = intent.getAction();
+        if (ACTION_START.equals(action)) {
+            startTimer(
+                    intent.getLongExtra(EXTRA_DURATION_MILLIS, MIN_REST_MILLIS),
+                    intent.getStringExtra(EXTRA_EXERCISE_NAME)
+            );
+        } else if (ACTION_ADJUST.equals(action)) {
+            adjustTimer(intent.getLongExtra(EXTRA_ADJUSTMENT_MILLIS, 0L));
+        } else if (ACTION_PAUSE.equals(action)) {
+            pauseTimer();
+        } else if (ACTION_RESUME.equals(action)) {
+            resumeTimer();
+        } else if (ACTION_SKIP.equals(action) || ACTION_STOP.equals(action)) {
+            stopTimer();
+        }
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacks(timerTick);
+        listener = null;
+        super.onDestroy();
+    }
+
+    public void setListener(Listener listener) {
+        this.listener = listener;
+        notifyListener();
+    }
+
+    public TimerState getState() {
+        long currentRemaining = running
+                ? Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime())
+                : remainingMillis;
+        return new TimerState(currentRemaining, totalMillis, running, paused, exerciseName);
+    }
+
+    public void adjustTimer(long adjustmentMillis) {
+        long currentRemaining = running
+                ? Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime())
+                : remainingMillis;
+        if (currentRemaining <= 0L) {
+            if (running) {
+                completeTimer();
+            }
+            return;
+        }
+        long updated = clamp(currentRemaining + adjustmentMillis);
+        totalMillis = Math.max(totalMillis, updated);
+        remainingMillis = updated;
+        if (running) {
+            endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
+            handler.removeCallbacks(timerTick);
+            handler.post(timerTick);
+        } else {
+            notifyListener();
+            updateOngoingNotification();
+        }
+    }
+
+    private void startTimer(long durationMillis, String exercise) {
+        remainingMillis = clamp(durationMillis);
+        totalMillis = remainingMillis;
+        exerciseName = exercise == null || exercise.trim().isEmpty() ? "Descanso" : exercise.trim();
+        running = true;
+        paused = false;
+        endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
+        startAsForeground();
+        handler.removeCallbacks(timerTick);
+        notifyListener();
+        handler.post(timerTick);
+    }
+
+    private void pauseTimer() {
+        if (!running) {
+            return;
+        }
+        remainingMillis = Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime());
+        if (remainingMillis == 0L) {
+            completeTimer();
+            return;
+        }
+        running = false;
+        paused = remainingMillis > 0L;
+        handler.removeCallbacks(timerTick);
+        notifyListener();
+        updateOngoingNotification();
+    }
+
+    private void resumeTimer() {
+        if (!paused || remainingMillis <= 0L) {
+            return;
+        }
+        running = true;
+        paused = false;
+        endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
+        startAsForeground();
+        handler.removeCallbacks(timerTick);
+        handler.post(timerTick);
+        notifyListener();
+    }
+
+    private void stopTimer() {
+        handler.removeCallbacks(timerTick);
+        running = false;
+        paused = false;
+        remainingMillis = 0L;
+        notifyListener();
+        if (hasStartedForeground) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            hasStartedForeground = false;
+        }
+        getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+        stopSelf();
+    }
+
+    private void completeTimer() {
+        handler.removeCallbacks(timerTick);
+        running = false;
+        paused = false;
+        remainingMillis = 0L;
+        notifyListener();
+        if (hasStartedForeground) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            hasStartedForeground = false;
+        }
+        getSystemService(NotificationManager.class).notify(
+                NOTIFICATION_ID,
+                buildNotification(CHANNEL_FINISHED, true)
+        );
+        stopSelf();
+    }
+
+    private void startAsForeground() {
+        Notification notification = buildNotification(CHANNEL_TIMER, false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            );
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+        hasStartedForeground = true;
+    }
+
+    private void updateOngoingNotification() {
+        if (!hasStartedForeground) {
+            return;
+        }
+        getSystemService(NotificationManager.class).notify(
+                NOTIFICATION_ID,
+                buildNotification(CHANNEL_TIMER, false)
+        );
+    }
+
+    private Notification buildNotification(String channelId, boolean finished) {
+        Intent activityIntent = new Intent(this, WorkoutActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                this, 0, activityIntent, pendingIntentFlags());
+
+        String content = finished
+                ? exerciseName + " - 00:00"
+                : exerciseName + " - " + formatTime(remainingMillis) + (paused ? " (Pausado)" : "");
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle(finished ? "Descanso terminado" : "Temporizador de descanso")
+                .setContentText(content)
+                .setContentIntent(contentIntent)
+                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOnlyAlertOnce(!finished)
+                .setOngoing(!finished)
+                .setAutoCancel(finished);
+
+        if (!finished) {
+            builder.addAction(android.R.drawable.ic_media_rew, "-15s",
+                    serviceAction(ACTION_ADJUST, -15_000L, 1));
+            builder.addAction(android.R.drawable.ic_input_add, "+15s",
+                    serviceAction(ACTION_ADJUST, 15_000L, 2));
+            builder.addAction(android.R.drawable.ic_media_next, "Saltar",
+                    serviceAction(ACTION_SKIP, 0L, 3));
+        }
+        return builder.build();
+    }
+
+    private PendingIntent serviceAction(String action, long adjustmentMillis, int requestCode) {
+        Intent intent = new Intent(this, RestTimerService.class).setAction(action);
+        if (ACTION_ADJUST.equals(action)) {
+            intent.putExtra(EXTRA_ADJUSTMENT_MILLIS, adjustmentMillis);
+        }
+        return PendingIntent.getService(this, requestCode, intent, pendingIntentFlags());
+    }
+
+    private int pendingIntentFlags() {
+        return PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+    }
+
+    private void createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        NotificationChannel timerChannel = new NotificationChannel(
+                CHANNEL_TIMER, "Temporizador de descanso", NotificationManager.IMPORTANCE_LOW);
+        timerChannel.setDescription("Cuenta regresiva del descanso actual");
+        timerChannel.enableVibration(false);
+        timerChannel.setSound(null, null);
+        manager.createNotificationChannel(timerChannel);
+
+        NotificationChannel finishedChannel = new NotificationChannel(
+                CHANNEL_FINISHED, "Descanso terminado", NotificationManager.IMPORTANCE_HIGH);
+        finishedChannel.setDescription("Aviso cuando termina el descanso");
+        finishedChannel.enableVibration(true);
+        finishedChannel.setVibrationPattern(new long[]{0L, 500L, 250L, 500L});
+        finishedChannel.setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+        );
+        manager.createNotificationChannel(finishedChannel);
+    }
+
+    private void notifyListener() {
+        if (listener != null) {
+            listener.onRestTimerStateChanged(getState());
+        }
+    }
+
+    private long clamp(long millis) {
+        return Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, millis));
+    }
+
+    private String formatTime(long millis) {
+        long totalSeconds = Math.max(0L, (millis + 999L) / 1000L);
+        return String.format(Locale.US, "%02d:%02d", totalSeconds / 60L, totalSeconds % 60L);
+    }
+}
