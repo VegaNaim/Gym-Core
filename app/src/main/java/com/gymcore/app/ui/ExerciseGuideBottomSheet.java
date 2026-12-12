@@ -6,7 +6,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -14,15 +13,13 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
-import com.airbnb.lottie.LottieAnimationView;
-import com.airbnb.lottie.LottieDrawable;
-import com.bumptech.glide.Glide;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.gymcore.app.R;
 import com.gymcore.app.models.ExerciseGuide;
+import com.gymcore.app.ui.view.ExerciseVectorMotionView;
 import com.gymcore.app.util.ExerciseCatalogMatcher;
+import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
-import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
 
 import java.util.Arrays;
@@ -65,8 +62,7 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
 
         TextView tvTitle = view.findViewById(R.id.tvGuideTitle);
         TextView tvSubtitle = view.findViewById(R.id.tvGuideSubtitle);
-        LottieAnimationView lottieDemo = view.findViewById(R.id.lottieExerciseDemo);
-        ImageView ivFallback = view.findViewById(R.id.ivGuideFallback);
+        ExerciseVectorMotionView motionView = view.findViewById(R.id.viewExerciseVectorMotion);
         TextView tvPrimary = view.findViewById(R.id.tvGuidePrimaryMuscle);
         TextView tvSecondary = view.findViewById(R.id.tvGuideSecondaryMuscles);
         TextView tvEquipment = view.findViewById(R.id.tvGuideEquipment);
@@ -116,18 +112,10 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
             tip = getString(R.string.guide_generic_tip);
         }
 
-        // Configura animación Lottie biomecánica con fallback seguro con Glide
-        lottieDemo.setFailureListener(throwable -> {
-            lottieDemo.setVisibility(View.GONE);
-            ivFallback.setVisibility(View.VISIBLE);
-            Glide.with(this)
-                    .load(R.drawable.ic_gym_core_logo)
-                    .into(ivFallback);
-        });
-        lottieDemo.setAnimation(animAsset);
-        lottieDemo.setRepeatCount(LottieDrawable.INFINITE);
-        LottieThemeHelper.applyMonochromeAccentTint(context, lottieDemo, R.color.accent_workout);
-        lottieDemo.playAnimation();
+        // Demostración biomecánica vectorial a 60 fps adaptada a Modo Claro y Modo Oscuro
+        motionView.setMovementType(ExerciseVectorMotionView.MovementType.fromAnimationAsset(animAsset));
+        motionView.startAnimation();
+        HapticFeedbackHelper.enableGlobalTouchHaptics(view);
 
         // Pasos numerados de ejecución técnica
         layoutSteps.removeAllViews();

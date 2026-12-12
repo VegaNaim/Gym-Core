@@ -34,6 +34,20 @@ public class WorkoutViewModel extends AndroidViewModel {
         repository.startWorkoutSession(routineId, sessionName, onStarted);
     }
 
+    public void loadWorkoutSessionWithSets(long sessionId,
+                                           Consumer<GymRepository.ActiveSessionSnapshot> callback) {
+        repository.loadWorkoutSessionWithSets(sessionId, callback);
+    }
+
+    public void findActiveUnfinishedSession(Long expectedRoutineId, boolean allowAnyRoutine,
+                                            Consumer<GymRepository.ActiveSessionSnapshot> callback) {
+        repository.findActiveUnfinishedSession(expectedRoutineId, allowAnyRoutine, callback);
+    }
+
+    public void discardWorkoutSession(long sessionId) {
+        repository.discardWorkoutSession(sessionId);
+    }
+
     public void finishWorkoutSession(long sessionId, long durationSeconds) {
         repository.finishWorkoutSession(sessionId, durationSeconds);
     }
@@ -45,6 +59,10 @@ public class WorkoutViewModel extends AndroidViewModel {
 
     public void updateSet(long setId, double weightKg, int reps, int setNumber) {
         repository.updateSet(setId, weightKg, reps, setNumber);
+    }
+
+    public void updateSetWithNotes(long setId, double weightKg, int reps, int setNumber, String notes) {
+        repository.updateSetWithNotes(setId, weightKg, reps, setNumber, notes);
     }
 
     public void updateSetType(long setId, String setType) {

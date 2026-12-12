@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.Observer;
 
@@ -15,6 +16,7 @@ import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.Source;
 import com.gymcore.app.billing.BillingManager;
@@ -37,6 +39,13 @@ import java.util.function.Consumer;
 
 public final class FirebaseSyncManager {
     private static final String TAG = "FirebaseSyncManager";
+    private static final String KEY_INITIAL_BACKUP_COMPLETE = "initial_backup_complete";
+    private static final String KEY_LAST_SYNC_ROUTINES = "last_sync_routines";
+    private static final String KEY_LAST_SYNC_SESSIONS = "last_sync_sessions";
+    private static final String KEY_LAST_SYNC_SET_LOGS = "last_sync_set_logs";
+    private static final String KEY_LAST_SYNC_MEALS = "last_sync_meals";
+    private static final long INITIAL_EMPTY_WATERMARK_MARGIN_MS = 60_000L;
+
     private static final Map<String, FirebaseSyncManager> INSTANCES = new HashMap<>();
 
     private final AppDatabase database;
@@ -96,30 +105,151 @@ public final class FirebaseSyncManager {
             syncing = true;
         }
 
-        Task<QuerySnapshot> routinesTask = routines.get(Source.SERVER);
-        Task<QuerySnapshot> sessionsTask = sessions.get(Source.SERVER);
-        Task<QuerySnapshot> setLogsTask = setLogs.get(Source.SERVER);
-        Task<QuerySnapshot> mealsTask = meals.get(Source.SERVER);
-        Tasks.whenAll(routinesTask, sessionsTask, setLogsTask, mealsTask)
-                .addOnSuccessListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
-                    try {
-                        List<Task<Void>> writes = new ArrayList<>();
-                        mergeRoutines(routinesTask.getResult(), writes);
-                        mergeSessions(sessionsTask.getResult(), writes);
-                        mergeSetLogs(setLogsTask.getResult(), writes);
-                        mergeMeals(mealsTask.getResult(), writes);
-                        Tasks.whenAll(writes).addOnCompleteListener(task ->
-                                finishSync(task.isSuccessful() ? null : task.getException()));
-                    } catch (Exception exception) {
-                        finishSync(exception);
+        final long lastRoutinesSync = getLastSyncTimestamp(KEY_LAST_SYNC_ROUTINES);
+        final long lastSessionsSync = getLastSyncTimestamp(KEY_LAST_SYNC_SESSIONS);
+        final long lastSetLogsSync = getLastSyncTimestamp(KEY_LAST_SYNC_SET_LOGS);
+        final long lastMealsSync = getLastSyncTimestamp(KEY_LAST_SYNC_MEALS);
+
+        Task<QuerySnapshot> routinesTask = queryIncremental(routines, lastRoutinesSync);
+        Task<QuerySnapshot> sessionsTask = queryIncremental(sessions, lastSessionsSync);
+        Task<QuerySnapshot> setLogsTask = queryIncremental(setLogs, lastSetLogsSync);
+        Task<QuerySnapshot> mealsTask = queryIncremental(meals, lastMealsSync);
+
+        // Aísla cada colección con Tasks.whenAllComplete para que un fallo parcial nunca bloquee a las demás
+        Tasks.whenAllComplete(routinesTask, sessionsTask, setLogsTask, mealsTask)
+                .addOnCompleteListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
+                    long syncStartMs = System.currentTimeMillis();
+                    CollectionSyncResult routinesResult = syncCollectionSafely(
+                            "routines", KEY_LAST_SYNC_ROUTINES, lastRoutinesSync, routinesTask,
+                            (snapshot, writes) -> mergeRoutines(snapshot, lastRoutinesSync == 0L, writes));
+
+                    CollectionSyncResult sessionsResult = syncCollectionSafely(
+                            "sessions", KEY_LAST_SYNC_SESSIONS, lastSessionsSync, sessionsTask,
+                            (snapshot, writes) -> mergeSessions(snapshot, lastSessionsSync == 0L, writes));
+
+                    CollectionSyncResult setLogsResult = syncCollectionSafely(
+                            "set_logs", KEY_LAST_SYNC_SET_LOGS, lastSetLogsSync, setLogsTask,
+                            (snapshot, writes) -> mergeSetLogs(snapshot, lastSetLogsSync == 0L, writes));
+
+                    CollectionSyncResult mealsResult = syncCollectionSafely(
+                            "meals", KEY_LAST_SYNC_MEALS, lastMealsSync, mealsTask,
+                            (snapshot, writes) -> mergeMeals(snapshot, lastMealsSync == 0L, writes));
+
+                    List<CollectionSyncResult> results = new ArrayList<>(4);
+                    results.add(routinesResult);
+                    results.add(sessionsResult);
+                    results.add(setLogsResult);
+                    results.add(mealsResult);
+
+                    List<Task<Void>> allWrites = new ArrayList<>();
+                    for (CollectionSyncResult r : results) {
+                        allWrites.addAll(r.writeTasks);
                     }
-                }))
-                .addOnFailureListener(this::finishSync);
+
+                    Tasks.whenAllComplete(allWrites).addOnCompleteListener(writeDone -> {
+                        Exception firstError = null;
+                        int succeededCollections = 0;
+
+                        for (CollectionSyncResult r : results) {
+                            Exception collectionError = r.readOrMergeError;
+                            if (collectionError == null) {
+                                for (Task<Void> writeTask : r.writeTasks) {
+                                    if (!writeTask.isSuccessful()) {
+                                        collectionError = writeTask.getException() != null
+                                                ? writeTask.getException()
+                                                : new IllegalStateException("Write failed in " + r.name);
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (collectionError == null) {
+                                succeededCollections++;
+                                long nextWatermark = computeNextWatermark(
+                                        r.previousWatermark,
+                                        r.maxRemoteUpdatedAt,
+                                        r.maxUploadedUpdatedAt,
+                                        syncStartMs
+                                );
+                                persistLastSyncTimestamp(r.prefKey, nextWatermark);
+                            } else {
+                                Log.e(TAG, "Isolated sync failure in collection '" + r.name + "'", collectionError);
+                                if (firstError == null) {
+                                    firstError = collectionError;
+                                }
+                            }
+                        }
+
+                        boolean allCollectionsSucceeded = succeededCollections == results.size();
+                        finishSync(firstError, allCollectionsSucceeded);
+                    });
+                }));
+    }
+
+    private interface CollectionMerger {
+        MergeStats merge(@NonNull QuerySnapshot snapshot, @NonNull List<Task<Void>> writes);
+    }
+
+    private CollectionSyncResult syncCollectionSafely(
+            String name,
+            String prefKey,
+            long previousWatermark,
+            Task<QuerySnapshot> fetchTask,
+            CollectionMerger merger
+    ) {
+        CollectionSyncResult result = new CollectionSyncResult(name, prefKey, previousWatermark);
+        if (!fetchTask.isSuccessful() || fetchTask.getResult() == null) {
+            result.readOrMergeError = fetchTask.getException() != null
+                    ? fetchTask.getException()
+                    : new IllegalStateException("Firestore query failed for " + name);
+            return result;
+        }
+        try {
+            MergeStats stats = merger.merge(fetchTask.getResult(), result.writeTasks);
+            result.maxRemoteUpdatedAt = stats.maxRemoteUpdatedAt;
+            result.maxUploadedUpdatedAt = stats.maxUploadedUpdatedAt;
+        } catch (Exception exception) {
+            result.readOrMergeError = exception;
+        }
+        return result;
+    }
+
+    private static Task<QuerySnapshot> queryIncremental(CollectionReference collection, long lastSyncMs) {
+        if (lastSyncMs > 0L) {
+            return collection.whereGreaterThan("updatedAt", lastSyncMs).get(Source.SERVER);
+        }
+        return collection.get(Source.SERVER);
+    }
+
+    private long getLastSyncTimestamp(String key) {
+        return Math.max(0L, syncPreferences.getLong(key, 0L));
+    }
+
+    private void persistLastSyncTimestamp(String key, long timestamp) {
+        if (timestamp > 0L) {
+            syncPreferences.edit().putLong(key, timestamp).apply();
+        }
+    }
+
+    /**
+     * Pure deterministic watermark calculation for incremental Firestore queries.
+     */
+    public static long computeNextWatermark(
+            long previousWatermark,
+            long maxRemoteUpdatedAt,
+            long maxUploadedUpdatedAt,
+            long nowMillis
+    ) {
+        long observedMax = Math.max(previousWatermark, Math.max(maxRemoteUpdatedAt, maxUploadedUpdatedAt));
+        if (observedMax > 0L) {
+            return observedMax;
+        }
+        return Math.max(1L, nowMillis - INITIAL_EMPTY_WATERMARK_MARGIN_MS);
     }
 
     private boolean isCloudSyncAllowed() {
         boolean isPro = Boolean.TRUE.equals(billingManager.getIsProUser().getValue());
-        boolean initialBackupComplete = syncPreferences.getBoolean("initial_backup_complete", false);
+        boolean initialBackupComplete = syncPreferences.getBoolean(KEY_INITIAL_BACKUP_COMPLETE, false);
         return EntitlementsManager.hasAccess(
                 EntitlementsManager.Feature.INITIAL_CLOUD_BACKUP,
                 isPro,
@@ -160,10 +290,19 @@ public final class FirebaseSyncManager {
         if (routinesListener != null) {
             return;
         }
-        routinesListener = routines.addSnapshotListener(this::onRemoteChange);
-        sessionsListener = sessions.addSnapshotListener(this::onRemoteChange);
-        setLogsListener = setLogs.addSnapshotListener(this::onRemoteChange);
-        mealsListener = meals.addSnapshotListener(this::onRemoteChange);
+        routinesListener = incrementalListenerQuery(routines, KEY_LAST_SYNC_ROUTINES)
+                .addSnapshotListener(this::onRemoteChange);
+        sessionsListener = incrementalListenerQuery(sessions, KEY_LAST_SYNC_SESSIONS)
+                .addSnapshotListener(this::onRemoteChange);
+        setLogsListener = incrementalListenerQuery(setLogs, KEY_LAST_SYNC_SET_LOGS)
+                .addSnapshotListener(this::onRemoteChange);
+        mealsListener = incrementalListenerQuery(meals, KEY_LAST_SYNC_MEALS)
+                .addSnapshotListener(this::onRemoteChange);
+    }
+
+    private Query incrementalListenerQuery(CollectionReference collection, String prefKey) {
+        long lastSync = getLastSyncTimestamp(prefKey);
+        return lastSync > 0L ? collection.whereGreaterThan("updatedAt", lastSync) : collection;
     }
 
     private synchronized void stopContinuousListeners() {
@@ -180,7 +319,7 @@ public final class FirebaseSyncManager {
     private void onRemoteChange(QuerySnapshot snapshot, Exception error) {
         if (error != null) {
             Log.e(TAG, "Continuous cloud synchronization listener failed.", error);
-        } else if (snapshot != null) {
+        } else if (snapshot != null && !snapshot.getDocumentChanges().isEmpty()) {
             syncAll(null);
         }
     }
@@ -191,7 +330,9 @@ public final class FirebaseSyncManager {
         }
     }
 
-    private void mergeRoutines(QuerySnapshot snapshot, List<Task<Void>> writes) {
+    private MergeStats mergeRoutines(QuerySnapshot snapshot, boolean isFullInitialSync,
+                                     List<Task<Void>> writes) {
+        MergeStats stats = new MergeStats();
         Map<String, RoutineEntity> localByUuid = new HashMap<>();
         for (RoutineEntity local : database.routineDao().getAllForSync()) {
             localByUuid.put(local.uuid, local);
@@ -201,12 +342,14 @@ public final class FirebaseSyncManager {
         for (DocumentSnapshot document : snapshot.getDocuments()) {
             RoutineEntity remote = document.toObject(RoutineEntity.class);
             if (remote == null) {
-                throw invalidDocument("routine", document.getId());
+                Log.w(TAG, "Skipping invalid routine document: " + document.getId());
+                continue;
             }
             remote.uuid = document.getId();
             remote.isSynced = true;
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+            stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
 
             RoutineEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
@@ -216,18 +359,23 @@ public final class FirebaseSyncManager {
                 database.routineDao().updateFromSync(remote);
             } else {
                 writeRoutine(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
 
         for (RoutineEntity local : localByUuid.values()) {
-            if (!remoteUuids.contains(local.uuid)) {
+            if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeRoutine(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
+        return stats;
     }
 
-    private void mergeSessions(QuerySnapshot snapshot, List<Task<Void>> writes) {
+    private MergeStats mergeSessions(QuerySnapshot snapshot, boolean isFullInitialSync,
+                                     List<Task<Void>> writes) {
+        MergeStats stats = new MergeStats();
         Map<String, WorkoutSessionEntity> localByUuid = new HashMap<>();
         for (WorkoutSessionEntity local : database.workoutSessionDao().getAllForSync()) {
             localByUuid.put(local.uuid, local);
@@ -237,12 +385,15 @@ public final class FirebaseSyncManager {
         for (DocumentSnapshot document : snapshot.getDocuments()) {
             WorkoutSessionEntity remote = document.toObject(WorkoutSessionEntity.class);
             if (remote == null) {
-                throw invalidDocument("session", document.getId());
+                Log.w(TAG, "Skipping invalid session document: " + document.getId());
+                continue;
             }
             remote.uuid = document.getId();
             remote.isSynced = true;
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+            stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
+
             RoutineEntity routine = remote.routineUuid == null
                     ? null
                     : database.routineDao().getByUuid(remote.routineUuid);
@@ -256,18 +407,23 @@ public final class FirebaseSyncManager {
                 database.workoutSessionDao().updateFromSync(remote);
             } else {
                 writeSession(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
 
         for (WorkoutSessionEntity local : localByUuid.values()) {
-            if (!remoteUuids.contains(local.uuid)) {
+            if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeSession(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
+        return stats;
     }
 
-    private void mergeSetLogs(QuerySnapshot snapshot, List<Task<Void>> writes) {
+    private MergeStats mergeSetLogs(QuerySnapshot snapshot, boolean isFullInitialSync,
+                                    List<Task<Void>> writes) {
+        MergeStats stats = new MergeStats();
         Map<String, SetLogEntity> localByUuid = new HashMap<>();
         for (SetLogEntity local : database.setLogDao().getAllForSync()) {
             localByUuid.put(local.uuid, local);
@@ -277,7 +433,8 @@ public final class FirebaseSyncManager {
         for (DocumentSnapshot document : snapshot.getDocuments()) {
             SetLogEntity remote = document.toObject(SetLogEntity.class);
             if (remote == null) {
-                throw invalidDocument("set log", document.getId());
+                Log.w(TAG, "Skipping invalid set log document: " + document.getId());
+                continue;
             }
             remote.uuid = document.getId();
             remote.setType = SetType.fromValue(remote.setType).name();
@@ -285,13 +442,15 @@ public final class FirebaseSyncManager {
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
 
-            WorkoutSessionEntity session = database.workoutSessionDao().getByUuid(remote.sessionUuid);
+            WorkoutSessionEntity session = remote.sessionUuid == null
+                    ? null
+                    : database.workoutSessionDao().getByUuid(remote.sessionUuid);
             if (session == null) {
-                throw new IllegalStateException(
-                        "Firestore set log " + document.getId() + " has no matching session."
-                );
+                Log.w(TAG, "Skipping orphaned Firestore set log without matching session: " + document.getId());
+                continue;
             }
             remote.sessionId = session.id;
+            stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
 
             SetLogEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
@@ -301,18 +460,23 @@ public final class FirebaseSyncManager {
                 database.setLogDao().updateFromSync(remote);
             } else {
                 writeSetLog(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
 
         for (SetLogEntity local : localByUuid.values()) {
-            if (!remoteUuids.contains(local.uuid)) {
+            if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeSetLog(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
+        return stats;
     }
 
-    private void mergeMeals(QuerySnapshot snapshot, List<Task<Void>> writes) {
+    private MergeStats mergeMeals(QuerySnapshot snapshot, boolean isFullInitialSync,
+                                  List<Task<Void>> writes) {
+        MergeStats stats = new MergeStats();
         Map<String, MealLogEntity> localByUuid = new HashMap<>();
         for (MealLogEntity local : database.mealLogDao().getAllForSync()) {
             localByUuid.put(local.uuid, local);
@@ -322,21 +486,26 @@ public final class FirebaseSyncManager {
         for (DocumentSnapshot document : snapshot.getDocuments()) {
             MealLogEntity remote = document.toObject(MealLogEntity.class);
             if (remote == null) {
-                throw invalidDocument("meal", document.getId());
+                Log.w(TAG, "Skipping invalid meal document: " + document.getId());
+                continue;
             }
             try {
                 remote.mealType = MealType.valueOf(remote.mealType).name();
             } catch (IllegalArgumentException | NullPointerException exception) {
-                throw invalidDocument("meal", document.getId());
+                Log.w(TAG, "Skipping meal with invalid mealType: " + document.getId());
+                continue;
             }
             if (remote.foodName == null || !Double.isFinite(remote.calories)
                     || !Double.isFinite(remote.proteinGrams) || !Double.isFinite(remote.carbsGrams)
                     || !Double.isFinite(remote.fatGrams)) {
-                throw invalidDocument("meal", document.getId());
+                Log.w(TAG, "Skipping meal with invalid macro values: " + document.getId());
+                continue;
             }
             remote.uuid = document.getId();
             remote.isSynced = true;
+            remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+            stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
 
             MealLogEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
@@ -346,15 +515,18 @@ public final class FirebaseSyncManager {
                 database.mealLogDao().updateFromSync(remote);
             } else {
                 writeMeal(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
 
         for (MealLogEntity local : localByUuid.values()) {
-            if (!remoteUuids.contains(local.uuid)) {
+            if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeMeal(local, writes);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
+        return stats;
     }
 
     private void writeRoutine(RoutineEntity entity, List<Task<Void>> writes) {
@@ -429,18 +601,12 @@ public final class FirebaseSyncManager {
                 AppDatabase.databaseWriteExecutor.execute(markSynced));
     }
 
-    private static IllegalStateException invalidDocument(String type, String id) {
-        return new IllegalStateException(
-                "Firestore returned an invalid " + type + " document: " + id
-        );
-    }
-
-    private void finishSync(@Nullable Exception error) {
-        if (error == null && !syncPreferences.getBoolean("initial_backup_complete", false)) {
-            syncPreferences.edit().putBoolean("initial_backup_complete", true).apply();
+    private void finishSync(@Nullable Exception error, boolean allCollectionsSucceeded) {
+        if (allCollectionsSucceeded && !syncPreferences.getBoolean(KEY_INITIAL_BACKUP_COMPLETE, false)) {
+            syncPreferences.edit().putBoolean(KEY_INITIAL_BACKUP_COMPLETE, true).apply();
         }
         if (error != null) {
-            Log.e(TAG, "Firebase synchronization failed.", error);
+            Log.e(TAG, "Firebase synchronization completed with partial/full error.", error);
         }
 
         List<Consumer<Exception>> completedCallbacks;
@@ -459,6 +625,28 @@ public final class FirebaseSyncManager {
         }
         if (runAgain) {
             syncAll(null);
+        }
+    }
+
+    private static final class MergeStats {
+        long maxRemoteUpdatedAt = 0L;
+        long maxUploadedUpdatedAt = 0L;
+    }
+
+    private static final class CollectionSyncResult {
+        final String name;
+        final String prefKey;
+        final long previousWatermark;
+        final List<Task<Void>> writeTasks = new ArrayList<>();
+        long maxRemoteUpdatedAt = 0L;
+        long maxUploadedUpdatedAt = 0L;
+        @Nullable
+        Exception readOrMergeError;
+
+        CollectionSyncResult(String name, String prefKey, long previousWatermark) {
+            this.name = name;
+            this.prefKey = prefKey;
+            this.previousWatermark = previousWatermark;
         }
     }
 }

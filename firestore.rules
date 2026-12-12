@@ -2,10 +2,20 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId}/{collection}/{documentId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId
-        && collection in ['routines', 'sessions', 'set_logs'];
+    match /users/{userId}/routines/{documentId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/sessions/{documentId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/set_logs/{documentId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/meals/{documentId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
 }

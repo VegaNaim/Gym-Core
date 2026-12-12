@@ -25,7 +25,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="center"
+            android:gravity="start"
             android:orientation="vertical">
 
             <LinearLayout
@@ -68,6 +68,31 @@
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnShareAnalytics"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/analytics_export_report_btn"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_secondary_text"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:icon="@drawable/ic_share"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="16dp"
+            app:iconTint="@color/text_primary"
+            app:strokeColor="@color/btn_secondary_stroke"
+            app:strokeWidth="1dp" />
 
     </LinearLayout>
 

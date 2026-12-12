@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="168dp"
+    android:viewportWidth="200"
+    android:viewportHeight="140">
+
+    <!-- Subtle dark scrim around reticle for crisp contrast over any food photo -->
+    <path
+        android:fillAlpha="0.22"
+        android:fillColor="#09090B"
+        android:pathData="M0,0H200V140H0Z" />
+
+    <!-- Pulsing corner brackets & center viewfinder -->
+    <group
+        android:name="reticle_group"
+        android:pivotX="100"
+        android:pivotY="70"
+        android:scaleX="1"
+        android:scaleY="1">
+
+        <!-- Top-left corner bracket -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M24,42V26C24,22.7 26.7,20 30,20H46"
+            android:strokeWidth="3.2"
+            android:strokeColor="#FAFAFA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Top-right corner bracket -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M154,20H170C173.3,20 176,22.7 176,26V42"
+            android:strokeWidth="3.2"
+            android:strokeColor="#FAFAFA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Bottom-left corner bracket -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M24,98V114C24,117.3 26.7,120 30,120H46"
+            android:strokeWidth="3.2"
+            android:strokeColor="#FAFAFA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Bottom-right corner bracket -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M154,120H170C173.3,120 176,117.3 176,114V98"
+            android:strokeWidth="3.2"
+            android:strokeColor="#FAFAFA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Center focus reticle -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M100,60V65M100,75V80M90,70H95M105,70H110"
+            android:strokeAlpha="0.85"
+            android:strokeWidth="2"
+            android:strokeColor="#34D399"
+            android:strokeLineCap="round" />
+    </group>
+
+    <!-- Animated scanning laser beam -->
+    <group
+        android:name="laser_group"
+        android:translateY="-42">
+        <path
+            android:fillAlpha="0.24"
+            android:fillColor="#34D399"
+            android:pathData="M28,64H172V76H28Z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M28,70H172"
+            android:strokeWidth="2.6"
+            android:strokeColor="#34D399"
+            android:strokeLineCap="round" />
+    </group>
+
+</vector>

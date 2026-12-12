@@ -34,6 +34,7 @@ import com.gymcore.app.R;
 import com.gymcore.app.WorkoutActivity;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.models.Routine;
+import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -75,10 +76,11 @@ public class WorkoutFragment extends Fragment {
         Button btnNewRoutine = view.findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = view.findViewById(R.id.btnFreeSession);
         Button btnExploreRoutines = view.findViewById(R.id.btnExploreRoutines);
+        Button btnImportRoutineLink = view.findViewById(R.id.btnImportRoutineLink);
         Button btnSignOut = view.findViewById(R.id.btnSignOut);
 
         UiHelper.attachPressAnimation(btnLanguage, btnToggleUnit, btnNewRoutine,
-                btnFreeSession, btnExploreRoutines, btnSignOut);
+                btnFreeSession, btnExploreRoutines, btnImportRoutineLink, btnSignOut);
 
         if (btnLanguage != null) {
             btnLanguage.setText(LocaleHelper.getShortLabel(requireContext()));
@@ -121,6 +123,15 @@ public class WorkoutFragment extends Fragment {
                 ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
                         requireContext(), R.anim.slide_in_right, R.anim.slide_out_left);
                 startActivity(intent, options.toBundle());
+            });
+        }
+
+        if (btnImportRoutineLink != null) {
+            btnImportRoutineLink.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).showImportLinkDialog();
+                }
             });
         }
 
@@ -581,16 +592,39 @@ public class WorkoutFragment extends Fragment {
             tvTitle.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
             tvTitle.setTextSize(16f);
             tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
-            tvTitle.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-            ));
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            titleParams.setMargins(0, 0, dp(8), 0);
+            tvTitle.setLayoutParams(titleParams);
             tvTitle.setContentDescription(getString(R.string.cd_edit_routine_name, routine.name));
             tvTitle.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
                 showEditRoutineNameDialog(routine.id, routine.name, tvTitle);
             });
+
+            MaterialButton btnShareRoutine = new MaterialButton(context);
+            btnShareRoutine.setText("");
+            btnShareRoutine.setContentDescription(getString(R.string.cd_share_routine, routine.name));
+            btnShareRoutine.setIconResource(R.drawable.ic_share);
+            btnShareRoutine.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+            btnShareRoutine.setIconPadding(0);
+            btnShareRoutine.setIconSize(dp(18));
+            btnShareRoutine.setIconTint(ContextCompat.getColorStateList(context, R.color.text_primary));
+            btnShareRoutine.setInsetTop(0);
+            btnShareRoutine.setInsetBottom(0);
+            btnShareRoutine.setMinWidth(0);
+            btnShareRoutine.setMinHeight(0);
+            btnShareRoutine.setPadding(0, 0, 0, 0);
+            btnShareRoutine.setCornerRadius(dp(10));
+            btnShareRoutine.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+            btnShareRoutine.setStrokeColorResource(R.color.btn_secondary_stroke);
+            btnShareRoutine.setStrokeWidth(dp(1));
+            btnShareRoutine.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+            UiHelper.attachPressAnimation(btnShareRoutine);
+            btnShareRoutine.setOnClickListener(v -> openShareRoutineSheet(routine));
+
             headerRow.addView(tvTitle);
+            headerRow.addView(btnShareRoutine);
             card.addView(headerRow);
 
             LinearLayout exercisesList = new LinearLayout(context);
@@ -702,6 +736,19 @@ public class WorkoutFragment extends Fragment {
         params.setMargins(marginStart, 0, marginEnd, 0);
         button.setLayoutParams(params);
         return button;
+    }
+
+    private void openShareRoutineSheet(Routine routine) {
+        List<ShareLinkCodec.SharedExercise> sharedExercises = new ArrayList<>();
+        for (String name : routine.exerciseNames) {
+            sharedExercises.add(new ShareLinkCodec.SharedExercise(name, 3, 90));
+        }
+        ShareLinkCodec.SharePayload payload = ShareLinkCodec.SharePayload.forRoutine(
+                routine.name, routine.notes != null ? routine.notes : "", sharedExercises);
+        String subtitle = getString(R.string.share_subtitle_routine,
+                routine.name, sharedExercises.size());
+        ShareActionBottomSheet.newInstance(payload, subtitle, null, null)
+                .show(getChildFragmentManager(), "share_routine_sheet");
     }
 
     private void launchWorkout(Long routineId, String sessionName, ArrayList<String> exercises) {

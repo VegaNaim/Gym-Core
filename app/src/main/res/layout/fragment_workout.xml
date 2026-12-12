@@ -170,23 +170,58 @@
             app:cornerRadius="12dp" />
     </LinearLayout>
 
-    <!-- Explorar rutinas precargadas -->
-    <Button
-        android:id="@+id/btnExploreRoutines"
+    <!-- Explorar rutinas precargadas e Importar desde enlace -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:insetTop="0dp"
-        android:insetBottom="0dp"
-        android:text="@string/workout_explore_routines"
-        android:textAllCaps="false"
-        android:textColor="@color/btn_secondary_text"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        app:backgroundTint="@color/btn_secondary_bg"
-        app:cornerRadius="12dp"
-        app:strokeColor="@color/btn_secondary_stroke"
-        app:strokeWidth="1dp" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnExploreRoutines"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.15"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="@string/workout_explore_routines"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_secondary_text"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/btn_secondary_stroke"
+            app:strokeWidth="1dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnImportRoutineLink"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="0.95"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/workout_import_link"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_secondary_text"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:icon="@drawable/ic_link"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="17dp"
+            app:iconTint="@color/text_primary"
+            app:strokeColor="@color/btn_secondary_stroke"
+            app:strokeWidth="1dp" />
+    </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"

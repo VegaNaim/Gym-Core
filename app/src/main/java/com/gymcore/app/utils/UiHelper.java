@@ -76,6 +76,8 @@ public class UiHelper {
             );
             return WindowInsetsCompat.CONSUMED;
         });
+
+        HapticFeedbackHelper.enableGlobalTouchHaptics(rootView);
     }
 
     public static void enableSmoothLayoutTransitions(ViewGroup container) {
@@ -100,9 +102,11 @@ public class UiHelper {
             if (view == null) {
                 continue;
             }
+            view.setTag(R.id.tag_global_haptic_attached, Boolean.TRUE);
             view.setOnTouchListener((v, event) -> {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
+                    HapticFeedbackHelper.triggerTouchFeedback(v);
                     v.animate()
                             .scaleX(0.96f)
                             .scaleY(0.96f)
@@ -155,6 +159,9 @@ public class UiHelper {
     }
 
     public static void vibrateClick(Context context) {
+        if (HapticFeedbackHelper.wasRecentTouchHaptic(220L)) {
+            return;
+        }
         triggerVibration(context, 22, 130);
     }
 

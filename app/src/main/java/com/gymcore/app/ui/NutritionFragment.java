@@ -35,6 +35,8 @@ import com.gymcore.app.R;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.models.NutritionGoals;
+import com.gymcore.app.share.ShareLinkCodec;
+import com.gymcore.app.ui.view.MacroRingView;
 import com.gymcore.app.util.NutritionCalculator;
 import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -58,6 +60,10 @@ public class NutritionFragment extends Fragment {
     private ProgressBar proteinProgress;
     private ProgressBar carbsProgress;
     private ProgressBar fatProgress;
+    private MacroRingView macroRingDaily;
+    private TextView dailyProteinPctView;
+    private TextView dailyCarbsPctView;
+    private TextView dailyFatPctView;
     private LinearLayout mealsContainer;
     private long selectedDate = System.currentTimeMillis();
     private List<MealLogEntity> meals = new ArrayList<>();
@@ -116,6 +122,10 @@ public class NutritionFragment extends Fragment {
         proteinProgress = view.findViewById(R.id.progressProtein);
         carbsProgress = view.findViewById(R.id.progressCarbs);
         fatProgress = view.findViewById(R.id.progressFat);
+        macroRingDaily = view.findViewById(R.id.macroRingDaily);
+        dailyProteinPctView = view.findViewById(R.id.tvDailyProteinPct);
+        dailyCarbsPctView = view.findViewById(R.id.tvDailyCarbsPct);
+        dailyFatPctView = view.findViewById(R.id.tvDailyFatPct);
         mealsContainer = view.findViewById(R.id.layoutMeals);
         UiHelper.enableSmoothLayoutTransitions(mealsContainer);
 
@@ -141,9 +151,10 @@ public class NutritionFragment extends Fragment {
         Button btnToday = view.findViewById(R.id.btnToday);
         Button btnYesterday = view.findViewById(R.id.btnYesterday);
         Button btnEditGoals = view.findViewById(R.id.btnEditGoals);
+        Button btnShareNutrition = view.findViewById(R.id.btnShareNutrition);
         Button btnScanMealAi = view.findViewById(R.id.btnScanMealAi);
         UiHelper.attachPressAnimation(btnPrev, btnNext, btnToday, btnYesterday,
-                btnEditGoals, btnScanMealAi);
+                btnEditGoals, btnShareNutrition, btnScanMealAi);
 
         btnPrev.setOnClickListener(v -> changeSelectedDate(-1));
         btnNext.setOnClickListener(v -> changeSelectedDate(1));
@@ -151,12 +162,32 @@ public class NutritionFragment extends Fragment {
         btnYesterday.setOnClickListener(v -> selectRelativeDay(-1));
         selectedDateView.setOnClickListener(v -> showDatePicker());
         btnEditGoals.setOnClickListener(v -> showGoalsDialog());
+        if (btnShareNutrition != null) {
+            btnShareNutrition.setOnClickListener(v -> openShareNutritionSheet());
+        }
         if (btnScanMealAi != null) {
             btnScanMealAi.setOnClickListener(v -> {
                 UiHelper.vibrateClick(requireContext());
                 showPhotoSourcePicker();
             });
         }
+    }
+
+    private void openShareNutritionSheet() {
+        NutritionCalculator.Totals totals = NutritionCalculator.calculateDailyTotals(meals);
+        List<ShareLinkCodec.SharedMeal> sharedMeals = new ArrayList<>();
+        for (MealLogEntity m : meals) {
+            sharedMeals.add(new ShareLinkCodec.SharedMeal(
+                    m.mealType, m.foodName, m.calories, m.proteinGrams, m.carbsGrams, m.fatGrams));
+        }
+        String dateLabel = selectedDateView != null ? selectedDateView.getText().toString() : "";
+        ShareLinkCodec.SharePayload payload = ShareLinkCodec.SharePayload.forNutrition(
+                dateLabel, totals.calories, totals.proteinGrams,
+                totals.carbsGrams, totals.fatGrams, sharedMeals);
+        String subtitle = getString(R.string.share_subtitle_nutrition,
+                dateLabel, Math.round(totals.calories), sharedMeals.size());
+        ShareActionBottomSheet.newInstance(payload, subtitle, goals, null)
+                .show(getChildFragmentManager(), "share_nutrition_sheet");
     }
 
     private void showPhotoSourcePicker() {
@@ -271,6 +302,28 @@ public class NutritionFragment extends Fragment {
                 totals.carbsGrams, goals.carbsGrams, " g");
         updateProgress(fatProgressView, fatProgress, getString(R.string.nutrition_fat),
                 totals.fatGrams, goals.fatGrams, " g");
+
+        if (macroRingDaily != null) {
+            macroRingDaily.setMacros(
+                    totals.proteinGrams, totals.carbsGrams, totals.fatGrams, totals.calories, true);
+            MacroRingView.MacroPercentages pct = MacroRingView.computePercentages(
+                    totals.proteinGrams, totals.carbsGrams, totals.fatGrams);
+            if (dailyProteinPctView != null) {
+                dailyProteinPctView.setText(getString(R.string.macro_ring_legend_format,
+                        getString(R.string.nutrition_protein), pct.proteinPercent,
+                        formatNumber(totals.proteinGrams)));
+            }
+            if (dailyCarbsPctView != null) {
+                dailyCarbsPctView.setText(getString(R.string.macro_ring_legend_format,
+                        getString(R.string.nutrition_carbs), pct.carbsPercent,
+                        formatNumber(totals.carbsGrams)));
+            }
+            if (dailyFatPctView != null) {
+                dailyFatPctView.setText(getString(R.string.macro_ring_legend_format,
+                        getString(R.string.nutrition_fat), pct.fatPercent,
+                        formatNumber(totals.fatGrams)));
+            }
+        }
     }
 
     private void updateProgress(TextView label, ProgressBar bar, String title, double consumed,

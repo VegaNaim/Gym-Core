@@ -17,6 +17,9 @@ public interface SetLogDao {
     @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId ORDER BY set_number ASC, id ASC")
     LiveData<List<SetLogEntity>> observeForSession(long sessionId);
 
+    @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId ORDER BY id ASC")
+    List<SetLogEntity> getForSessionSync(long sessionId);
+
     @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId AND LOWER(exercise_name) = LOWER(:exerciseName) ORDER BY set_number ASC, id ASC")
     LiveData<List<SetLogEntity>> observeForExercise(long sessionId, String exerciseName);
 
@@ -59,6 +62,9 @@ public interface SetLogDao {
 
     @Query("UPDATE set_logs SET weight_kg = :weightKg, reps = :reps, set_number = :setNumber, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void update(long id, double weightKg, int reps, int setNumber, long updatedAt);
+
+    @Query("UPDATE set_logs SET weight_kg = :weightKg, reps = :reps, set_number = :setNumber, notes = :notes, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateWithNotes(long id, double weightKg, int reps, int setNumber, String notes, long updatedAt);
 
     @Query("UPDATE set_logs SET set_type = :setType, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void updateSetType(long id, String setType, long updatedAt);

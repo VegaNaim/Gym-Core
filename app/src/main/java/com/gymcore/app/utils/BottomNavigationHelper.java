@@ -54,9 +54,9 @@ public final class BottomNavigationHelper {
             0xFFFBBF24  // Pro (Dorado)
     };
 
-    private static final int LIGHT_INACTIVE_COLOR = 0xFF52525B;
+    private static final int LIGHT_INACTIVE_COLOR = 0xFF71717A;
     private static final int DARK_INACTIVE_COLOR = 0xFF71717A;
-    private static final int PILL_ALPHA_12_PERCENT = 31; // ~12% de 255
+    private static final int PILL_ALPHA_14_PERCENT = 36; // ~14% de 255
 
     private BottomNavigationHelper() {}
 
@@ -119,7 +119,7 @@ public final class BottomNavigationHelper {
                     int blendedAccent = ColorUtils.blendARGB(
                             activeColors[position], activeColors[position + 1], positionOffset);
                     navigation.setItemActiveIndicatorColor(ColorStateList.valueOf(
-                            ColorUtils.setAlphaComponent(blendedAccent, PILL_ALPHA_12_PERCENT)));
+                            ColorUtils.setAlphaComponent(blendedAccent, PILL_ALPHA_14_PERCENT)));
                 }
             }
 
@@ -216,8 +216,8 @@ public final class BottomNavigationHelper {
         );
         navigation.setItemTextColor(textColors);
 
-        // Píldora suave semitransparente (12% del color de acento activo)
-        int pillColor = ColorUtils.setAlphaComponent(activeTabColor, PILL_ALPHA_12_PERCENT);
+        // Píldora suave semitransparente (14% del color de acento activo)
+        int pillColor = ColorUtils.setAlphaComponent(activeTabColor, PILL_ALPHA_14_PERCENT);
         navigation.setItemActiveIndicatorColor(ColorStateList.valueOf(pillColor));
 
         // Íconos tintados explícitamente por estado sin depender del tint global

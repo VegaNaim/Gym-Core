@@ -1,0 +1,178 @@
+package com.gymcore.app.export;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import com.gymcore.app.models.AnalyticsData;
+import com.gymcore.app.models.NutritionGoals;
+import com.gymcore.app.share.ShareLinkCodec;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+public class ReportExportManagerTest {
+
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
+
+    @Test
+    public void generatesValidMultiSheetRoutineXlsxAndPdfWithXmlSpecialChars() throws Exception {
+        ShareLinkCodec.SharePayload routine = ShareLinkCodec.SharePayload.forRoutine(
+                "Push & Pull <Pro>",
+                "RPE 8-9 & control excéntrico",
+                Arrays.asList(
+                        new ShareLinkCodec.SharedExercise("Press banca & mancuernas", 4, 120),
+                        new ShareLinkCodec.SharedExercise("Remo con barra", 4, 90)
+                )
+        );
+
+        File xlsx = tempFolder.newFile("routine.xlsx");
+        ReportExportManager.writePayloadXlsx(xlsx, routine, null, null, false);
+        Map<String, String> entries = readAndValidateXlsx(xlsx, 2);
+
+        assertTrue(entries.get("xl/worksheets/sheet1.xml").contains("Push &amp; Pull &lt;Pro&gt;"));
+        assertTrue(entries.get("xl/worksheets/sheet1.xml").contains("Press banca &amp; mancuernas"));
+        assertTrue(entries.get("xl/worksheets/sheet2.xml").contains("Remo con barra"));
+
+        File pdf = tempFolder.newFile("routine.pdf");
+        ReportExportManager.writePayloadPdf(pdf, routine, null, null, false);
+        assertValidPdf(pdf, "Press banca");
+    }
+
+    @Test
+    public void generatesValidMultiSheetNutritionXlsxAndPdfWithGoals() throws Exception {
+        ShareLinkCodec.SharePayload nutrition = ShareLinkCodec.SharePayload.forNutrition(
+                "12/12/2026", 1980.0, 162.5, 210.0, 54.0,
+                Arrays.asList(
+                        new ShareLinkCodec.SharedMeal("DESAYUNO", "Avena con proteína", 460, 35.0, 58.0, 9.5),
+                        new ShareLinkCodec.SharedMeal("COMIDA", "Salmón con arroz y aguacate", 690, 46.0, 62.0, 26.5)
+                )
+        );
+        NutritionGoals goals = new NutritionGoals(2200, 170, 240, 65);
+
+        File xlsx = tempFolder.newFile("nutrition.xlsx");
+        ReportExportManager.writePayloadXlsx(xlsx, nutrition, goals, null, true);
+        Map<String, String> entries = readAndValidateXlsx(xlsx, 2);
+
+        assertTrue(entries.get("xl/worksheets/sheet1.xml").contains("1980"));
+        assertTrue(entries.get("xl/worksheets/sheet1.xml").contains("2200"));
+        assertTrue(entries.get("xl/worksheets/sheet2.xml").contains("Salmón con arroz y aguacate"));
+
+        File pdf = tempFolder.newFile("nutrition.pdf");
+        ReportExportManager.writePayloadPdf(pdf, nutrition, goals, null, true);
+        assertValidPdf(pdf, "1980 kcal");
+    }
+
+    @Test
+    public void generatesValidMultiSheetAnalyticsAndPrReports() throws Exception {
+        AnalyticsData.SessionVolume v1 = new AnalyticsData.SessionVolume();
+        v1.date = "10/12/2026";
+        v1.volumeKg = 9200.0;
+        AnalyticsData.SessionVolume v2 = new AnalyticsData.SessionVolume();
+        v2.date = "12/12/2026";
+        v2.volumeKg = 10450.0;
+
+        ShareLinkCodec.SharePayload analytics = ShareLinkCodec.SharePayload.forAnalytics(
+                "Semana", 2, 19650.0, "KG",
+                Collections.singletonList(
+                        new ShareLinkCodec.SharedExerciseSummary(
+                                "Press de banca", 100.0, 116.7, 4, "12/12/2026")
+                )
+        );
+
+        File xlsx = tempFolder.newFile("analytics.xlsx");
+        ReportExportManager.writePayloadXlsx(xlsx, analytics, null, Arrays.asList(v1, v2), false);
+        Map<String, String> entries = readAndValidateXlsx(xlsx, 2);
+
+        assertTrue(entries.get("xl/worksheets/sheet1.xml").contains("Press de banca"));
+        assertTrue(entries.get("xl/worksheets/sheet2.xml").contains("10450"));
+
+        File pdf = tempFolder.newFile("analytics.pdf");
+        ReportExportManager.writePayloadPdf(pdf, analytics, null, Arrays.asList(v1, v2), false);
+        assertValidPdf(pdf, "Press de banca");
+
+        ShareLinkCodec.SharePayload pr = ShareLinkCodec.SharePayload.forPr(
+                "Peso muerto", 180.0, 3, 198.0, "KG", "12/12/2026");
+        File prXlsx = tempFolder.newFile("pr.xlsx");
+        ReportExportManager.writePayloadXlsx(prXlsx, pr, null, null, false);
+        readAndValidateXlsx(prXlsx, 1);
+
+        File prPdf = tempFolder.newFile("pr.pdf");
+        ReportExportManager.writePayloadPdf(prPdf, pr, null, null, false);
+        assertValidPdf(prPdf, "Peso muerto");
+    }
+
+    private static Map<String, String> readAndValidateXlsx(File xlsxFile, int expectedSheets)
+            throws Exception {
+        assertTrue("XLSX file missing", xlsxFile.exists());
+        assertTrue("XLSX file empty", xlsxFile.length() > 500);
+
+        Map<String, String> contents = new HashMap<>();
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setNamespaceAware(true);
+
+        try (ZipFile zip = new ZipFile(xlsxFile)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                try (InputStream in = zip.getInputStream(entry)) {
+                    byte[] bytes = readAllBytes(in);
+                    String xml = new String(bytes, StandardCharsets.UTF_8);
+                    contents.put(entry.getName(), xml);
+                    // Parse every XML entry to guarantee strict well-formedness for Excel / Sheets
+                    dbf.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
+                }
+            }
+        }
+
+        assertNotNull(contents.get("[Content_Types].xml"));
+        assertNotNull(contents.get("_rels/.rels"));
+        assertNotNull(contents.get("xl/workbook.xml"));
+        assertNotNull(contents.get("xl/_rels/workbook.xml.rels"));
+        assertNotNull(contents.get("xl/styles.xml"));
+        for (int i = 1; i <= expectedSheets; i++) {
+            assertNotNull("Missing sheet " + i, contents.get("xl/worksheets/sheet" + i + ".xml"));
+        }
+        assertEquals(5 + expectedSheets, contents.size());
+        return contents;
+    }
+
+    private static void assertValidPdf(File pdfFile, String expectedContentSnippet) throws Exception {
+        assertTrue("PDF file missing", pdfFile.exists());
+        byte[] bytes = Files.readAllBytes(pdfFile.toPath());
+        assertTrue("PDF too small", bytes.length > 200);
+        String text = new String(bytes, StandardCharsets.ISO_8859_1);
+        assertTrue("Missing %PDF- header", text.startsWith("%PDF-"));
+        assertTrue("Missing /Type /Page", text.contains("/Type /Page"));
+        assertTrue("Missing expected snippet: " + expectedContentSnippet,
+                text.contains(expectedContentSnippet));
+        assertTrue("Missing %%EOF trailer", text.trim().endsWith("%%EOF"));
+    }
+
+    private static byte[] readAllBytes(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            baos.write(buf, 0, n);
+        }
+        return baos.toByteArray();
+    }
+}

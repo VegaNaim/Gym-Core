@@ -20,6 +20,7 @@ import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ProductDetails;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.gymcore.app.BuildConfig;
+import com.gymcore.app.MainActivity;
 import com.gymcore.app.R;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.util.BackupManager;
@@ -79,6 +80,7 @@ public class ProFragment extends Fragment {
         tvBillingStatus = view.findViewById(R.id.tvBillingStatus);
         Button btnRestore = view.findViewById(R.id.btnRestorePurchases);
         Button btnBackups = view.findViewById(R.id.btnOpenBackups);
+        Button btnImportSharedLink = view.findViewById(R.id.btnImportSharedLink);
         Button btnChangeLanguage = view.findViewById(R.id.btnChangeLanguage);
 
         if (btnChangeLanguage != null) {
@@ -90,11 +92,19 @@ public class ProFragment extends Fragment {
             });
         }
 
-        UiHelper.attachPressAnimation(btnChangeLanguage, btnBackups, btnMonthly, btnYearly, btnRestore);
+        UiHelper.attachPressAnimation(btnChangeLanguage, btnBackups, btnImportSharedLink,
+                btnMonthly, btnYearly, btnRestore);
 
         btnMonthly.setEnabled(false);
         btnYearly.setEnabled(false);
         btnBackups.setOnClickListener(v -> showBackupOptions());
+        if (btnImportSharedLink != null) {
+            btnImportSharedLink.setOnClickListener(v -> {
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).showImportLinkDialog();
+                }
+            });
+        }
         btnRestore.setOnClickListener(v -> billingManager.restorePurchases());
         btnMonthly.setOnClickListener(v -> billingManager.launchSubscriptionPurchase(
                 requireActivity(), "gymcore_pro_monthly"));
@@ -160,7 +170,7 @@ public class ProFragment extends Fragment {
         new AlertDialog.Builder(context)
                 .setTitle(R.string.pro_backup_done_title)
                 .setMessage(getString(R.string.pro_backup_done_message,
-                        summary.routines, summary.sessions))
+                        summary.routines, summary.sessions, summary.meals))
                 .setPositiveButton(R.string.common_ok, null)
                 .show();
     }

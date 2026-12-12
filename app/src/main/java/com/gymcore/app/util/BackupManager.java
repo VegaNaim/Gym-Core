@@ -5,6 +5,8 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
@@ -34,9 +36,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class BackupManager {
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
     private static final String CSV_HEADER =
             "fecha,rutina,ejercicio,serie,tipo_serie,peso_kg,repeticiones,volumen_kg,notas";
+    private static final String MEALS_CSV_HEADER =
+            "fecha,comida,alimento,calorias,proteina_g,carbohidratos_g,grasas_g";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
 
     private final Application application;
@@ -57,7 +61,8 @@ public final class BackupManager {
                              new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
                     writer.write(serializeJson(snapshot));
                 }
-                postResult(listener, new Summary(snapshot.routines.size(), snapshot.sessions.size()), null);
+                postResult(listener, new Summary(
+                        snapshot.routines.size(), snapshot.sessions.size(), snapshot.meals.size()), null);
             } catch (Exception exception) {
                 postResult(listener, null, exception);
             }
@@ -73,7 +78,8 @@ public final class BackupManager {
                              new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
                     writer.write(serializeCsv(snapshot));
                 }
-                postResult(listener, new Summary(snapshot.routines.size(), snapshot.sessions.size()), null);
+                postResult(listener, new Summary(
+                        snapshot.routines.size(), snapshot.sessions.size(), snapshot.meals.size()), null);
             } catch (Exception exception) {
                 postResult(listener, null, exception);
             }
@@ -93,7 +99,8 @@ public final class BackupManager {
                 }
                 GymRepository.BackupSnapshot backup = parseJson(json.toString());
                 repository.importBackup(backup);
-                postResult(listener, new Summary(backup.routines.size(), backup.sessions.size()), null);
+                postResult(listener, new Summary(
+                        backup.routines.size(), backup.sessions.size(), backup.meals.size()), null);
             } catch (Exception exception) {
                 postResult(listener, null, exception);
             }
@@ -158,6 +165,25 @@ public final class BackupManager {
             sets.put(item);
         }
         root.put("sets", sets);
+
+        JSONArray meals = new JSONArray();
+        if (snapshot.meals != null) {
+            for (MealLogEntity meal : snapshot.meals) {
+                JSONObject item = new JSONObject();
+                item.put("uuid", meal.uuid);
+                item.put("updatedAt", meal.updatedAt);
+                item.put("dateEpochMillis", meal.dateEpochMillis);
+                item.put("mealType", meal.mealType);
+                item.put("foodName", meal.foodName);
+                item.put("calories", meal.calories);
+                item.put("proteinGrams", meal.proteinGrams);
+                item.put("carbsGrams", meal.carbsGrams);
+                item.put("fatGrams", meal.fatGrams);
+                item.put("isDeleted", meal.isDeleted);
+                meals.put(item);
+            }
+        }
+        root.put("meals", meals);
         return root.toString(2);
     }
 
@@ -220,7 +246,33 @@ public final class BackupManager {
             set.isDeleted = item.optBoolean("isDeleted", false);
             sets.add(set);
         }
-        return new GymRepository.BackupSnapshot(routines, sessions, sets);
+
+        // Retrocompatible con respaldos v1 que no incluyen el arreglo "meals"
+        List<MealLogEntity> meals = new ArrayList<>();
+        JSONArray mealItems = root.optJSONArray("meals");
+        if (mealItems != null) {
+            for (int i = 0; i < mealItems.length(); i++) {
+                JSONObject item = mealItems.getJSONObject(i);
+                MealLogEntity meal = new MealLogEntity();
+                meal.uuid = requiredString(item, "uuid");
+                meal.updatedAt = item.getLong("updatedAt");
+                meal.dateEpochMillis = item.getLong("dateEpochMillis");
+                String rawMealType = requiredString(item, "mealType");
+                try {
+                    meal.mealType = MealType.valueOf(rawMealType.trim().toUpperCase(Locale.US)).name();
+                } catch (IllegalArgumentException exception) {
+                    throw new JSONException("Tipo de comida no válido en respaldo: " + rawMealType);
+                }
+                meal.foodName = requiredString(item, "foodName");
+                meal.calories = nonNegativeDouble(item, "calories");
+                meal.proteinGrams = nonNegativeDouble(item, "proteinGrams");
+                meal.carbsGrams = nonNegativeDouble(item, "carbsGrams");
+                meal.fatGrams = nonNegativeDouble(item, "fatGrams");
+                meal.isDeleted = item.optBoolean("isDeleted", false);
+                meals.add(meal);
+            }
+        }
+        return new GymRepository.BackupSnapshot(routines, sessions, sets, meals);
     }
 
     public static String serializeCsv(GymRepository.BackupSnapshot snapshot) {
@@ -254,7 +306,33 @@ public final class BackupManager {
                     set.notes
             });
         }
+        if (snapshot.meals != null) {
+            List<MealLogEntity> activeMeals = new ArrayList<>();
+            for (MealLogEntity meal : snapshot.meals) {
+                if (!meal.isDeleted) {
+                    activeMeals.add(meal);
+                }
+            }
+            if (!activeMeals.isEmpty()) {
+                csv.append('\n').append(MEALS_CSV_HEADER).append('\n');
+                for (MealLogEntity meal : activeMeals) {
+                    appendCsvRow(csv, new String[]{
+                            formatTimestamp(meal.dateEpochMillis),
+                            meal.mealType,
+                            meal.foodName,
+                            Double.toString(meal.calories),
+                            Double.toString(meal.proteinGrams),
+                            Double.toString(meal.carbsGrams),
+                            Double.toString(meal.fatGrams)
+                    });
+                }
+            }
+        }
         return csv.toString();
+    }
+
+    public static boolean sameMealSignature(MealLogEntity first, MealLogEntity second) {
+        return GymRepository.mealSignature(first).equals(GymRepository.mealSignature(second));
     }
 
     public static boolean sameRoutineSignature(RoutineEntity first, RoutineEntity second) {
@@ -305,6 +383,14 @@ public final class BackupManager {
         return object.isNull(key) ? null : object.getLong(key);
     }
 
+    private static double nonNegativeDouble(JSONObject object, String key) throws JSONException {
+        double value = object.getDouble(key);
+        if (!Double.isFinite(value) || value < 0.0) {
+            throw new JSONException("El campo '" + key + "' debe ser un número no negativo.");
+        }
+        return value;
+    }
+
     private static Object nullable(Object value) {
         return value == null ? JSONObject.NULL : value;
     }
@@ -337,10 +423,16 @@ public final class BackupManager {
     public static final class Summary {
         public final int routines;
         public final int sessions;
+        public final int meals;
 
         Summary(int routines, int sessions) {
+            this(routines, sessions, 0);
+        }
+
+        Summary(int routines, int sessions, int meals) {
             this.routines = routines;
             this.sessions = sessions;
+            this.meals = meals;
         }
     }
 }

@@ -10,6 +10,14 @@ import android.util.Base64;
 
 import androidx.annotation.NonNull;
 
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.label.ImageLabel;
+import com.google.mlkit.vision.label.ImageLabeler;
+import com.google.mlkit.vision.label.ImageLabeling;
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
+import com.gymcore.app.BuildConfig;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -24,23 +32,32 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public final class FoodPhotoAnalyzer {
     public static final String ENDPOINT_BASE =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
     public static final int MAX_IMAGE_DIMENSION = 1024;
     public static final int JPEG_QUALITY = 80;
-    private static final int CONNECT_TIMEOUT_MS = 15_000;
-    private static final int READ_TIMEOUT_MS = 35_000;
+    private static final float MLKIT_MIN_CONFIDENCE = 0.45f;
+    private static final long MLKIT_TIMEOUT_SECONDS = 8L;
+    private static final int CONNECT_TIMEOUT_MS = 10_000;
+    private static final int READ_TIMEOUT_MS = 18_000;
 
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final ExecutorService CLOUD_EXECUTOR = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public interface Callback {
         void onSuccess(@NonNull FoodAnalysisResult result);
+
+        default void onCloudEnriched(@NonNull FoodAnalysisResult enrichedResult) {
+        }
 
         void onError(@NonNull FoodAnalysisResult.FoodAnalysisException error);
     }
@@ -49,35 +66,118 @@ public final class FoodPhotoAnalyzer {
                              boolean english, @NonNull Callback callback) {
         Context appContext = context.getApplicationContext();
         EXECUTOR.execute(() -> {
+            Bitmap bitmap = null;
             try {
-                String apiKey = GeminiApiKeyStore.getApiKey(appContext);
-                if (apiKey.isEmpty()) {
-                    postError(callback, new FoodAnalysisResult.FoodAnalysisException(
-                            FoodAnalysisResult.ErrorType.MISSING_API_KEY,
-                            "Gemini API key is not configured."));
-                    return;
+                bitmap = decodeScaledBitmap(appContext, imageUri);
+
+                // 1. Análisis instantáneo 100% offline con Google ML Kit Image Labeling embebido
+                List<OfflineFoodMatcher.VisualLabel> visualLabels = runOnDeviceLabeling(bitmap);
+                List<String> tagTexts = new ArrayList<>(visualLabels.size());
+                for (OfflineFoodMatcher.VisualLabel label : visualLabels) {
+                    tagTexts.add(label.text);
                 }
 
-                String base64Jpeg = encodeImageToBase64(appContext, imageUri);
-                String requestJson = buildRequestBody(base64Jpeg, english);
-                String responseBody = executePostRequest(apiKey, requestJson);
-                FoodAnalysisResult result = FoodAnalysisResult.fromGeminiResponse(responseBody);
-                postSuccess(callback, result);
+                OfflineFoodMatcher.ImageColorProfile colorProfile =
+                        OfflineFoodMatcher.ImageColorProfile.extractFromBitmap(bitmap);
+                List<FoodCatalogItem> catalog = OfflineFoodMatcher.loadCatalog(appContext);
+                List<FoodCatalogItem> topMatches = OfflineFoodMatcher.matchVisualLabels(
+                        catalog, visualLabels, colorProfile, 3);
+
+                if (topMatches.isEmpty()) {
+                    throw new FoodAnalysisResult.FoodAnalysisException(
+                            FoodAnalysisResult.ErrorType.SERVER_ERROR,
+                            "Offline nutrition catalog unavailable.");
+                }
+
+                FoodAnalysisResult localResult = OfflineFoodMatcher.buildLocalResult(
+                        topMatches, tagTexts, english);
+                postSuccess(callback, localResult);
+
+                // 2. Enriquecimiento opcional en segundo plano únicamente si BuildConfig.GEMINI_API_KEY
+                // fue inyectada en compilación y hay red; cualquier fallo conserva el resultado local.
+                String compileTimeKey = BuildConfig.GEMINI_API_KEY == null
+                        ? "" : BuildConfig.GEMINI_API_KEY.trim();
+                if (!compileTimeKey.isEmpty()) {
+                    String base64Jpeg = compressToBase64Jpeg(bitmap);
+                    CLOUD_EXECUTOR.execute(() -> tryCloudEnrichment(
+                            compileTimeKey, base64Jpeg, english, localResult, callback));
+                }
             } catch (FoodAnalysisResult.FoodAnalysisException exception) {
                 postError(callback, exception);
             } catch (Exception exception) {
                 postError(callback, new FoodAnalysisResult.FoodAnalysisException(
-                        FoodAnalysisResult.ErrorType.SERVER_ERROR,
-                        exception.getMessage() == null ? "Unexpected error" : exception.getMessage(),
+                        FoodAnalysisResult.ErrorType.IMAGE_ERROR,
+                        exception.getMessage() == null ? "Image error" : exception.getMessage(),
                         exception));
+            } finally {
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    bitmap.recycle();
+                }
             }
         });
     }
 
-    private String encodeImageToBase64(Context context, Uri imageUri)
+    @NonNull
+    private List<OfflineFoodMatcher.VisualLabel> runOnDeviceLabeling(@NonNull Bitmap bitmap) {
+        List<OfflineFoodMatcher.VisualLabel> results = new ArrayList<>();
+        ImageLabeler labeler = null;
+        try {
+            ImageLabelerOptions options = new ImageLabelerOptions.Builder()
+                    .setConfidenceThreshold(MLKIT_MIN_CONFIDENCE)
+                    .build();
+            labeler = ImageLabeling.getClient(options);
+            InputImage inputImage = InputImage.fromBitmap(bitmap, 0);
+            List<ImageLabel> labels = Tasks.await(
+                    labeler.process(inputImage), MLKIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (labels != null) {
+                for (ImageLabel label : labels) {
+                    if (label != null && label.getText() != null && !label.getText().trim().isEmpty()) {
+                        results.add(new OfflineFoodMatcher.VisualLabel(
+                                label.getText().trim(), label.getConfidence()));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Degrada limpiamente usando perfil de color + catálogo local sin bloquear al usuario
+        } finally {
+            if (labeler != null) {
+                try {
+                    labeler.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return results;
+    }
+
+    private void tryCloudEnrichment(
+            @NonNull String apiKey,
+            @NonNull String base64Jpeg,
+            boolean english,
+            @NonNull FoodAnalysisResult localFallback,
+            @NonNull Callback callback
+    ) {
+        try {
+            String requestJson = buildRequestBody(base64Jpeg, english);
+            String responseBody = executePostRequest(apiKey, requestJson);
+            FoodAnalysisResult cloud = FoodAnalysisResult.fromGeminiResponse(responseBody);
+            FoodAnalysisResult merged = cloud.withLocalContext(
+                    localFallback.topMatches,
+                    localFallback.visualLabels,
+                    localFallback.category,
+                    localFallback.baseServingGrams,
+                    true
+            );
+            mainHandler.post(() -> callback.onCloudEnriched(merged));
+        } catch (Exception ignored) {
+            // Fallback silencioso: el resultado on-device de ML Kit ya está mostrado al usuario
+        }
+    }
+
+    @NonNull
+    private Bitmap decodeScaledBitmap(Context context, Uri imageUri)
             throws FoodAnalysisResult.FoodAnalysisException {
         Bitmap decoded = null;
-        Bitmap scaled = null;
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -110,7 +210,6 @@ public final class FoodPhotoAnalyzer {
                         FoodAnalysisResult.ErrorType.IMAGE_ERROR, "Could not decode image.");
             }
 
-            Bitmap target = decoded;
             int width = decoded.getWidth();
             int height = decoded.getHeight();
             int maxDim = Math.max(width, height);
@@ -118,29 +217,36 @@ public final class FoodPhotoAnalyzer {
                 float scale = (float) MAX_IMAGE_DIMENSION / (float) maxDim;
                 int targetW = Math.max(1, Math.round(width * scale));
                 int targetH = Math.max(1, Math.round(height * scale));
-                scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true);
-                target = scaled;
+                Bitmap scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true);
+                if (scaled != decoded && !decoded.isRecycled()) {
+                    decoded.recycle();
+                }
+                return scaled;
             }
-
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            if (!target.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, baos)) {
-                throw new FoodAnalysisResult.FoodAnalysisException(
-                        FoodAnalysisResult.ErrorType.IMAGE_ERROR, "Could not compress JPEG.");
-            }
-            return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            return decoded;
         } catch (FoodAnalysisResult.FoodAnalysisException exception) {
-            throw exception;
-        } catch (IOException | SecurityException exception) {
-            throw new FoodAnalysisResult.FoodAnalysisException(
-                    FoodAnalysisResult.ErrorType.IMAGE_ERROR, exception.getMessage(), exception);
-        } finally {
-            if (scaled != null && scaled != decoded && !scaled.isRecycled()) {
-                scaled.recycle();
-            }
             if (decoded != null && !decoded.isRecycled()) {
                 decoded.recycle();
             }
+            throw exception;
+        } catch (IOException | SecurityException exception) {
+            if (decoded != null && !decoded.isRecycled()) {
+                decoded.recycle();
+            }
+            throw new FoodAnalysisResult.FoodAnalysisException(
+                    FoodAnalysisResult.ErrorType.IMAGE_ERROR, exception.getMessage(), exception);
         }
+    }
+
+    @NonNull
+    private String compressToBase64Jpeg(@NonNull Bitmap bitmap)
+            throws FoodAnalysisResult.FoodAnalysisException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, baos)) {
+            throw new FoodAnalysisResult.FoodAnalysisException(
+                    FoodAnalysisResult.ErrorType.IMAGE_ERROR, "Could not compress JPEG.");
+        }
+        return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
     }
 
     static int calculateInSampleSize(int rawWidth, int rawHeight, int maxDim) {

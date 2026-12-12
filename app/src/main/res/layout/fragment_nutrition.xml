@@ -47,6 +47,28 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnShareNutrition"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@string/nutrition_share_export_btn"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            android:text=""
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:icon="@drawable/ic_share"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="18dp"
+            app:iconTint="@color/text_primary"
+            app:strokeColor="@color/btn_secondary_stroke"
+            app:strokeWidth="1dp" />
+
         <Button
             android:id="@+id/btnEditGoals"
             android:layout_width="wrap_content"
@@ -75,24 +97,24 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPreviousDay"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:gravity="center"
-            android:includeFontPadding="false"
+            android:contentDescription="@string/cd_back"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:padding="0dp"
-            android:paddingBottom="2dp"
-            android:text="‹"
-            android:textAllCaps="false"
-            android:textColor="@color/btn_secondary_text"
-            android:textSize="22sp"
+            android:text=""
             app:backgroundTint="@color/btn_secondary_bg"
             app:cornerRadius="12dp"
+            app:icon="@drawable/ic_chevron_left"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="20dp"
+            app:iconTint="@color/text_primary"
             app:strokeColor="@color/btn_secondary_stroke"
             app:strokeWidth="1dp" />
 
@@ -108,24 +130,24 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnNextDay"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:gravity="center"
-            android:includeFontPadding="false"
+            android:contentDescription="@string/nutrition_today"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minWidth="0dp"
             android:minHeight="0dp"
             android:padding="0dp"
-            android:paddingBottom="2dp"
-            android:text="›"
-            android:textAllCaps="false"
-            android:textColor="@color/btn_secondary_text"
-            android:textSize="22sp"
+            android:text=""
             app:backgroundTint="@color/btn_secondary_bg"
             app:cornerRadius="12dp"
+            app:icon="@drawable/ic_chevron_right"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="20dp"
+            app:iconTint="@color/text_primary"
             app:strokeColor="@color/btn_secondary_stroke"
             app:strokeWidth="1dp" />
     </LinearLayout>
@@ -220,6 +242,96 @@
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
+                <!-- Gráfico vectorial animado de distribución de macros -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.gymcore.app.ui.view.MacroRingView
+                        android:id="@+id/macroRingDaily"
+                        android:layout_width="96dp"
+                        android:layout_height="96dp"
+                        android:layout_marginEnd="16dp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_macro_dot"
+                                android:backgroundTint="@color/accent_workout" />
+
+                            <TextView
+                                android:id="@+id/tvDailyProteinPct"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_macro_dot"
+                                android:backgroundTint="@color/accent_nutrition" />
+
+                            <TextView
+                                android:id="@+id/tvDailyCarbsPct"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_macro_dot"
+                                android:backgroundTint="@color/accent_pro" />
+
+                            <TextView
+                                android:id="@+id/tvDailyFatPct"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/tvCaloriesProgress"
                     android:layout_width="match_parent"
@@ -254,7 +366,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="10dp"
                     android:max="100"
-                    android:progressTint="@color/positive_gain" />
+                    android:progressTint="@color/accent_workout" />
 
                 <TextView
                     android:id="@+id/tvCarbsProgress"
@@ -272,7 +384,7 @@
                     android:layout_marginTop="4dp"
                     android:layout_marginBottom="10dp"
                     android:max="100"
-                    android:progressTint="@color/text_secondary" />
+                    android:progressTint="@color/accent_nutrition" />
 
                 <TextView
                     android:id="@+id/tvFatProgress"
@@ -289,7 +401,7 @@
                     android:layout_height="10dp"
                     android:layout_marginTop="4dp"
                     android:max="100"
-                    android:progressTint="@color/negative_drop" />
+                    android:progressTint="@color/accent_pro" />
             </LinearLayout>
 
             <LinearLayout

@@ -43,6 +43,7 @@ import com.gymcore.app.billing.EntitlementsManager;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
+import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -97,7 +98,8 @@ public class AnalyticsFragment extends Fragment {
         layoutProAnalyticsLock = view.findViewById(R.id.layoutProAnalyticsLock);
         scrollAnalytics = view.findViewById(R.id.scrollAnalytics);
         Button btnUnlock = view.findViewById(R.id.btnUnlockAnalytics);
-        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock);
+        Button btnShareAnalytics = view.findViewById(R.id.btnShareAnalytics);
+        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock, btnShareAnalytics);
 
         viewModel.getAnalyticsData().observe(getViewLifecycleOwner(), data -> {
             latestAnalyticsData = data;
@@ -117,6 +119,9 @@ public class AnalyticsFragment extends Fragment {
             updatePeriodView();
         });
         btnUnlock.setOnClickListener(v -> openProUpgrade());
+        if (btnShareAnalytics != null) {
+            btnShareAnalytics.setOnClickListener(v -> openShareAnalyticsSheet());
+        }
 
         updatePeriodView();
     }
@@ -290,6 +295,28 @@ public class AnalyticsFragment extends Fragment {
             tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
             tvName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+            MaterialButton btnSharePr = new MaterialButton(context);
+            btnSharePr.setText("");
+            btnSharePr.setContentDescription(getString(R.string.cd_share_pr, item.exerciseName));
+            btnSharePr.setIconResource(R.drawable.ic_share);
+            btnSharePr.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+            btnSharePr.setIconPadding(0);
+            btnSharePr.setIconSize(dp(15));
+            btnSharePr.setIconTint(ContextCompat.getColorStateList(context, R.color.accent_pro));
+            btnSharePr.setInsetTop(0);
+            btnSharePr.setInsetBottom(0);
+            btnSharePr.setMinWidth(0);
+            btnSharePr.setMinHeight(0);
+            btnSharePr.setPadding(0, 0, 0, 0);
+            btnSharePr.setCornerRadius(dp(10));
+            btnSharePr.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+            btnSharePr.setStrokeColorResource(R.color.btn_secondary_stroke);
+            btnSharePr.setStrokeWidth(dp(1));
+            LinearLayout.LayoutParams sharePrParams = new LinearLayout.LayoutParams(dp(32), dp(32));
+            sharePrParams.setMargins(0, 0, dp(6), 0);
+            btnSharePr.setLayoutParams(sharePrParams);
+            btnSharePr.setOnClickListener(v -> openShareExercisePrSheet(item));
+
             MaterialButton btnDeleteExerciseLogs = new MaterialButton(context);
             btnDeleteExerciseLogs.setAllCaps(false);
             btnDeleteExerciseLogs.setText(R.string.analytics_delete_logs_btn);
@@ -314,9 +341,10 @@ public class AnalyticsFragment extends Fragment {
                         .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
                         .show();
             });
-            UiHelper.attachPressAnimation(btnDeleteExerciseLogs);
+            UiHelper.attachPressAnimation(btnSharePr, btnDeleteExerciseLogs);
 
             headerTitleRow.addView(tvName);
+            headerTitleRow.addView(btnSharePr);
             headerTitleRow.addView(btnDeleteExerciseLogs);
             card.addView(headerTitleRow);
 
@@ -587,6 +615,72 @@ public class AnalyticsFragment extends Fragment {
         }
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight));
         return tv;
+    }
+
+    private void openShareAnalyticsSheet() {
+        String periodLabel = getString(periodLabelRes[currentPeriodIndex]);
+        int sessionsCount = 0;
+        double totalVolumeKg = 0.0;
+        List<ShareLinkCodec.SharedExerciseSummary> summaries = new ArrayList<>();
+        List<AnalyticsData.SessionVolume> volumes = new ArrayList<>();
+
+        if (latestAnalyticsData != null) {
+            volumes.addAll(latestAnalyticsData.sessionVolumes);
+            sessionsCount = latestAnalyticsData.sessionVolumes.size();
+            for (AnalyticsData.SessionVolume sv : latestAnalyticsData.sessionVolumes) {
+                totalVolumeKg += sv.volumeKg;
+            }
+            for (ExerciseProgress ep : latestAnalyticsData.exerciseProgress) {
+                double best1RM = 0.0;
+                double bestMax = ep.latestMaxWeightKg;
+                for (AnalyticsData.ProgressPoint pt : ep.history) {
+                    bestMax = Math.max(bestMax, pt.maxWeightKg);
+                    best1RM = Math.max(best1RM, pt.estimated1RMKg);
+                }
+                if (best1RM <= 0.0) {
+                    for (SetLog s : ep.latestSets) {
+                        best1RM = Math.max(best1RM,
+                                UnitConverter.calculateEpley1RMKg(s.weightKg, s.reps));
+                    }
+                }
+                summaries.add(new ShareLinkCodec.SharedExerciseSummary(
+                        ep.exerciseName, bestMax, best1RM, ep.latestSetCount,
+                        ep.latestDate == null ? "" : ep.latestDate));
+            }
+        }
+
+        ShareLinkCodec.SharePayload payload = ShareLinkCodec.SharePayload.forAnalytics(
+                periodLabel, sessionsCount, totalVolumeKg, currentUnit, summaries);
+        String subtitle = getString(R.string.share_subtitle_analytics,
+                periodLabel, sessionsCount, summaries.size());
+        ShareActionBottomSheet.newInstance(payload, subtitle, null, volumes)
+                .show(getChildFragmentManager(), "share_analytics_sheet");
+    }
+
+    private void openShareExercisePrSheet(ExerciseProgress item) {
+        double bestWeightKg = item.latestMaxWeightKg;
+        int bestReps = 1;
+        double best1RMKg = 0.0;
+        for (SetLog set : item.latestSets) {
+            double est = UnitConverter.calculateEpley1RMKg(set.weightKg, set.reps);
+            if (est > best1RMKg) {
+                best1RMKg = est;
+                bestWeightKg = set.weightKg;
+                bestReps = set.reps;
+            }
+        }
+        if (best1RMKg <= 0.0) {
+            best1RMKg = bestWeightKg;
+        }
+        ShareLinkCodec.SharePayload payload = ShareLinkCodec.SharePayload.forPr(
+                item.exerciseName, bestWeightKg, bestReps, best1RMKg, currentUnit,
+                item.latestDate == null ? "" : item.latestDate);
+        String unitSuffix = UnitConverter.UNIT_KG.equals(currentUnit) ? "kg" : "lb";
+        String subtitle = String.format(Locale.US, "🏆 %s · %.1f %s × %d",
+                item.exerciseName, UnitConverter.fromStorageKg(bestWeightKg, currentUnit),
+                unitSuffix, bestReps);
+        ShareActionBottomSheet.newInstance(payload, subtitle, null, null)
+                .show(getChildFragmentManager(), "share_pr_sheet");
     }
 
     private int dp(int value) {

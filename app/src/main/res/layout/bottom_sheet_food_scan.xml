@@ -18,7 +18,7 @@
         android:layout_marginBottom="12dp"
         android:background="@color/border_subtle" />
 
-    <!-- Encabezado con botón discreto de API Key -->
+    <!-- Encabezado limpio sin credenciales ni configuración técnica -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -35,15 +35,20 @@
             android:textSize="19sp"
             android:textStyle="bold" />
 
-        <ImageButton
-            android:id="@+id/btnConfigureApiKey"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+        <TextView
+            android:id="@+id/tvScanModeBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:background="@drawable/bg_input_rounded"
-            android:contentDescription="@string/cd_configure_api_key"
-            android:padding="8dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_key" />
+            android:fontFamily="sans-serif-medium"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp"
+            android:text="@string/food_scan_badge_offline"
+            android:textColor="@color/accent_nutrition"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -56,37 +61,43 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Miniatura redondeada de la foto capturada -->
-            <ImageView
-                android:id="@+id/ivFoodPhotoPreview"
+            <!-- Miniatura redondeada con overlay vectorial de escaneo -->
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="176dp"
-                android:background="@drawable/bg_input_rounded"
-                android:contentDescription="@string/cd_food_photo_preview"
-                android:scaleType="centerCrop" />
+                android:layout_height="172dp"
+                android:background="@drawable/bg_input_rounded">
 
-            <!-- Estado 1: Analizando con Lottie -->
+                <ImageView
+                    android:id="@+id/ivFoodPhotoPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/cd_food_photo_preview"
+                    android:scaleType="centerCrop" />
+
+                <ImageView
+                    android:id="@+id/ivScanReticleOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/food_scan_analyzing"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/avd_scan_reticle"
+                    android:visibility="visible" />
+            </FrameLayout>
+
+            <!-- Estado 1: Procesando localmente con ML Kit -->
             <LinearLayout
                 android:id="@+id/layoutScanLoading"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="18dp"
-                android:paddingBottom="14dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="12dp"
                 android:visibility="visible">
-
-                <com.airbnb.lottie.LottieAnimationView
-                    android:id="@+id/lottieFoodScan"
-                    android:layout_width="116dp"
-                    android:layout_height="116dp"
-                    app:lottie_autoPlay="true"
-                    app:lottie_loop="true" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
                     android:text="@string/food_scan_analyzing"
@@ -104,7 +115,7 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- Estado 2: Error / API Key faltante -->
+            <!-- Estado 2: Error al leer imagen -->
             <LinearLayout
                 android:id="@+id/layoutScanError"
                 android:layout_width="match_parent"
@@ -133,48 +144,23 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
-                <LinearLayout
+                <Button
+                    android:id="@+id/btnRetryScan"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="42dp"
                     android:layout_marginTop="14dp"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btnErrorApiKey"
-                        android:layout_width="0dp"
-                        android:layout_height="42dp"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:text="@string/food_scan_set_api_key"
-                        android:textAllCaps="false"
-                        android:textColor="@color/btn_secondary_text"
-                        android:textSize="13sp"
-                        app:backgroundTint="@color/btn_secondary_bg"
-                        app:cornerRadius="12dp"
-                        app:strokeColor="@color/btn_secondary_stroke"
-                        app:strokeWidth="1dp" />
-
-                    <Button
-                        android:id="@+id/btnRetryScan"
-                        android:layout_width="0dp"
-                        android:layout_height="42dp"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:backgroundTint="@color/accent_nutrition"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:text="@string/food_scan_retry"
-                        android:textAllCaps="false"
-                        android:textColor="@color/on_accent_nutrition"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        app:cornerRadius="12dp" />
-                </LinearLayout>
+                    android:backgroundTint="@color/accent_nutrition"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/food_scan_retry"
+                    android:textAllCaps="false"
+                    android:textColor="@color/on_accent_nutrition"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="12dp" />
             </LinearLayout>
 
-            <!-- Estado 3: Resultado editable y desglose -->
+            <!-- Estado 3: Resultado instantáneo con anillo vectorial, top 3, buscador y porción -->
             <LinearLayout
                 android:id="@+id/layoutScanResult"
                 android:layout_width="match_parent"
@@ -183,18 +169,280 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/tvPortionDescription"
+                <!-- Tarjeta de anillo vectorial de macronutrientes -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="14dp">
+
+                    <com.gymcore.app.ui.view.MacroRingView
+                        android:id="@+id/macroRingScan"
+                        android:layout_width="96dp"
+                        android:layout_height="96dp"
+                        android:layout_marginEnd="14dp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:id="@+id/ivScanCategoryIcon"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginEnd="6dp"
+                                android:contentDescription="@string/food_scan_title"
+                                android:src="@drawable/ic_food_meal" />
+
+                            <TextView
+                                android:id="@+id/tvScanCategoryLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="@color/text_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_macro_dot"
+                                android:backgroundTint="@color/accent_workout" />
+
+                            <TextView
+                                android:id="@+id/tvScanProteinLegend"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_macro_dot"
+                                android:backgroundTint="@color/accent_nutrition" />
+
+                            <TextView
+                                android:id="@+id/tvScanCarbsLegend"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="8dp"
+                                android:layout_height="8dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/bg_macro_dot"
+                                android:backgroundTint="@color/accent_pro" />
+
+                            <TextView
+                                android:id="@+id/tvScanFatLegend"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Top 3 coincidencias visuales para alternar con un toque -->
+                <TextView
+                    android:id="@+id/tvTopMatchesHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
                     android:fontFamily="sans-serif-medium"
-                    android:textColor="@color/accent_nutrition"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold"
+                    android:text="@string/food_scan_top_matches_header"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/layoutTopMatches"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:orientation="vertical" />
+
+                <!-- Buscador instantáneo offline (250+ alimentos) -->
+                <EditText
+                    android:id="@+id/etFoodCatalogSearch"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:drawableStart="@drawable/ic_search"
+                    android:drawablePadding="8dp"
+                    android:hint="@string/food_scan_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:inputType="textCapSentences"
+                    android:maxLines="1"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_muted"
+                    android:textSize="13.5sp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutSearchResults"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:orientation="vertical"
+                    android:padding="6dp"
                     android:visibility="gone" />
 
-                <!-- Desglose de ingredientes detectados -->
+                <!-- Selector interactivo de porción (chips rápidos + Slider 0.5x - 3.0x) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/food_scan_portion_slider_title"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPortionDescription"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:textColor="@color/accent_nutrition"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutPortionQuickChips"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPortionSmall"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingStart="4dp"
+                            android:paddingEnd="4dp"
+                            android:text="@string/food_scan_portion_small"
+                            android:textAllCaps="false"
+                            android:textSize="11.5sp"
+                            app:cornerRadius="10dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPortionNormal"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingStart="4dp"
+                            android:paddingEnd="4dp"
+                            android:text="@string/food_scan_portion_normal"
+                            android:textAllCaps="false"
+                            android:textSize="11.5sp"
+                            app:cornerRadius="10dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPortionLarge"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingStart="4dp"
+                            android:paddingEnd="4dp"
+                            android:text="@string/food_scan_portion_large"
+                            android:textAllCaps="false"
+                            android:textSize="11.5sp"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderPortion"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/food_scan_portion_slider_title"
+                        android:stepSize="0.5"
+                        android:value="1.0"
+                        android:valueFrom="0.5"
+                        android:valueTo="3.0"
+                        app:thumbColor="@color/accent_nutrition"
+                        app:tickColorActive="@color/on_accent_nutrition"
+                        app:tickColorInactive="@color/text_muted"
+                        app:trackColorActive="@color/accent_nutrition"
+                        app:trackColorInactive="@color/border_subtle" />
+                </LinearLayout>
+
+                <!-- Desglose opcional de ingredientes detectados (enriquecimiento multi-ingrediente) -->
                 <LinearLayout
                     android:id="@+id/cardDetectedItems"
                     android:layout_width="match_parent"

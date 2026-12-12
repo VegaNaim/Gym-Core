@@ -79,7 +79,8 @@ public class GymRepository {
         return new BackupSnapshot(
                 routineDao.getAllForSync(),
                 workoutSessionDao.getAllForSync(),
-                setLogDao.getAllForSync()
+                setLogDao.getAllForSync(),
+                mealLogDao.getAllForSync()
         );
     }
 
@@ -88,12 +89,15 @@ public class GymRepository {
             List<RoutineEntity> routines = routineDao.getAllForSync();
             List<WorkoutSessionEntity> sessions = workoutSessionDao.getAllForSync();
             List<SetLogEntity> sets = setLogDao.getAllForSync();
+            List<MealLogEntity> meals = mealLogDao.getAllForSync();
             Map<String, RoutineEntity> routinesByUuid = new HashMap<>();
             Map<String, RoutineEntity> routinesBySignature = new HashMap<>();
             Map<String, WorkoutSessionEntity> sessionsByUuid = new HashMap<>();
             Map<String, WorkoutSessionEntity> sessionsBySignature = new HashMap<>();
             Map<String, SetLogEntity> setsByUuid = new HashMap<>();
             Map<String, SetLogEntity> setsBySignature = new HashMap<>();
+            Map<String, MealLogEntity> mealsByUuid = new HashMap<>();
+            Map<String, MealLogEntity> mealsBySignature = new HashMap<>();
             for (RoutineEntity routine : routines) {
                 routinesByUuid.put(routine.uuid, routine);
                 routinesBySignature.put(routineSignature(routine), routine);
@@ -105,6 +109,10 @@ public class GymRepository {
             for (SetLogEntity set : sets) {
                 setsByUuid.put(set.uuid, set);
                 setsBySignature.put(setSignature(set), set);
+            }
+            for (MealLogEntity meal : meals) {
+                mealsByUuid.put(meal.uuid, meal);
+                mealsBySignature.put(mealSignature(meal), meal);
             }
 
             for (RoutineEntity incoming : backup.routines) {
@@ -192,6 +200,32 @@ public class GymRepository {
                     setsBySignature.put(setSignature(incoming), incoming);
                 }
             }
+
+            if (backup.meals != null) {
+                for (MealLogEntity incoming : backup.meals) {
+                    MealLogEntity existing = nonEmpty(incoming.uuid)
+                            ? mealsByUuid.get(incoming.uuid) : null;
+                    if (existing == null) {
+                        existing = mealsBySignature.get(mealSignature(incoming));
+                    }
+                    incoming.isSynced = false;
+                    if (existing == null) {
+                        incoming.id = mealLogDao.insert(incoming);
+                        mealsByUuid.put(incoming.uuid, incoming);
+                        mealsBySignature.put(mealSignature(incoming), incoming);
+                    } else if (existing.updatedAt > incoming.updatedAt) {
+                        mealsByUuid.put(incoming.uuid, existing);
+                        mealsByUuid.put(existing.uuid, existing);
+                        mealsBySignature.put(mealSignature(existing), existing);
+                    } else {
+                        incoming.id = existing.id;
+                        incoming.uuid = existing.uuid;
+                        mealLogDao.updateFromSync(incoming);
+                        mealsByUuid.put(incoming.uuid, incoming);
+                        mealsBySignature.put(mealSignature(incoming), incoming);
+                    }
+                }
+            }
         });
         syncManager.syncAll(null);
     }
@@ -214,6 +248,12 @@ public class GymRepository {
                 + "|" + set.setNumber;
     }
 
+    public static String mealSignature(MealLogEntity meal) {
+        return meal.dateEpochMillis + "|" + normalized(meal.mealType)
+                + "|" + normalized(meal.foodName)
+                + "|" + Math.round(meal.calories * 10.0);
+    }
+
     private static String normalized(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.US);
     }
@@ -222,12 +262,19 @@ public class GymRepository {
         public final List<RoutineEntity> routines;
         public final List<WorkoutSessionEntity> sessions;
         public final List<SetLogEntity> sets;
+        public final List<MealLogEntity> meals;
 
         public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
                               List<SetLogEntity> sets) {
-            this.routines = routines;
-            this.sessions = sessions;
-            this.sets = sets;
+            this(routines, sessions, sets, Collections.emptyList());
+        }
+
+        public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
+                              List<SetLogEntity> sets, List<MealLogEntity> meals) {
+            this.routines = routines == null ? Collections.emptyList() : routines;
+            this.sessions = sessions == null ? Collections.emptyList() : sessions;
+            this.sets = sets == null ? Collections.emptyList() : sets;
+            this.meals = meals == null ? Collections.emptyList() : meals;
         }
     }
 
@@ -554,6 +601,65 @@ public class GymRepository {
         });
     }
 
+    public void discardWorkoutSession(long sessionId) {
+        if (sessionId <= 0) {
+            return;
+        }
+        writeExecutor.execute(() -> {
+            workoutSessionDao.markDeleted(sessionId, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void loadWorkoutSessionWithSets(long sessionId, Consumer<ActiveSessionSnapshot> callback) {
+        writeExecutor.execute(() -> {
+            WorkoutSessionEntity session = workoutSessionDao.getById(sessionId);
+            if (session == null || session.isDeleted) {
+                mainHandler.post(() -> callback.accept(null));
+                return;
+            }
+            List<SetLogEntity> sets = setLogDao.getForSessionSync(session.id);
+            ActiveSessionSnapshot snapshot = new ActiveSessionSnapshot(session, sets);
+            mainHandler.post(() -> callback.accept(snapshot));
+        });
+    }
+
+    public void findActiveUnfinishedSession(Long expectedRoutineId, boolean allowAnyRoutine,
+                                            Consumer<ActiveSessionSnapshot> callback) {
+        writeExecutor.execute(() -> {
+            WorkoutSessionEntity session = workoutSessionDao.getLatestUnfinishedSession();
+            if (session == null || session.isDeleted || session.isFinished) {
+                mainHandler.post(() -> callback.accept(null));
+                return;
+            }
+            boolean matches = allowAnyRoutine;
+            if (!matches) {
+                if (expectedRoutineId != null && expectedRoutineId > 0) {
+                    matches = expectedRoutineId.equals(session.routineId);
+                } else {
+                    matches = session.routineId == null || session.routineId <= 0;
+                }
+            }
+            if (!matches) {
+                mainHandler.post(() -> callback.accept(null));
+                return;
+            }
+            List<SetLogEntity> sets = setLogDao.getForSessionSync(session.id);
+            ActiveSessionSnapshot snapshot = new ActiveSessionSnapshot(session, sets);
+            mainHandler.post(() -> callback.accept(snapshot));
+        });
+    }
+
+    public static final class ActiveSessionSnapshot {
+        public final WorkoutSessionEntity session;
+        public final List<SetLogEntity> sets;
+
+        public ActiveSessionSnapshot(WorkoutSessionEntity session, List<SetLogEntity> sets) {
+            this.session = session;
+            this.sets = sets == null ? new ArrayList<>() : new ArrayList<>(sets);
+        }
+    }
+
     public void logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
                        Consumer<Long> onLogged) {
         logSet(sessionId, exerciseName, setNumber, weightKg, reps, SetType.NORMAL.name(),
@@ -592,6 +698,13 @@ public class GymRepository {
     public void updateSet(long setId, double weightKg, int reps, int setNumber) {
         writeExecutor.execute(() -> {
             setLogDao.update(setId, weightKg, reps, setNumber, System.currentTimeMillis());
+        });
+    }
+
+    public void updateSetWithNotes(long setId, double weightKg, int reps, int setNumber, String notes) {
+        String cleanNotes = notes == null ? "" : notes.trim();
+        writeExecutor.execute(() -> {
+            setLogDao.updateWithNotes(setId, weightKg, reps, setNumber, cleanNotes, System.currentTimeMillis());
         });
     }
 

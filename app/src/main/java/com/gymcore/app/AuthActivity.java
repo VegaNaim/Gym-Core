@@ -103,6 +103,12 @@ public class AuthActivity extends AppCompatActivity {
 
     private void openMain() {
         Intent intent = new Intent(this, MainActivity.class);
+        if (getIntent() != null) {
+            String pendingLink = getIntent().getStringExtra(MainActivity.EXTRA_PENDING_SHARE_LINK);
+            if (pendingLink != null && !pendingLink.isEmpty()) {
+                intent.putExtra(MainActivity.EXTRA_PENDING_SHARE_LINK, pendingLink);
+            }
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
                 this, R.anim.fade_in, R.anim.fade_out);

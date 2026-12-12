@@ -17,10 +17,25 @@ public final class FoodAnalysisResult {
     public final double carbsGrams;
     public final double fatGrams;
     public final List<DetectedItem> detectedItems;
+    public final FoodCategory category;
+    public final int baseServingGrams;
+    public final boolean cloudEnriched;
+    public final List<FoodCatalogItem> topMatches;
+    public final List<String> visualLabels;
 
     public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
                               int calories, double proteinGrams, double carbsGrams, double fatGrams,
                               List<DetectedItem> detectedItems) {
+        this(isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
+                detectedItems, FoodCategory.MEAL, 200, false,
+                Collections.emptyList(), Collections.emptyList());
+    }
+
+    public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
+                              int calories, double proteinGrams, double carbsGrams, double fatGrams,
+                              List<DetectedItem> detectedItems,
+                              FoodCategory category, int baseServingGrams, boolean cloudEnriched,
+                              List<FoodCatalogItem> topMatches, List<String> visualLabels) {
         this.isFood = isFood;
         this.foodName = foodName;
         this.portionDescription = portionDescription;
@@ -29,6 +44,27 @@ public final class FoodAnalysisResult {
         this.carbsGrams = carbsGrams;
         this.fatGrams = fatGrams;
         this.detectedItems = Collections.unmodifiableList(new ArrayList<>(detectedItems));
+        this.category = category == null ? FoodCategory.MEAL : category;
+        this.baseServingGrams = Math.max(1, baseServingGrams);
+        this.cloudEnriched = cloudEnriched;
+        this.topMatches = Collections.unmodifiableList(new ArrayList<>(topMatches));
+        this.visualLabels = Collections.unmodifiableList(new ArrayList<>(visualLabels));
+    }
+
+    public FoodAnalysisResult withLocalContext(List<FoodCatalogItem> localTopMatches,
+                                               List<String> localVisualLabels,
+                                               FoodCategory fallbackCategory,
+                                               int fallbackServingGrams,
+                                               boolean enriched) {
+        return new FoodAnalysisResult(
+                isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
+                detectedItems,
+                fallbackCategory == null ? category : fallbackCategory,
+                fallbackServingGrams > 0 ? fallbackServingGrams : baseServingGrams,
+                enriched,
+                localTopMatches,
+                localVisualLabels
+        );
     }
 
     public static FoodAnalysisResult fromGeminiResponse(String rawApiResponse)

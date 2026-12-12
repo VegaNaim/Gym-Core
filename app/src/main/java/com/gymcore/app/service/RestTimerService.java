@@ -88,6 +88,10 @@ public class RestTimerService extends Service {
         }
     }
 
+    public static long computeRemainingMillis(long endElapsedRealtime, long nowElapsedRealtime) {
+        return Math.max(0L, endElapsedRealtime - nowElapsedRealtime);
+    }
+
     private final Runnable timerTick = new Runnable() {
         @Override
         public void run() {
@@ -95,7 +99,7 @@ public class RestTimerService extends Service {
                 return;
             }
 
-            remainingMillis = Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime());
+            remainingMillis = computeRemainingMillis(endElapsedRealtime, SystemClock.elapsedRealtime());
             if (remainingMillis == 0L) {
                 completeTimer();
                 return;
@@ -103,7 +107,9 @@ public class RestTimerService extends Service {
 
             notifyListener();
             updateOngoingNotification();
-            handler.postDelayed(this, TICK_INTERVAL_MILLIS);
+            long mod = remainingMillis % TICK_INTERVAL_MILLIS;
+            long nextDelay = mod == 0L ? TICK_INTERVAL_MILLIS : mod;
+            handler.postDelayed(this, Math.max(100L, nextDelay));
         }
     };
 
@@ -156,14 +162,14 @@ public class RestTimerService extends Service {
 
     public TimerState getState() {
         long currentRemaining = running
-                ? Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime())
+                ? computeRemainingMillis(endElapsedRealtime, SystemClock.elapsedRealtime())
                 : remainingMillis;
         return new TimerState(currentRemaining, totalMillis, running, paused, exerciseName);
     }
 
     public void adjustTimer(long adjustmentMillis) {
         long currentRemaining = running
-                ? Math.max(0L, endElapsedRealtime - SystemClock.elapsedRealtime())
+                ? computeRemainingMillis(endElapsedRealtime, SystemClock.elapsedRealtime())
                 : remainingMillis;
         if (currentRemaining <= 0L) {
             if (running) {

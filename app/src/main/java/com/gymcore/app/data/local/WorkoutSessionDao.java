@@ -25,6 +25,12 @@ public interface WorkoutSessionDao {
     @Query("SELECT * FROM sessions WHERE id = :id LIMIT 1")
     WorkoutSessionEntity getById(long id);
 
+    @Query("SELECT * FROM sessions WHERE isDeleted = 0 AND is_finished = 0 ORDER BY start_timestamp DESC, id DESC LIMIT 1")
+    WorkoutSessionEntity getLatestUnfinishedSession();
+
+    @Query("UPDATE sessions SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void markDeleted(long id, long updatedAt);
+
     @Update
     void updateFromSync(WorkoutSessionEntity session);
 
