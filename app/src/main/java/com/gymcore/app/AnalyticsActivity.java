@@ -1,6 +1,7 @@
 package com.gymcore.app;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.InputType;
@@ -17,6 +18,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.gymcore.app.billing.BillingManager;
+import com.gymcore.app.billing.EntitlementsManager;
 import com.github.mikephil.charting.charts.BarChart;
 import com.github.mikephil.charting.charts.LineChart;
 import com.github.mikephil.charting.components.Legend;
@@ -46,7 +49,10 @@ public class AnalyticsActivity extends AppCompatActivity {
     private TextView tvSessionVolumeUnit;
     private Button btnPeriodToggle;
     private BarChart chartSessionVolume;
+    private View layoutProAnalyticsLock;
+    private View scrollAnalytics;
     private String currentUnit;
+    private boolean isProUser;
 
     private final String[] periods = {"DAY", "WEEK", "MONTH", "YEAR"};
     private final String[] periodLabels = {"Día", "Semana", "Mes", "Año"};
@@ -68,7 +74,14 @@ public class AnalyticsActivity extends AppCompatActivity {
         Button btnBack = findViewById(R.id.btnBack);
         Button btnForward = findViewById(R.id.btnForward);
         btnPeriodToggle = findViewById(R.id.btnPeriodToggle);
+        layoutProAnalyticsLock = findViewById(R.id.layoutProAnalyticsLock);
+        scrollAnalytics = findViewById(R.id.scrollAnalytics);
         viewModel.getAnalyticsData().observe(this, this::renderAnalyticsData);
+        BillingManager billingManager = BillingManager.getInstance(getApplicationContext());
+        billingManager.getIsProUser().observe(this, isPro -> {
+            isProUser = Boolean.TRUE.equals(isPro);
+            updatePeriodView();
+        });
 
         tvAnalyticsUnit.setText("Unidad: " + currentUnit + " • Progreso por ejercicio");
 
@@ -89,13 +102,42 @@ public class AnalyticsActivity extends AppCompatActivity {
             currentPeriodIndex = (currentPeriodIndex + 1) % periods.length;
             updatePeriodView();
         });
+        findViewById(R.id.btnUnlockAnalytics)
+                .setOnClickListener(v -> openProUpgrade());
 
         updatePeriodView();
     }
 
     private void updatePeriodView() {
-        btnPeriodToggle.setText("Periodo: " + periodLabels[currentPeriodIndex] + "  ↻");
-        viewModel.setPeriod(periods[currentPeriodIndex]);
+        String period = periods[currentPeriodIndex];
+        boolean periodAvailable = EntitlementsManager.hasAccess(
+                featureForPeriod(period), isProUser, false);
+        btnPeriodToggle.setText("Periodo: " + periodLabels[currentPeriodIndex]
+                + (periodAvailable ? "  ↻" : "  🔒"));
+        layoutProAnalyticsLock.setVisibility(periodAvailable ? View.GONE : View.VISIBLE);
+        scrollAnalytics.setVisibility(periodAvailable ? View.VISIBLE : View.GONE);
+        if (periodAvailable) {
+            viewModel.setPeriod(period);
+        }
+    }
+
+    private static EntitlementsManager.Feature featureForPeriod(String period) {
+        switch (period) {
+            case "DAY":
+                return EntitlementsManager.Feature.DAY_ANALYTICS;
+            case "WEEK":
+                return EntitlementsManager.Feature.WEEK_ANALYTICS;
+            case "MONTH":
+                return EntitlementsManager.Feature.MONTH_ANALYTICS;
+            case "YEAR":
+                return EntitlementsManager.Feature.YEAR_ANALYTICS;
+            default:
+                throw new IllegalArgumentException("Unknown analytics period: " + period);
+        }
+    }
+
+    private void openProUpgrade() {
+        startActivity(new Intent(this, ProUpgradeActivity.class));
     }
 
     private void renderAnalyticsData(AnalyticsData data) {

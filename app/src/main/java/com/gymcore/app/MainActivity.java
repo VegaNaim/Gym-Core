@@ -146,6 +146,7 @@ public class MainActivity extends AppCompatActivity {
         });
         btnSignOut.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
+            syncManager.pauseSync();
             FirebaseAuth.getInstance().signOut();
             Intent intent = new Intent(this, AuthActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -160,6 +161,7 @@ public class MainActivity extends AppCompatActivity {
         currentUnit = UnitConverter.getPreferredUnit(this);
         updateUnitLabel();
         if (syncManager != null) {
+            syncManager.resumeSync();
             syncManager.syncAll(error -> {
                 if (error != null && !isFinishing()) {
                     Toast.makeText(this, "No se pudo sincronizar. Se reintentará al volver a conectarse.",
