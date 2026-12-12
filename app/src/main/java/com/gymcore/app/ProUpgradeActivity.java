@@ -8,6 +8,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ProductDetails;
 import com.gymcore.app.billing.BillingManager;
 import com.google.android.material.switchmaterial.SwitchMaterial;
@@ -67,7 +68,7 @@ public class ProUpgradeActivity extends AppCompatActivity {
         billingManager.querySubscriptionProducts(this::renderSubscriptionProducts);
     }
 
-    private void renderSubscriptionProducts(BillingClient.BillingResult billingResult,
+    private void renderSubscriptionProducts(BillingResult billingResult,
                                             List<ProductDetails> details) {
         if (isFinishing()) {
             return;
