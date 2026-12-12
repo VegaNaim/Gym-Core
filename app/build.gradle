@@ -41,6 +41,7 @@ dependencies {
     implementation libs.constraintlayout
     implementation libs.material
     implementation libs.room.runtime
+    implementation("com.github.PhilJay:MPAndroidChart:v3.1.0")
     annotationProcessor libs.room.compiler
     testImplementation libs.junit
     androidTestImplementation libs.espresso.core

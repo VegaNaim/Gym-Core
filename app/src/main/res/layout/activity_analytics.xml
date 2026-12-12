@@ -93,10 +93,34 @@
         android:layout_weight="1">
 
         <LinearLayout
-            android:id="@+id/layoutStatsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvSessionVolumeUnit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="6dp"
+                android:text="VOLUMEN TOTAL POR SESIÓN • KG × reps"
+                android:textColor="@color/pastel_blue"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <com.github.mikephil.charting.charts.BarChart
+                android:id="@+id/chartSessionVolume"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:background="@drawable/bg_card_dark"
+                android:padding="8dp" />
+
+            <LinearLayout
+                android:id="@+id/layoutStatsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical" />
+        </LinearLayout>
     </ScrollView>
 
 </LinearLayout>
