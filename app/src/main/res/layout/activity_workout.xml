@@ -229,6 +229,19 @@
         </LinearLayout>
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/tvPrBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@color/positive_gain"
+        android:gravity="center"
+        android:padding="10dp"
+        android:textColor="@color/bg_dark"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- Barra compacta de acciones -->
     <LinearLayout
         android:layout_width="match_parent"

@@ -8,6 +8,7 @@ import androidx.lifecycle.LiveData;
 
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.repository.GymRepository;
+import com.gymcore.app.data.repository.GymRepository.LoggedSetResult;
 import com.gymcore.app.models.SetLog;
 
 import java.util.List;
@@ -38,12 +39,16 @@ public class WorkoutViewModel extends AndroidViewModel {
     }
 
     public void logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
-                       Consumer<Long> onLogged) {
-        repository.logSet(sessionId, exerciseName, setNumber, weightKg, reps, onLogged);
+                       String setType, Consumer<LoggedSetResult> onLogged) {
+        repository.logSet(sessionId, exerciseName, setNumber, weightKg, reps, setType, onLogged);
     }
 
     public void updateSet(long setId, double weightKg, int reps, int setNumber) {
         repository.updateSet(setId, weightKg, reps, setNumber);
+    }
+
+    public void updateSetType(long setId, String setType) {
+        repository.updateSetType(setId, setType);
     }
 
     public void deleteSet(long setId) {

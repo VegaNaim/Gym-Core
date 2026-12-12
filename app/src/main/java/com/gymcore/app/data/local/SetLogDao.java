@@ -23,6 +23,13 @@ public interface SetLogDao {
     @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId AND LOWER(exercise_name) = LOWER(:exerciseName) ORDER BY set_number ASC, id ASC")
     List<SetLogEntity> getForExercise(long sessionId, String exerciseName);
 
+    @Query("SELECT sl.* FROM set_logs sl JOIN sessions s ON s.id = sl.session_id " +
+            "WHERE sl.isDeleted = 0 AND sl.is_completed = 1 " +
+            "AND LOWER(sl.exercise_name) = LOWER(:exerciseName) " +
+            "AND (s.is_finished = 1 OR s.id = :currentSessionId) " +
+            "AND UPPER(COALESCE(sl.set_type, 'NORMAL')) != 'WARMUP'")
+    List<SetLogEntity> getCompletedSetsForPrComparison(String exerciseName, long currentSessionId);
+
     @Query("SELECT DISTINCT s.id FROM sessions s JOIN set_logs sl ON s.id = sl.session_id WHERE sl.isDeleted = 0 AND LOWER(sl.exercise_name) = LOWER(:exerciseName) AND s.id != :currentSessionId AND s.is_finished = 1 ORDER BY s.start_timestamp DESC, s.id DESC LIMIT 1")
     Long getPreviousFinishedSessionId(String exerciseName, long currentSessionId);
 
@@ -52,6 +59,9 @@ public interface SetLogDao {
 
     @Query("UPDATE set_logs SET weight_kg = :weightKg, reps = :reps, set_number = :setNumber, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void update(long id, double weightKg, int reps, int setNumber, long updatedAt);
+
+    @Query("UPDATE set_logs SET set_type = :setType, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateSetType(long id, String setType, long updatedAt);
 
     @Query("UPDATE set_logs SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void markDeleted(long id, long updatedAt);

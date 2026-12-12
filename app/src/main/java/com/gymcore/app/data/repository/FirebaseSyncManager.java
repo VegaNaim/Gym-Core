@@ -17,6 +17,7 @@ import com.google.firebase.firestore.Source;
 import com.gymcore.app.data.local.AppDatabase;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 
 import java.util.ArrayList;
@@ -179,6 +180,7 @@ public final class FirebaseSyncManager {
                 throw invalidDocument("set log", document.getId());
             }
             remote.uuid = document.getId();
+            remote.setType = SetType.fromValue(remote.setType).name();
             remote.isSynced = true;
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
@@ -248,6 +250,7 @@ public final class FirebaseSyncManager {
         values.put("setNumber", entity.setNumber);
         values.put("weightKg", entity.weightKg);
         values.put("reps", entity.reps);
+        values.put("setType", SetType.fromValue(entity.setType).name());
         values.put("isCompleted", entity.isCompleted);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);

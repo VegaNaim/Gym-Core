@@ -6,6 +6,7 @@ import com.gymcore.app.data.local.AppDatabase;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogDao;
 import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.Routine;
@@ -86,12 +87,18 @@ public class GymCoreDbHelper {
     }
 
     public long logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps) {
+        return logSet(sessionId, exerciseName, setNumber, weightKg, reps, SetType.NORMAL.name());
+    }
+
+    public long logSet(long sessionId, String exerciseName, int setNumber, double weightKg, int reps,
+                       String setType) {
         SetLogEntity setLog = new SetLogEntity();
         setLog.sessionId = sessionId;
         setLog.exerciseName = exerciseName;
         setLog.setNumber = setNumber;
         setLog.weightKg = weightKg;
         setLog.reps = reps;
+        setLog.setType = SetType.fromValue(setType).name();
         setLog.isCompleted = true;
         setLog.uuid = UUID.randomUUID().toString();
         setLog.updatedAt = System.currentTimeMillis();
@@ -102,6 +109,12 @@ public class GymCoreDbHelper {
 
     public void updateSet(long setId, double weightKg, int reps, int setNumber) {
         database.setLogDao().update(setId, weightKg, reps, setNumber, System.currentTimeMillis());
+    }
+
+    public void updateSetType(long setId, String setType) {
+        database.setLogDao().updateSetType(
+                setId, SetType.fromValue(setType).name(), System.currentTimeMillis()
+        );
     }
 
     public void deleteSet(long setId) {

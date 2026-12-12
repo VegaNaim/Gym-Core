@@ -52,4 +52,11 @@ public final class Migrations {
             );
         }
     };
+
+    public static final Migration MIGRATION_5_6 = new Migration(5, 6) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE set_logs ADD COLUMN set_type TEXT NOT NULL DEFAULT 'NORMAL'");
+        }
+    };
 }
