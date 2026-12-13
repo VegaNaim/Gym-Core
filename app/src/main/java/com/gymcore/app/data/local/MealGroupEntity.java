@@ -3,6 +3,7 @@ package com.gymcore.app.data.local;
 import android.content.Context;
 
 import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
@@ -27,6 +28,9 @@ public class MealGroupEntity {
     public long updatedAt = System.currentTimeMillis();
 
     public boolean isDeleted;
+
+    @ColumnInfo(name = "isSynced", defaultValue = "0")
+    public boolean isSynced;
 
     @NonNull
     public String getLocalizedDisplayName(@NonNull Context context) {

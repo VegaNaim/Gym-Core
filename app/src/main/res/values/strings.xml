@@ -472,4 +472,5 @@
     <string name="weekly_plan_templates_empty">Aún no tienes plantillas guardadas.\nGuarda el menú de cualquier día para reutilizarlo con un toque.</string>
     <string name="weekly_plan_template_meta">%1$d comidas · %2$d kcal · P %3$.1fg</string>
     <string name="weekly_plan_apply_template_to_date">Aplicar al %1$s</string>
+    <string name="food_scan_uncertain_banner">No estoy seguro de qué platillo es — Búscalo tú mismo</string>
 </resources>

@@ -17,5 +17,9 @@ service cloud.firestore {
     match /users/{userId}/meals/{documentId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
+
+    match /users/{userId}/meal_groups/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
   }
 }

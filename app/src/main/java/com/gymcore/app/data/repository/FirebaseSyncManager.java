@@ -12,8 +12,10 @@ import androidx.lifecycle.Observer;
 
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
@@ -22,6 +24,7 @@ import com.google.firebase.firestore.Source;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.billing.EntitlementsManager;
 import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
@@ -32,6 +35,7 @@ import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +50,12 @@ public final class FirebaseSyncManager {
     private static final String KEY_LAST_SYNC_SESSIONS = "last_sync_sessions";
     private static final String KEY_LAST_SYNC_SET_LOGS = "last_sync_set_logs";
     private static final String KEY_LAST_SYNC_MEALS = "last_sync_meals";
+    private static final String KEY_LAST_SYNC_MEAL_GROUPS = "last_sync_meal_groups";
+    /** Server-authoritative cursors (FieldValue.serverTimestamp), independent of device clocks. */
+    private static final String SERVER_CURSOR_PREFIX = "server_cursor_";
+    public static final String FIELD_SERVER_UPDATED_AT = "serverUpdatedAt";
+    /** Small overlap re-reads documents committed concurrently around the cursor; merges are idempotent. */
+    public static final long SERVER_CURSOR_OVERLAP_MS = 2_000L;
     private static final long INITIAL_EMPTY_WATERMARK_MARGIN_MS = 60_000L;
 
     private static final Map<String, FirebaseSyncManager> INSTANCES = new HashMap<>();
@@ -58,6 +68,7 @@ public final class FirebaseSyncManager {
     private final CollectionReference sessions;
     private final CollectionReference setLogs;
     private final CollectionReference meals;
+    private final CollectionReference mealGroups;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object syncLock = new Object();
     private final List<Consumer<Exception>> callbacks = new ArrayList<>();
@@ -68,6 +79,7 @@ public final class FirebaseSyncManager {
     private ListenerRegistration sessionsListener;
     private ListenerRegistration setLogsListener;
     private ListenerRegistration mealsListener;
+    private ListenerRegistration mealGroupsListener;
 
     private FirebaseSyncManager(Context context, String userId) {
         database = AppDatabase.getInstance(context, userId);
@@ -80,6 +92,7 @@ public final class FirebaseSyncManager {
         sessions = user.collection("sessions");
         setLogs = user.collection("set_logs");
         meals = user.collection("meals");
+        mealGroups = user.collection("meal_groups");
         billingManager.getIsProUser().observeForever(proObserver);
     }
 
@@ -107,20 +120,28 @@ public final class FirebaseSyncManager {
             syncing = true;
         }
 
-        final long lastRoutinesSync = getLastSyncTimestamp(KEY_LAST_SYNC_ROUTINES);
-        final long lastSessionsSync = getLastSyncTimestamp(KEY_LAST_SYNC_SESSIONS);
-        final long lastSetLogsSync = getLastSyncTimestamp(KEY_LAST_SYNC_SET_LOGS);
-        final long lastMealsSync = getLastSyncTimestamp(KEY_LAST_SYNC_MEALS);
+        // Server-timestamp cursors per collection (0 = full fetch, also the fallback for legacy docs
+        // written before serverUpdatedAt existed).
+        final long lastRoutinesSync = getServerCursor(KEY_LAST_SYNC_ROUTINES);
+        final long lastSessionsSync = getServerCursor(KEY_LAST_SYNC_SESSIONS);
+        final long lastSetLogsSync = getServerCursor(KEY_LAST_SYNC_SET_LOGS);
+        final long lastMealsSync = getServerCursor(KEY_LAST_SYNC_MEALS);
+        final long lastMealGroupsSync = getServerCursor(KEY_LAST_SYNC_MEAL_GROUPS);
 
         Task<QuerySnapshot> routinesTask = queryIncremental(routines, lastRoutinesSync);
         Task<QuerySnapshot> sessionsTask = queryIncremental(sessions, lastSessionsSync);
         Task<QuerySnapshot> setLogsTask = queryIncremental(setLogs, lastSetLogsSync);
         Task<QuerySnapshot> mealsTask = queryIncremental(meals, lastMealsSync);
+        Task<QuerySnapshot> mealGroupsTask = queryIncremental(mealGroups, lastMealGroupsSync);
 
         // Aísla cada colección con Tasks.whenAllComplete para que un fallo parcial nunca bloquee a las demás
-        Tasks.whenAllComplete(routinesTask, sessionsTask, setLogsTask, mealsTask)
+        Tasks.whenAllComplete(routinesTask, sessionsTask, setLogsTask, mealsTask, mealGroupsTask)
                 .addOnCompleteListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
-                    long syncStartMs = System.currentTimeMillis();
+                    // Meal groups first so synced meals keep their custom group on a second device.
+                    CollectionSyncResult mealGroupsResult = syncCollectionSafely(
+                            "meal_groups", KEY_LAST_SYNC_MEAL_GROUPS, lastMealGroupsSync, mealGroupsTask,
+                            (snapshot, writes) -> mergeMealGroups(snapshot, lastMealGroupsSync == 0L, writes));
+
                     CollectionSyncResult routinesResult = syncCollectionSafely(
                             "routines", KEY_LAST_SYNC_ROUTINES, lastRoutinesSync, routinesTask,
                             (snapshot, writes) -> mergeRoutines(snapshot, lastRoutinesSync == 0L, writes));
@@ -137,7 +158,8 @@ public final class FirebaseSyncManager {
                             "meals", KEY_LAST_SYNC_MEALS, lastMealsSync, mealsTask,
                             (snapshot, writes) -> mergeMeals(snapshot, lastMealsSync == 0L, writes));
 
-                    List<CollectionSyncResult> results = new ArrayList<>(4);
+                    List<CollectionSyncResult> results = new ArrayList<>(5);
+                    results.add(mealGroupsResult);
                     results.add(routinesResult);
                     results.add(sessionsResult);
                     results.add(setLogsResult);
@@ -167,13 +189,8 @@ public final class FirebaseSyncManager {
 
                             if (collectionError == null) {
                                 succeededCollections++;
-                                long nextWatermark = computeNextWatermark(
-                                        r.previousWatermark,
-                                        r.maxRemoteUpdatedAt,
-                                        r.maxUploadedUpdatedAt,
-                                        syncStartMs
-                                );
-                                persistLastSyncTimestamp(r.prefKey, nextWatermark);
+                                persistServerCursor(r.prefKey,
+                                        computeNextServerCursor(r.previousWatermark, r.maxServerUpdatedAtMs));
                             } else {
                                 Log.e(TAG, "Isolated sync failure in collection '" + r.name + "'", collectionError);
                                 if (firstError == null) {
@@ -207,7 +224,19 @@ public final class FirebaseSyncManager {
             return result;
         }
         try {
-            MergeStats stats = merger.merge(fetchTask.getResult(), result.writeTasks);
+            QuerySnapshot snapshot = fetchTask.getResult();
+            MergeStats stats = merger.merge(snapshot, result.writeTasks);
+            for (DocumentSnapshot document : snapshot.getDocuments()) {
+                Timestamp serverTs = document.getTimestamp(FIELD_SERVER_UPDATED_AT);
+                if (serverTs != null) {
+                    result.maxServerUpdatedAtMs = Math.max(
+                            result.maxServerUpdatedAtMs, serverTs.toDate().getTime());
+                } else if (!stats.uploadedUuids.contains(document.getId())) {
+                    // Legacy document without serverUpdatedAt: backfill so future incremental queries see it.
+                    result.writeTasks.add(document.getReference()
+                            .update(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp()));
+                }
+            }
             result.maxRemoteUpdatedAt = stats.maxRemoteUpdatedAt;
             result.maxUploadedUpdatedAt = stats.maxUploadedUpdatedAt;
         } catch (Exception exception) {
@@ -216,24 +245,39 @@ public final class FirebaseSyncManager {
         return result;
     }
 
-    private static Task<QuerySnapshot> queryIncremental(CollectionReference collection, long lastSyncMs) {
-        if (lastSyncMs > 0L) {
-            return collection.whereGreaterThan("updatedAt", lastSyncMs).get(Source.SERVER);
+    private static Task<QuerySnapshot> queryIncremental(CollectionReference collection, long lastServerSyncMs) {
+        return incrementalQuery(collection, lastServerSyncMs).get(Source.SERVER);
+    }
+
+    private static Query incrementalQuery(CollectionReference collection, long lastServerSyncMs) {
+        if (lastServerSyncMs > 0L) {
+            return collection
+                    .whereGreaterThan(FIELD_SERVER_UPDATED_AT, new Timestamp(new Date(lastServerSyncMs)))
+                    .orderBy(FIELD_SERVER_UPDATED_AT, Query.Direction.ASCENDING);
         }
-        return collection.get(Source.SERVER);
+        return collection;
     }
 
-    private long getLastSyncTimestamp(String key) {
-        return Math.max(0L, syncPreferences.getLong(key, 0L));
+    private long getServerCursor(String key) {
+        return Math.max(0L, syncPreferences.getLong(SERVER_CURSOR_PREFIX + key, 0L));
     }
 
-    private void persistLastSyncTimestamp(String key, long timestamp) {
-        if (timestamp > 0L) {
-            syncPreferences.edit().putLong(key, timestamp).apply();
+    private void persistServerCursor(String key, long serverMillis) {
+        if (serverMillis > 0L) {
+            syncPreferences.edit().putLong(SERVER_CURSOR_PREFIX + key, serverMillis).apply();
         }
     }
 
     /**
+     * Next server cursor = max server timestamp ever received (never moves backwards,
+     * never derived from the local device clock).
+     */
+    public static long computeNextServerCursor(long previousCursor, long maxReceivedServerMillis) {
+        return Math.max(Math.max(0L, previousCursor), Math.max(0L, maxReceivedServerMillis));
+    }
+
+    /**
+     * Legacy (client-clock) watermark kept for backward compatibility of tests/tools.
      * Pure deterministic watermark calculation for incremental Firestore queries.
      */
     public static long computeNextWatermark(
@@ -300,11 +344,12 @@ public final class FirebaseSyncManager {
                 .addSnapshotListener(this::onRemoteChange);
         mealsListener = incrementalListenerQuery(meals, KEY_LAST_SYNC_MEALS)
                 .addSnapshotListener(this::onRemoteChange);
+        mealGroupsListener = incrementalListenerQuery(mealGroups, KEY_LAST_SYNC_MEAL_GROUPS)
+                .addSnapshotListener(this::onRemoteChange);
     }
 
     private Query incrementalListenerQuery(CollectionReference collection, String prefKey) {
-        long lastSync = getLastSyncTimestamp(prefKey);
-        return lastSync > 0L ? collection.whereGreaterThan("updatedAt", lastSync) : collection;
+        return incrementalQuery(collection, getServerCursor(prefKey));
     }
 
     private synchronized void stopContinuousListeners() {
@@ -312,6 +357,8 @@ public final class FirebaseSyncManager {
         removeListener(sessionsListener);
         removeListener(setLogsListener);
         removeListener(mealsListener);
+        removeListener(mealGroupsListener);
+        mealGroupsListener = null;
         routinesListener = null;
         sessionsListener = null;
         setLogsListener = null;
@@ -360,12 +407,15 @@ public final class FirebaseSyncManager {
             RoutineEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
                 database.routineDao().insert(remote);
-            } else if (remote.updatedAt >= local.updatedAt) {
+            } else if (remote.updatedAt > local.updatedAt) {
                 remote.id = local.id;
                 database.routineDao().updateFromSync(remote);
-            } else {
+            } else if (remote.updatedAt < local.updatedAt) {
                 writeRoutine(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            } else if (!local.isSynced) {
+                database.routineDao().markSynced(local.uuid, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
@@ -373,6 +423,7 @@ public final class FirebaseSyncManager {
         for (RoutineEntity local : localByUuid.values()) {
             if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeRoutine(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
@@ -409,12 +460,15 @@ public final class FirebaseSyncManager {
             WorkoutSessionEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
                 database.workoutSessionDao().insert(remote);
-            } else if (remote.updatedAt >= local.updatedAt) {
+            } else if (remote.updatedAt > local.updatedAt) {
                 remote.id = local.id;
                 database.workoutSessionDao().updateFromSync(remote);
-            } else {
+            } else if (remote.updatedAt < local.updatedAt) {
                 writeSession(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            } else if (!local.isSynced) {
+                database.workoutSessionDao().markSynced(local.uuid, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
@@ -422,6 +476,7 @@ public final class FirebaseSyncManager {
         for (WorkoutSessionEntity local : localByUuid.values()) {
             if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeSession(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
@@ -462,12 +517,15 @@ public final class FirebaseSyncManager {
             SetLogEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
                 database.setLogDao().insert(remote);
-            } else if (remote.updatedAt >= local.updatedAt) {
+            } else if (remote.updatedAt > local.updatedAt) {
                 remote.id = local.id;
                 database.setLogDao().updateFromSync(remote);
-            } else {
+            } else if (remote.updatedAt < local.updatedAt) {
                 writeSetLog(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            } else if (!local.isSynced) {
+                database.setLogDao().markSynced(local.uuid, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
@@ -475,6 +533,7 @@ public final class FirebaseSyncManager {
         for (SetLogEntity local : localByUuid.values()) {
             if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeSetLog(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
@@ -522,12 +581,15 @@ public final class FirebaseSyncManager {
             MealLogEntity local = localByUuid.remove(remote.uuid);
             if (local == null) {
                 remote.id = database.mealLogDao().insert(remote);
-            } else if (remote.updatedAt >= local.updatedAt) {
+            } else if (remote.updatedAt > local.updatedAt) {
                 remote.id = local.id;
                 database.mealLogDao().updateFromSync(remote);
-            } else {
+            } else if (remote.updatedAt < local.updatedAt) {
                 writeMeal(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            } else if (!local.isSynced) {
+                database.mealLogDao().markSynced(local.uuid, local.updatedAt);
             }
             remoteUuids.add(remote.uuid);
         }
@@ -535,10 +597,63 @@ public final class FirebaseSyncManager {
         for (MealLogEntity local : localByUuid.values()) {
             if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
                 writeMeal(local, writes);
+                stats.uploadedUuids.add(local.uuid);
                 stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
             }
         }
         return stats;
+    }
+
+    private MergeStats mergeMealGroups(QuerySnapshot snapshot, boolean isFullInitialSync,
+                                       List<Task<Void>> writes) {
+        MergeStats stats = new MergeStats();
+        Map<String, MealGroupEntity> localByUuid = new HashMap<>();
+        for (MealGroupEntity local : database.mealGroupDao().getAllForSync()) {
+            localByUuid.put(local.uuid, local);
+        }
+
+        Set<String> remoteUuids = new HashSet<>();
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            MealGroupEntity remote = MealGroupFirestoreMapper.fromMap(document.getId(), document.getData());
+            if (remote == null) {
+                Log.w(TAG, "Skipping invalid meal group document: " + document.getId());
+                continue;
+            }
+            stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
+
+            MealGroupEntity local = localByUuid.remove(remote.uuid);
+            if (local == null) {
+                database.mealGroupDao().insertIgnore(remote);
+            } else if (remote.updatedAt > local.updatedAt) {
+                remote.id = local.id;
+                database.mealGroupDao().updateFromSync(remote);
+            } else if (remote.updatedAt < local.updatedAt) {
+                writeMealGroup(local, writes);
+                stats.uploadedUuids.add(local.uuid);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            } else if (!local.isSynced) {
+                database.mealGroupDao().markSynced(local.uuid, local.updatedAt);
+            }
+            remoteUuids.add(remote.uuid);
+        }
+
+        for (MealGroupEntity local : localByUuid.values()) {
+            if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
+                writeMealGroup(local, writes);
+                stats.uploadedUuids.add(local.uuid);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            }
+        }
+        return stats;
+    }
+
+    private void writeMealGroup(MealGroupEntity entity, List<Task<Void>> writes) {
+        Map<String, Object> values = MealGroupFirestoreMapper.toMap(entity);
+        values.put(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp());
+        Task<Void> write = mealGroups.document(entity.uuid).set(values);
+        markSyncedAfterWrite(write, () ->
+                database.mealGroupDao().markSynced(entity.uuid, entity.updatedAt));
+        writes.add(write);
     }
 
     private void writeRoutine(RoutineEntity entity, List<Task<Void>> writes) {
@@ -551,6 +666,7 @@ public final class FirebaseSyncManager {
         values.put("scheduledOrCreatedAt", entity.scheduledOrCreatedAt);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
+        values.put(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp());
         Task<Void> write = routines.document(entity.uuid).set(values);
         markSyncedAfterWrite(write, () ->
                 database.routineDao().markSynced(entity.uuid, entity.updatedAt));
@@ -568,6 +684,7 @@ public final class FirebaseSyncManager {
         values.put("isFinished", entity.isFinished);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
+        values.put(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp());
         Task<Void> write = sessions.document(entity.uuid).set(values);
         markSyncedAfterWrite(write, () ->
                 database.workoutSessionDao().markSynced(entity.uuid, entity.updatedAt));
@@ -587,6 +704,7 @@ public final class FirebaseSyncManager {
         values.put("notes", entity.notes);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
+        values.put(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp());
         Task<Void> write = setLogs.document(entity.uuid).set(values);
         markSyncedAfterWrite(write, () ->
                 database.setLogDao().markSynced(entity.uuid, entity.updatedAt));
@@ -606,6 +724,7 @@ public final class FirebaseSyncManager {
         values.put("mealTag", entity.mealTag == null ? "" : entity.mealTag);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
+        values.put(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp());
         Task<Void> write = meals.document(entity.uuid).set(values);
         markSyncedAfterWrite(write, () ->
                 database.mealLogDao().markSynced(entity.uuid, entity.updatedAt));
@@ -647,6 +766,7 @@ public final class FirebaseSyncManager {
     private static final class MergeStats {
         long maxRemoteUpdatedAt = 0L;
         long maxUploadedUpdatedAt = 0L;
+        final Set<String> uploadedUuids = new HashSet<>();
     }
 
     private static final class CollectionSyncResult {
@@ -656,6 +776,7 @@ public final class FirebaseSyncManager {
         final List<Task<Void>> writeTasks = new ArrayList<>();
         long maxRemoteUpdatedAt = 0L;
         long maxUploadedUpdatedAt = 0L;
+        long maxServerUpdatedAtMs = 0L;
         @Nullable
         Exception readOrMergeError;
 

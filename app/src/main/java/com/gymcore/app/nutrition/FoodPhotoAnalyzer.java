@@ -44,6 +44,7 @@ public final class FoodPhotoAnalyzer {
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
     public static final int MAX_IMAGE_DIMENSION = 1024;
     public static final int JPEG_QUALITY = 80;
+    public static final float MIN_FOOD_LABEL_CONFIDENCE = OfflineFoodMatcher.FOOD_LABEL_MIN_CONFIDENCE;
     private static final float MLKIT_MIN_CONFIDENCE = 0.45f;
     private static final long MLKIT_TIMEOUT_SECONDS = 8L;
     private static final int CONNECT_TIMEOUT_MS = 10_000;
@@ -77,24 +78,18 @@ public final class FoodPhotoAnalyzer {
 
                 // 2. Análisis instantáneo 100% offline con Google ML Kit Image Labeling embebido
                 List<OfflineFoodMatcher.VisualLabel> visualLabels = runOnDeviceLabeling(bitmap);
-                List<String> tagTexts = new ArrayList<>(visualLabels.size());
-                for (OfflineFoodMatcher.VisualLabel label : visualLabels) {
-                    tagTexts.add(label.text);
-                }
 
                 List<FoodCatalogItem> catalog = OfflineFoodMatcher.loadCatalog(appContext);
-                List<FoodCatalogItem> topMatches = OfflineFoodMatcher.matchVisualLabels(
-                        catalog, visualLabels, colorProfile,
-                        OfflineFoodMatcher.DEFAULT_TOP_CANDIDATES);
-
-                if (topMatches.isEmpty()) {
+                if (catalog.isEmpty()) {
                     throw new FoodAnalysisResult.FoodAnalysisException(
                             FoodAnalysisResult.ErrorType.SERVER_ERROR,
                             "Offline nutrition catalog unavailable.");
                 }
 
-                FoodAnalysisResult localResult = OfflineFoodMatcher.buildLocalResult(
-                        topMatches, tagTexts, english);
+                // 3. Umbral estricto de confianza (>= 0.55f + score combinado):
+                // si no parece comida o la foto es ambigua, devuelve isUncertain = true sin inventar macros.
+                FoodAnalysisResult localResult = OfflineFoodMatcher.analyzeVisualLabels(
+                        catalog, visualLabels, colorProfile, english);
                 postSuccess(callback, localResult);
 
                 // 2. Enriquecimiento opcional en segundo plano únicamente si BuildConfig.GEMINI_API_KEY

@@ -35,11 +35,14 @@ public interface MealGroupDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertIgnore(MealGroupEntity group);
 
-    @Query("UPDATE meal_groups SET name = :name, updatedAt = :updatedAt WHERE id = :id")
+    @Query("UPDATE meal_groups SET name = :name, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void updateName(long id, String name, long updatedAt);
 
-    @Query("UPDATE meal_groups SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :id")
+    @Query("UPDATE meal_groups SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void markDeleted(long id, long updatedAt);
+
+    @Query("UPDATE meal_groups SET isSynced = 1 WHERE uuid = :uuid AND updatedAt = :updatedAt")
+    void markSynced(String uuid, long updatedAt);
 
     @Update
     void updateFromSync(MealGroupEntity group);

@@ -242,6 +242,7 @@ public class GymRepository {
                         continue;
                     }
                     MealGroupEntity existing = groupsByUuid.get(incoming.uuid);
+                    incoming.isSynced = false;
                     if (existing == null) {
                         incoming.id = mealGroupDao.insertIgnore(incoming);
                         groupsByUuid.put(incoming.uuid, incoming);
@@ -362,6 +363,7 @@ public class GymRepository {
             group.updatedAt = System.currentTimeMillis();
             group.isDeleted = false;
             long id = mealGroupDao.insert(group);
+            syncManager.syncAll(null);
             if (onCreated != null) {
                 mainHandler.post(() -> onCreated.accept(id));
             }
@@ -373,7 +375,10 @@ public class GymRepository {
         if (clean.isEmpty()) {
             return;
         }
-        writeExecutor.execute(() -> mealGroupDao.updateName(groupId, clean, System.currentTimeMillis()));
+        writeExecutor.execute(() -> {
+            mealGroupDao.updateName(groupId, clean, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
     }
 
     public void countMealsInGroup(String groupUuid, Consumer<Integer> callback) {
@@ -384,7 +389,10 @@ public class GymRepository {
     }
 
     public void deleteMealGroup(long groupId) {
-        writeExecutor.execute(() -> mealGroupDao.markDeleted(groupId, System.currentTimeMillis()));
+        writeExecutor.execute(() -> {
+            mealGroupDao.markDeleted(groupId, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
     }
 
     public void deleteMealGroupAndMoveMeals(long groupId, String oldGroupUuid, String targetGroupUuid) {

@@ -22,6 +22,8 @@ public final class FoodAnalysisResult {
     public final boolean cloudEnriched;
     public final List<FoodCatalogItem> topMatches;
     public final List<String> visualLabels;
+    /** True when the offline scanner could not confidently recognize a dish (no invented macros). */
+    public final boolean isUncertain;
 
     public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
                               int calories, double proteinGrams, double carbsGrams, double fatGrams,
@@ -36,6 +38,18 @@ public final class FoodAnalysisResult {
                               List<DetectedItem> detectedItems,
                               FoodCategory category, int baseServingGrams, boolean cloudEnriched,
                               List<FoodCatalogItem> topMatches, List<String> visualLabels) {
+        this(isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
+                detectedItems, category, baseServingGrams, cloudEnriched, topMatches, visualLabels,
+                false);
+    }
+
+    public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
+                              int calories, double proteinGrams, double carbsGrams, double fatGrams,
+                              List<DetectedItem> detectedItems,
+                              FoodCategory category, int baseServingGrams, boolean cloudEnriched,
+                              List<FoodCatalogItem> topMatches, List<String> visualLabels,
+                              boolean isUncertain) {
+        this.isUncertain = isUncertain;
         this.isFood = isFood;
         this.foodName = foodName;
         this.portionDescription = portionDescription;

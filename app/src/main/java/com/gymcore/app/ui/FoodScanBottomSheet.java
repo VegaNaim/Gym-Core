@@ -98,6 +98,7 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     private TextView tvTopMatchesHeader;
     private ChipGroup chipGroupTopMatches;
     private EditText etFoodCatalogSearch;
+    private TextView tvUncertainBanner;
     private LinearLayout layoutSearchResults;
     private TextView tvPortionDescription;
     private MaterialButton btnPortionSmall;
@@ -176,6 +177,7 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         tvTopMatchesHeader = view.findViewById(R.id.tvTopMatchesHeader);
         chipGroupTopMatches = view.findViewById(R.id.chipGroupTopMatches);
         etFoodCatalogSearch = view.findViewById(R.id.etFoodCatalogSearch);
+        tvUncertainBanner = view.findViewById(R.id.tvUncertainBanner);
         layoutSearchResults = view.findViewById(R.id.layoutSearchResults);
         tvPortionDescription = view.findViewById(R.id.tvPortionDescription);
         btnPortionSmall = view.findViewById(R.id.btnPortionSmall);
@@ -386,7 +388,10 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         layoutResult.setVisibility(View.VISIBLE);
 
         currentTopMatches = new ArrayList<>(result.topMatches);
-        if (!currentTopMatches.isEmpty() && !isCloudUpdate) {
+        if (result.isUncertain) {
+            // Sin coincidencia confiable: no se preselecciona ningún platillo ni se inventan macros
+            selectedTopMatchId = null;
+        } else if (!currentTopMatches.isEmpty() && !isCloudUpdate) {
             selectedTopMatchId = currentTopMatches.get(0).id;
         } else if (isCloudUpdate) {
             selectedTopMatchId = null;
@@ -405,12 +410,36 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         renderTopMatchChips();
         renderDetectedItemsBreakdown(result.detectedItems, isCloudUpdate);
         applyPortionMultiplier(1.0f, true);
+        showUncertainState(result.isUncertain);
+    }
+
+    private void showUncertainState(boolean uncertain) {
+        if (tvUncertainBanner == null) {
+            return;
+        }
+        tvUncertainBanner.setVisibility(uncertain ? View.VISIBLE : View.GONE);
+        if (uncertain && etFoodCatalogSearch != null) {
+            etFoodCatalogSearch.post(() -> {
+                if (!isAdded() || etFoodCatalogSearch == null) {
+                    return;
+                }
+                etFoodCatalogSearch.requestFocus();
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) requireContext()
+                                .getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.showSoftInput(etFoodCatalogSearch,
+                            android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                }
+            });
+        }
     }
 
     private void selectCatalogItem(@NonNull FoodCatalogItem item) {
         if (!isAdded()) {
             return;
         }
+        showUncertainState(false);
         boolean english = LocaleHelper.isEnglish(requireContext());
         userManuallyEditedOrSelected = true;
         selectedTopMatchId = item.id;

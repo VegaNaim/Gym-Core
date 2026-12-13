@@ -29,6 +29,17 @@ import java.util.Set;
 public final class OfflineFoodMatcher {
     public static final String CATALOG_ASSET_PATH = "foods_nutrition_db.json";
     public static final int DEFAULT_TOP_CANDIDATES = 5;
+    /** Minimum ML Kit confidence for a label to count as evidence that the photo shows food/drink. */
+    public static final float FOOD_LABEL_MIN_CONFIDENCE = 0.55f;
+    /** Minimum label-only score (prevents a single generic "Food" tag + random background color from passing). */
+    public static final double MIN_CONFIDENT_LABEL_SCORE = 1.0;
+    /** Minimum combined score (labels + HSV color profile) of the best candidate to trust it. */
+    public static final double MIN_CONFIDENT_COMBINED_SCORE = 1.65;
+
+    /** Generic labels that describe containers, not food: never count as food evidence. */
+    private static final Set<String> CONTAINER_LABELS = new HashSet<>(Arrays.asList(
+            "bowl", "cup", "mug", "glass", "bottle"
+    ));
 
     private static final Set<String> IGNORED_NOISE_LABELS = new HashSet<>(Arrays.asList(
             "tableware", "dishware", "plate", "cutlery", "fork", "spoon", "knife",
@@ -548,6 +559,130 @@ public final class OfflineFoodMatcher {
             result.add(scored.get(i).item);
         }
         return result;
+    }
+
+    /**
+     * Confidence gate for the offline scanner. Returns true only when ML Kit produced at least one
+     * food/drink related label with confidence >= {@link #FOOD_LABEL_MIN_CONFIDENCE} AND the best
+     * catalog candidate's combined score (labels + HSV color) reaches
+     * {@link #MIN_CONFIDENT_COMBINED_SCORE}. Otherwise the result must be shown as uncertain.
+     */
+    public static boolean isConfidentFoodMatch(
+            @NonNull List<FoodCatalogItem> catalog,
+            @NonNull List<VisualLabel> visualLabels,
+            @Nullable ImageColorProfile colorProfile
+    ) {
+        if (catalog.isEmpty()) {
+            return false;
+        }
+        List<NormalizedVisualLabel> activeLabels = new ArrayList<>();
+        boolean hasSauceCue = false;
+        boolean hasMexicanCue = false;
+        boolean hasFoodEvidence = false;
+        for (VisualLabel label : visualLabels) {
+            if (label == null || label.text == null) {
+                continue;
+            }
+            String norm = normalize(label.text);
+            if (norm.isEmpty() || IGNORED_NOISE_LABELS.contains(norm)) {
+                continue;
+            }
+            boolean generic = GENERIC_FOOD_LABELS.contains(norm);
+            float conf = Math.max(0.1f, Math.min(1.0f, label.confidence));
+            if (norm.contains("sauce") || norm.contains("salsa") || norm.contains("stew")
+                    || norm.contains("soup")) {
+                hasSauceCue = true;
+            }
+            if (norm.contains("mexican") || norm.contains("tortilla") || norm.contains("taco")) {
+                hasMexicanCue = true;
+            }
+            if (label.confidence >= FOOD_LABEL_MIN_CONFIDENCE && !CONTAINER_LABELS.contains(norm)
+                    && (generic || matchesAnyCatalogItem(catalog, norm))) {
+                hasFoodEvidence = true;
+            }
+            activeLabels.add(new NormalizedVisualLabel(norm, conf, generic));
+        }
+        if (!hasFoodEvidence) {
+            return false;
+        }
+        double bestCombined = 0.0;
+        double bestLabelOnly = 0.0;
+        for (FoodCatalogItem item : catalog) {
+            double labelOnly = scoreItemForVisualLabels(
+                    item, activeLabels, null, hasSauceCue, hasMexicanCue);
+            double combined = scoreItemForVisualLabels(
+                    item, activeLabels, colorProfile, hasSauceCue, hasMexicanCue);
+            if (labelOnly > bestLabelOnly) {
+                bestLabelOnly = labelOnly;
+            }
+            if (combined > bestCombined) {
+                bestCombined = combined;
+            }
+        }
+        return bestLabelOnly >= MIN_CONFIDENT_LABEL_SCORE
+                && bestCombined >= MIN_CONFIDENT_COMBINED_SCORE;
+    }
+
+    /**
+     * Full offline visual classification pipeline used by {@link FoodPhotoAnalyzer}:
+     * evaluates the strict food-confidence threshold and returns either a confident dish match
+     * or an explicit {@code isUncertain = true} result with zeroed macros and no fake suggestions.
+     */
+    @NonNull
+    public static FoodAnalysisResult analyzeVisualLabels(
+            @NonNull List<FoodCatalogItem> catalog,
+            @NonNull List<VisualLabel> visualLabels,
+            @Nullable ImageColorProfile colorProfile,
+            boolean english
+    ) {
+        List<String> tagTexts = new ArrayList<>(visualLabels.size());
+        for (VisualLabel label : visualLabels) {
+            if (label != null && label.text != null) {
+                tagTexts.add(label.text);
+            }
+        }
+        if (!isConfidentFoodMatch(catalog, visualLabels, colorProfile)) {
+            return buildUncertainResult(Collections.emptyList(), tagTexts);
+        }
+        List<FoodCatalogItem> topMatches = matchVisualLabels(
+                catalog, visualLabels, colorProfile, DEFAULT_TOP_CANDIDATES);
+        if (topMatches.isEmpty()) {
+            return buildUncertainResult(Collections.emptyList(), tagTexts);
+        }
+        return buildLocalResult(topMatches, tagTexts, english);
+    }
+
+    private static boolean matchesAnyCatalogItem(List<FoodCatalogItem> catalog, String normLabel) {
+        if (normLabel.length() < 3) {
+            return false;
+        }
+        for (FoodCatalogItem item : catalog) {
+            for (String raw : item.labels) {
+                if (normalize(raw).equals(normLabel)) {
+                    return true;
+                }
+            }
+            if (containsWholeWord(normalize(item.nameEn), normLabel)
+                    || containsWholeWord(normalize(item.nameEs), normLabel)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * "Not sure" result: no invented macros (all 0) and empty name; keeps visual suggestions so the
+     * user can pick the exact dish or search the local catalog manually.
+     */
+    @NonNull
+    public static FoodAnalysisResult buildUncertainResult(
+            @NonNull List<FoodCatalogItem> suggestions,
+            @NonNull List<String> visualTagTexts
+    ) {
+        return new FoodAnalysisResult(
+                true, "", "", 0, 0.0, 0.0, 0.0,
+                Collections.emptyList(), FoodCategory.MEAL, 100, false,
+                suggestions, visualTagTexts, true);
     }
 
     @NonNull

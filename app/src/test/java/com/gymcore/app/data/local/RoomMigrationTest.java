@@ -35,7 +35,7 @@ import java.util.Set;
 public class RoomMigrationTest {
 
     @Test
-    public void migratesCompleteChainFromVersion3ToVersion9WithoutDataLossOrDropTable() throws Exception {
+    public void migratesCompleteChainFromVersion3ToVersion10WithoutDataLossOrDropTable() throws Exception {
         try (Connection conn = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             List<String> executedSqlLog = new ArrayList<>();
             SupportSQLiteDatabase db = createSqliteProxy(conn, executedSqlLog);
@@ -86,6 +86,9 @@ public class RoomMigrationTest {
             // 4. Execute v8 -> v9
             Migrations.MIGRATION_8_9.migrate(db);
 
+            // 4b. Execute v9 -> v10 (meal_groups.isSynced for cloud sync)
+            Migrations.MIGRATION_9_10.migrate(db);
+
             // 5. Verify ZERO DROP TABLE statements anywhere in the migration chain
             assertFalse("Expected migration SQL statements to be recorded", executedSqlLog.isEmpty());
             for (String sql : executedSqlLog) {
@@ -95,14 +98,14 @@ public class RoomMigrationTest {
             }
 
             // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9)
-            assertEquals(6, Migrations.ALL_MIGRATIONS.length);
+            assertEquals(7, Migrations.ALL_MIGRATIONS.length);
             int expectedVersion = 3;
             for (Migration m : Migrations.ALL_MIGRATIONS) {
                 assertEquals(expectedVersion, m.startVersion);
                 assertEquals(expectedVersion + 1, m.endVersion);
                 expectedVersion++;
             }
-            assertEquals(9, expectedVersion);
+            assertEquals(10, expectedVersion);
 
             // 7. Verify 100% data preservation of v3 routines -> v9
             String routineUuid;
@@ -196,7 +199,7 @@ public class RoomMigrationTest {
                     "calories", "proteinGrams", "carbsGrams", "fatGrams",
                     "updatedAt", "isSynced", "isDeleted", "mealTag"));
             assertColumnsPresent(conn, "meal_groups", Arrays.asList(
-                    "id", "uuid", "name", "sortOrder", "updatedAt", "isDeleted"));
+                    "id", "uuid", "name", "sortOrder", "updatedAt", "isDeleted", "isSynced"));
 
             // 12b. Verify exact types, NOT NULL flags, and Room default values on v9 columns
             assertColumnSpec(conn, "routines", "category", "TEXT", true, "''");
@@ -209,6 +212,7 @@ public class RoomMigrationTest {
             assertColumnSpec(conn, "meal_groups", "sortOrder", "INTEGER", true, null);
             assertColumnSpec(conn, "meal_groups", "updatedAt", "INTEGER", true, null);
             assertColumnSpec(conn, "meal_groups", "isDeleted", "INTEGER", true, null);
+            assertColumnSpec(conn, "meal_groups", "isSynced", "INTEGER", true, "0");
 
             // 13. Verify unique UUID indices on all 5 tables
             assertUniqueIndexPresent(conn, "routines", "index_routines_uuid");
@@ -254,6 +258,15 @@ public class RoomMigrationTest {
 
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM meal_groups")) {
+                assertTrue(rs.next());
+                assertEquals(4, rs.getInt(1));
+            }
+
+            // Also verify fresh v10 schema (with isSynced NOT NULL DEFAULT 0) accepts seedDefaultMealGroups
+            Migrations.MIGRATION_9_10.migrate(db);
+            Migrations.seedDefaultMealGroups(db);
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM meal_groups WHERE isSynced = 0")) {
                 assertTrue(rs.next());
                 assertEquals(4, rs.getInt(1));
             }

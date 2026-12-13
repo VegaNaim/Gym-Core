@@ -282,4 +282,73 @@ public class OfflineFoodMatcherTest {
         assertTrue(pct.carbsPercent > 0);
         assertTrue(pct.fatPercent > 0);
     }
+
+    @Test
+    public void marksResultUncertainForNonFoodOrLowConfidenceLabelsWithoutInventingMacros() {
+        OfflineFoodMatcher.ImageColorProfile strongRedHsv =
+                new OfflineFoodMatcher.ImageColorProfile(0.02f, 0.70f, 0.05f, 0.05f, 0.05f);
+
+        // 1. Non-food labels (Keyboard, Electronics, Furniture) must always return isUncertain = true
+        FoodAnalysisResult nonFoodResult = OfflineFoodMatcher.analyzeVisualLabels(
+                catalog,
+                Arrays.asList(
+                        new OfflineFoodMatcher.VisualLabel("Keyboard", 0.94f),
+                        new OfflineFoodMatcher.VisualLabel("Electronics", 0.91f),
+                        new OfflineFoodMatcher.VisualLabel("Furniture", 0.85f)
+                ),
+                strongRedHsv,
+                false
+        );
+        assertTrue("Non-food photo must be marked uncertain", nonFoodResult.isUncertain);
+        assertEquals("", nonFoodResult.foodName);
+        assertEquals(0, nonFoodResult.calories);
+        assertEquals(0.0, nonFoodResult.proteinGrams, 0.001);
+        assertEquals(0.0, nonFoodResult.carbsGrams, 0.001);
+        assertEquals(0.0, nonFoodResult.fatGrams, 0.001);
+        assertTrue("Uncertain non-food photo must not invent candidate dishes",
+                nonFoodResult.topMatches.isEmpty());
+
+        // 2. Empty labels or tableware/container-only labels must be uncertain
+        FoodAnalysisResult containerOnly = OfflineFoodMatcher.analyzeVisualLabels(
+                catalog,
+                Arrays.asList(
+                        new OfflineFoodMatcher.VisualLabel("Cup", 0.92f),
+                        new OfflineFoodMatcher.VisualLabel("Tableware", 0.88f)
+                ),
+                null,
+                true
+        );
+        assertTrue("Empty mug/tableware must be marked uncertain", containerOnly.isUncertain);
+        assertEquals(0, containerOnly.calories);
+
+        // 3. Sub-threshold food labels (< 0.55f) must be uncertain
+        FoodAnalysisResult lowConfidence = OfflineFoodMatcher.analyzeVisualLabels(
+                catalog,
+                Arrays.asList(
+                        new OfflineFoodMatcher.VisualLabel("Food", 0.50f),
+                        new OfflineFoodMatcher.VisualLabel("Dish", 0.48f)
+                ),
+                strongRedHsv,
+                false
+        );
+        assertTrue("Low-confidence food labels (< 0.55f) must be uncertain", lowConfidence.isUncertain);
+        assertEquals(0, lowConfidence.calories);
+
+        // 4. Genuine food photo with >= 0.55f label + combined score must pass confidently
+        FoodAnalysisResult confidentDish = OfflineFoodMatcher.analyzeVisualLabels(
+                catalog,
+                Arrays.asList(
+                        new OfflineFoodMatcher.VisualLabel("Dish", 0.82f),
+                        new OfflineFoodMatcher.VisualLabel("Sauce", 0.72f),
+                        new OfflineFoodMatcher.VisualLabel("Cheese", 0.68f),
+                        new OfflineFoodMatcher.VisualLabel("Mexican", 0.65f)
+                ),
+                strongRedHsv,
+                false
+        );
+        assertFalse("Clear food dish must not be uncertain", confidentDish.isUncertain);
+        assertFalse(confidentDish.foodName.trim().isEmpty());
+        assertTrue(confidentDish.calories > 0);
+        assertFalse(confidentDish.topMatches.isEmpty());
+    }
 }

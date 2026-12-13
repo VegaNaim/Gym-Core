@@ -110,13 +110,22 @@ public final class Migrations {
         }
     };
 
+    public static final Migration MIGRATION_9_10 = new Migration(9, 10) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            // Additive-only: track pending cloud uploads of custom meal groups (zero DROP TABLE)
+            database.execSQL("ALTER TABLE meal_groups ADD COLUMN isSynced INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
     public static final Migration[] ALL_MIGRATIONS = new Migration[]{
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
             MIGRATION_7_8,
-            MIGRATION_8_9
+            MIGRATION_8_9,
+            MIGRATION_9_10
     };
 
     public static void seedDefaultMealGroups(@NonNull SupportSQLiteDatabase database) {

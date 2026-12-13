@@ -170,6 +170,21 @@
                 android:visibility="gone">
 
                 <!-- Buscador instantáneo en vivo arriba del formulario (+350 platillos) -->
+                <TextView
+                    android:id="@+id/tvUncertainBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:gravity="center"
+                    android:padding="12dp"
+                    android:text="@string/food_scan_uncertain_banner"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent_nutrition"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
                 <EditText
                     android:id="@+id/etFoodCatalogSearch"
                     android:layout_width="match_parent"
