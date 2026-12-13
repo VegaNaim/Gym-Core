@@ -24,8 +24,8 @@ import java.util.Locale;
 
 /**
  * Hardware-accelerated 60 fps biomechanical vector demonstration view.
- * Renders 40 dedicated 1-to-1 exercise scenes with:
- * - Detailed gym apparatus helpers (benches, pulley rigs, Olympic barbells, squat racks, machines)
+ * Renders 56 dedicated 1-to-1 exercise scenes with:
+ * - Detailed gym apparatus helpers (benches, pulley rigs, Olympic barbells, dumbbells, squat racks, machines)
  * - Articulated body postures solved via 2-bone inverse kinematics (constant anatomical limb lengths)
  * - Semantic pulsing muscle belly (#10B981 light / #34D399 dark) synced with concentric contraction
  * - Animated dashed motion trajectories with directional arrows (#2563EB light / #38BDF8 dark)
@@ -38,45 +38,61 @@ public class ExerciseVectorMotionView extends View {
     private static final int DASH_FRAME_COUNT = 12;
 
     public enum MovementType {
-        // Chest (7)
+        // Chest (11)
         BENCH_PRESS_FLAT,
         DUMBBELL_BENCH_PRESS,
-        BENCH_PRESS_INCLINE,
+        FLOOR_PRESS,
+        MACHINE_CHEST_PRESS,
+        DUMBBELL_INCLINE_PRESS,
+        BARBELL_INCLINE_PRESS,
         DUMBBELL_CHEST_FLY,
         CABLE_CROSSOVER_FLY,
+        PEC_DECK_FLY,
         DIPS,
         PUSH_UP,
-        // Shoulders (4)
-        OVERHEAD_PRESS,
+        // Shoulders (7)
+        BARBELL_OVERHEAD_PRESS,
+        DUMBBELL_OVERHEAD_PRESS,
+        ARNOLD_PRESS,
         DUMBBELL_LATERAL_RAISE,
+        CABLE_LATERAL_RAISE,
         REAR_DELT_FLY,
         FACE_PULL,
-        // Back (6)
+        // Back (9)
         PULL_UP,
+        WEIGHTED_PULL_UP,
         LAT_PULLDOWN,
         BARBELL_BENT_ROW,
+        DUMBBELL_BENT_ROW,
+        PENDLAY_ROW,
         SEATED_CABLE_ROW,
         ONE_ARM_DUMBBELL_ROW,
         CHEST_SUPPORTED_ROW,
-        // Biceps & Triceps (6)
-        BICEP_CURL,
+        // Biceps & Triceps (8)
+        BARBELL_BICEP_CURL,
+        DUMBBELL_BICEP_CURL,
+        INCLINE_DUMBBELL_CURL,
         HAMMER_CURL,
         PREACHER_CURL,
         TRICEP_PUSHDOWN,
         SKULLCRUSHER,
         OVERHEAD_TRICEP_EXTENSION,
-        // Legs, Glutes & Calves (13)
+        // Legs, Glutes & Calves (17)
         BACK_SQUAT,
-        FRONT_GOBLET_SQUAT,
+        FRONT_SQUAT,
+        GOBLET_SQUAT,
         LEG_PRESS,
         BULGARIAN_SPLIT_SQUAT,
         WALKING_LUNGE,
         LEG_EXTENSION,
         CONVENTIONAL_DEADLIFT,
+        SUMO_DEADLIFT,
         ROMANIAN_DEADLIFT,
+        DUMBBELL_ROMANIAN_DEADLIFT,
         LEG_CURL,
         SEATED_LEG_CURL,
         HIP_THRUST,
+        GLUTE_BRIDGE,
         CALF_RAISE,
         SEATED_CALF_RAISE,
         // Core (4)
@@ -100,12 +116,16 @@ public class ExerciseVectorMotionView extends View {
             if (clean.isEmpty()) {
                 return null;
             }
-            // Backward-compatible aliases from v2.13
+            // Backward-compatible aliases from previous catalog revisions
             if ("DIPS_PARALLEL".equals(clean)) return DIPS;
             if ("PULL_UP_LAT_PULLDOWN".equals(clean)) return PULL_UP;
             if ("HAMMER_PREACHER_CURL".equals(clean)) return PREACHER_CURL;
             if ("TRICEP_OVERHEAD_SKULLCRUSHER".equals(clean)) return SKULLCRUSHER;
             if ("LYING_LEG_CURL".equals(clean)) return LEG_CURL;
+            if ("BENCH_PRESS_INCLINE".equals(clean)) return DUMBBELL_INCLINE_PRESS;
+            if ("OVERHEAD_PRESS".equals(clean)) return BARBELL_OVERHEAD_PRESS;
+            if ("BICEP_CURL".equals(clean)) return BARBELL_BICEP_CURL;
+            if ("FRONT_GOBLET_SQUAT".equals(clean)) return GOBLET_SQUAT;
             try {
                 return MovementType.valueOf(clean);
             } catch (IllegalArgumentException ignored) {
@@ -129,10 +149,10 @@ public class ExerciseVectorMotionView extends View {
                 return GENERIC_DUMBBELL;
             }
             if (asset.contains("press_horizontal")) return BENCH_PRESS_FLAT;
-            if (asset.contains("press_vertical")) return OVERHEAD_PRESS;
+            if (asset.contains("press_vertical")) return BARBELL_OVERHEAD_PRESS;
             if (asset.contains("pull_vertical")) return PULL_UP;
             if (asset.contains("row_pull")) return BARBELL_BENT_ROW;
-            if (asset.contains("curl_arm")) return BICEP_CURL;
+            if (asset.contains("curl_arm")) return BARBELL_BICEP_CURL;
             if (asset.contains("squat")) return BACK_SQUAT;
             if (asset.contains("hinge_deadlift")) return CONVENTIONAL_DEADLIFT;
             if (asset.contains("core_plank")) return CORE_PLANK;
@@ -463,6 +483,16 @@ public class ExerciseVectorMotionView extends View {
      */
     void solveTwoBoneIK(float rootX, float rootY, float targetX, float targetY,
                         float len1, float len2, float bendSign) {
+        solveTwoBoneIK(rootX, rootY, targetX, targetY, len1, len2, bendSign, ikOut);
+    }
+
+    /**
+     * Pure analytical 2-bone IK solver (also unit-testable in JVM without Android Canvas).
+     * In Android Canvas coordinates (X right, Y down), the perpendicular basis is {@code (-uy, +ux)},
+     * which rotates the root-to-target vector 90 degrees clockwise.
+     */
+    public static void solveTwoBoneIK(float rootX, float rootY, float targetX, float targetY,
+                                      float len1, float len2, float bendSign, float[] out) {
         float dx = targetX - rootX;
         float dy = targetY - rootY;
         float rawDist = (float) Math.hypot(dx, dy);
@@ -471,8 +501,8 @@ public class ExerciseVectorMotionView extends View {
         float dist = Math.max(minD, Math.min(maxD, rawDist));
 
         if (rawDist < 0.001f) {
-            ikOut[0] = rootX;
-            ikOut[1] = rootY + len1;
+            out[0] = rootX;
+            out[1] = rootY + len1;
             return;
         }
         float ux = dx / rawDist;
@@ -481,8 +511,8 @@ public class ExerciseVectorMotionView extends View {
         float perpSq = Math.max(0f, len1 * len1 - along * along);
         float perp = (float) Math.sqrt(perpSq) * bendSign;
 
-        ikOut[0] = rootX + ux * along - uy * perp;
-        ikOut[1] = rootY + uy * along + ux * perp;
+        out[0] = rootX + ux * along - uy * perp;
+        out[1] = rootY + uy * along + ux * perp;
     }
 
     // ================= DEDICATED GYM APPARATUS VECTOR HELPERS =================
@@ -543,6 +573,14 @@ public class ExerciseVectorMotionView extends View {
 
         // Seat pad
         drawPad(c, Math.min(pivotX, seatEndX), pivotY - 2f, Math.max(pivotX, seatEndX), pivotY + 8f, 4f);
+    }
+
+    void drawInclineRack(Canvas c, float rackX, float topY, float floorY) {
+        c.drawLine(rackX, topY, rackX, floorY, equipmentStroke);
+        c.drawLine(rackX - 10f, floorY, rackX + 14f, floorY, equipmentStroke);
+        // J-cup at upper incline bar height
+        c.drawLine(rackX, topY + 12f, rackX + 8f, topY + 12f, equipmentStroke);
+        c.drawLine(rackX + 8f, topY + 12f, rackX + 8f, topY + 7f, equipmentStroke);
     }
 
     void drawPreacherBench(Canvas c, float seatLeft, float padPivotX, float padPivotY, float floorY) {
@@ -678,6 +716,58 @@ public class ExerciseVectorMotionView extends View {
         c.drawLine(rightX - 12f, floorY, rightX + 12f, floorY, equipmentStroke);
         c.drawLine(leftX - 8f, barY, leftX + 18f, barY, barStroke);
         c.drawLine(rightX - 18f, barY, rightX + 8f, barY, barStroke);
+    }
+
+    /** Seated horizontal chest press machine with rear weight stack, backrest & seat. */
+    void drawSeatedPressMachine(Canvas c, float towerX, float backX, float seatRight,
+                                float seatY, float floorY) {
+        // Rear weight stack tower
+        c.drawLine(towerX, 34f, towerX, floorY, equipmentStroke);
+        c.drawLine(towerX - 10f, floorY, seatRight + 6f, floorY, equipmentStroke);
+        drawPad(c, towerX - 16f, floorY - 76f, towerX - 2f, floorY - 10f, 3f);
+        for (float sy = floorY - 64f; sy < floorY - 14f; sy += 12f) {
+            c.drawLine(towerX - 15f, sy, towerX - 3f, sy, equipmentThinStroke);
+        }
+        // Overhead pivot beam
+        c.drawLine(towerX, 38f, backX + 26f, 38f, equipmentStroke);
+        drawPulleyWheel(c, backX + 22f, 44f, 5.5f);
+        // Backrest & seat pads
+        drawPad(c, backX - 6f, seatY - 62f, backX + 4f, seatY + 2f, 4f);
+        drawPad(c, backX, seatY, seatRight, seatY + 10f, 4f);
+        c.drawLine(backX + 18f, seatY + 10f, backX + 18f, floorY, equipmentStroke);
+    }
+
+    /** Front-view seated Pec Deck machine frame with overhead pivot arms & central pad. */
+    void drawPecDeckMachine(Canvas c, float cx, float topY, float floorY) {
+        c.drawLine(cx - 56f, topY, cx + 56f, topY, equipmentStroke);
+        c.drawLine(cx, topY, cx, floorY, equipmentThinStroke);
+        c.drawLine(cx - 42f, floorY, cx + 42f, floorY, equipmentStroke);
+        drawPulleyWheel(c, cx - 44f, topY + 6f, 5f);
+        drawPulleyWheel(c, cx + 44f, topY + 6f, 5f);
+        // Central backrest & seat cushions
+        drawPad(c, cx - 14f, 60f, cx + 14f, 114f, 5f);
+        drawPad(c, cx - 22f, 116f, cx + 22f, 126f, 4f);
+        c.drawLine(cx, 126f, cx, floorY, equipmentStroke);
+    }
+
+    /** Front-view vertical utility bench for seated dumbbell / Arnold shoulder presses. */
+    void drawVerticalBenchFront(Canvas c, float cx, float backTopY, float seatY, float floorY) {
+        drawPad(c, cx - 13f, backTopY, cx + 13f, seatY - 2f, 5f);
+        drawPad(c, cx - 22f, seatY, cx + 22f, seatY + 10f, 4f);
+        c.drawLine(cx - 14f, seatY + 10f, cx - 16f, floorY, equipmentStroke);
+        c.drawLine(cx + 14f, seatY + 10f, cx + 16f, floorY, equipmentStroke);
+        c.drawLine(cx - 24f, floorY, cx + 24f, floorY, equipmentStroke);
+    }
+
+    /** Left-side single-column cable tower with weight stack & low pulley wheel. */
+    void drawLowSinglePulleyTower(Canvas c, float towerX, float topY, float pulleyY, float floorY) {
+        c.drawLine(towerX, topY, towerX, floorY, equipmentStroke);
+        c.drawLine(towerX - 14f, floorY, towerX + 16f, floorY, equipmentStroke);
+        drawPad(c, towerX - 18f, floorY - 76f, towerX - 4f, floorY - 12f, 3f);
+        for (float sy = floorY - 64f; sy < floorY - 16f; sy += 12f) {
+            c.drawLine(towerX - 17f, sy, towerX - 5f, sy, equipmentThinStroke);
+        }
+        drawPulleyWheel(c, towerX + 8f, pulleyY, 6f);
     }
 
     /** Draws an Olympic barbell: either side-profile (plate disc + collar) or front-view full bar. */

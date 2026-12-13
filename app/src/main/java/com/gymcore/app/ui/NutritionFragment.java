@@ -32,8 +32,6 @@ import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.airbnb.lottie.LottieAnimationView;
-import com.airbnb.lottie.LottieDrawable;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.NutritionViewModel;
 import com.gymcore.app.R;
@@ -46,7 +44,6 @@ import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.view.MacroRingView;
 import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.util.NutritionCalculator;
-import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
 
 import java.io.File;
@@ -463,9 +460,9 @@ public class NutritionFragment extends Fragment {
 
         if (meals == null || meals.isEmpty()) {
             LinearLayout emptyDayCard = new LinearLayout(context);
-            emptyDayCard.setOrientation(LinearLayout.HORIZONTAL);
-            emptyDayCard.setGravity(Gravity.CENTER_VERTICAL);
-            emptyDayCard.setPadding(dp(14), dp(10), dp(16), dp(10));
+            emptyDayCard.setOrientation(LinearLayout.VERTICAL);
+            emptyDayCard.setGravity(Gravity.CENTER);
+            emptyDayCard.setPadding(dp(16), dp(16), dp(16), dp(16));
             emptyDayCard.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
             emptyDayCard.setElevation(dp(2));
             LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(
@@ -473,23 +470,14 @@ public class NutritionFragment extends Fragment {
             emptyParams.setMargins(0, 0, 0, dp(12));
             emptyDayCard.setLayoutParams(emptyParams);
 
-            LottieAnimationView lottieMeals = new LottieAnimationView(context);
-            LinearLayout.LayoutParams lottieParams = new LinearLayout.LayoutParams(dp(64), dp(64));
-            lottieParams.setMargins(0, 0, dp(12), 0);
-            lottieMeals.setLayoutParams(lottieParams);
-            lottieMeals.setAnimation("animations/anim_empty_meals.json");
-            lottieMeals.setRepeatCount(LottieDrawable.INFINITE);
-            LottieThemeHelper.applyMonochromeAccentTint(context, lottieMeals, R.color.accent_nutrition);
-            lottieMeals.playAnimation();
-
             TextView tvEmptyDay = new TextView(context);
             tvEmptyDay.setText(R.string.nutrition_empty_day_hint);
             tvEmptyDay.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-            tvEmptyDay.setTextSize(13f);
+            tvEmptyDay.setTextSize(13.5f);
+            tvEmptyDay.setGravity(Gravity.CENTER);
             tvEmptyDay.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            emptyDayCard.addView(lottieMeals);
             emptyDayCard.addView(tvEmptyDay);
             mealsContainer.addView(emptyDayCard);
         }

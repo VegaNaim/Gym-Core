@@ -1,5 +1,5 @@
 {
-    "version":  3,
+    "version":  4,
     "exercises":  [
                       {
                           "id":  "bench_press",
@@ -121,7 +121,7 @@
                                             "en":  "Dumbbells + floor mat"
                                         },
                           "animationAsset":  "animations/anim_press_horizontal.json",
-                          "motionType":  "DUMBBELL_BENCH_PRESS",
+                          "motionType":  "FLOOR_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "Acuéstate boca arriba en el suelo con rodillas flexionadas y pies apoyados firmemente.",
@@ -167,7 +167,7 @@
                                             "en":  "Chest press machine"
                                         },
                           "animationAsset":  "animations/anim_press_horizontal.json",
-                          "motionType":  "BENCH_PRESS_FLAT",
+                          "motionType":  "MACHINE_CHEST_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "Ajusta el asiento para que los agarres queden alineados con la parte media del pecho.",
@@ -213,7 +213,7 @@
                                             "en":  "Incline bench (30°) + dumbbells"
                                         },
                           "animationAsset":  "animations/anim_press_horizontal.json",
-                          "motionType":  "BENCH_PRESS_INCLINE",
+                          "motionType":  "DUMBBELL_INCLINE_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "Ajusta el banco entre 25° y 35° para priorizar el pectoral superior sin sobrecargar el hombro.",
@@ -258,7 +258,7 @@
                                             "en":  "Barbell + incline bench (30°)"
                                         },
                           "animationAsset":  "animations/anim_press_horizontal.json",
-                          "motionType":  "BENCH_PRESS_INCLINE",
+                          "motionType":  "BARBELL_INCLINE_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "Retrae escápulas y planta los pies firmes debajo de las rodillas en un banco a ~30°.",
@@ -402,7 +402,7 @@
                                             "en":  "Pec deck machine or dumbbells"
                                         },
                           "animationAsset":  "animations/anim_press_horizontal.json",
-                          "motionType":  "CABLE_CROSSOVER_FLY",
+                          "motionType":  "PEC_DECK_FLY",
                           "steps":  {
                                         "es":  [
                                                    "Ajusta el asiento para que los brazos queden a la altura media del pecho.",
@@ -594,7 +594,7 @@
                                             "en":  "Low cable pulley with handle"
                                         },
                           "animationAsset":  "animations/anim_press_vertical.json",
-                          "motionType":  "DUMBBELL_LATERAL_RAISE",
+                          "motionType":  "CABLE_LATERAL_RAISE",
                           "steps":  {
                                         "es":  [
                                                    "Ajusta la polea a la altura de la muñeca o ligeramente abajo y colócate de costado.",
@@ -643,7 +643,7 @@
                                             "en":  "Barbell"
                                         },
                           "animationAsset":  "animations/anim_press_vertical.json",
-                          "motionType":  "OVERHEAD_PRESS",
+                          "motionType":  "BARBELL_OVERHEAD_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "De pie con pies al ancho de hombros, contrae glúteos y abdomen para proteger la zona lumbar.",
@@ -693,7 +693,7 @@
                                             "en":  "Dumbbells + optional upright bench"
                                         },
                           "animationAsset":  "animations/anim_press_vertical.json",
-                          "motionType":  "OVERHEAD_PRESS",
+                          "motionType":  "DUMBBELL_OVERHEAD_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "Coloca las mancuernas a la altura de las orejas con codos ligeramente adelantados (~30°).",
@@ -738,7 +738,7 @@
                                             "en":  "Dumbbells"
                                         },
                           "animationAsset":  "animations/anim_press_vertical.json",
-                          "motionType":  "OVERHEAD_PRESS",
+                          "motionType":  "ARNOLD_PRESS",
                           "steps":  {
                                         "es":  [
                                                    "Inicia con las mancuernas frente a los hombros y las palmas mirando hacia ti.",
@@ -926,7 +926,7 @@
                                             "en":  "Pull-up bar + dip belt"
                                         },
                           "animationAsset":  "animations/anim_pull_vertical.json",
-                          "motionType":  "PULL_UP",
+                          "motionType":  "WEIGHTED_PULL_UP",
                           "steps":  {
                                         "es":  [
                                                    "Asegura el lastre cómodamente en el cinturón y cuelga con escápulas activas.",
@@ -1041,6 +1041,53 @@
                                   }
                       },
                       {
+                          "id":  "dumbbell_bent_row",
+                          "name":  {
+                                       "es":  "Remo inclinado con mancuernas",
+                                       "en":  "Bent-Over Dumbbell Row"
+                                   },
+                          "aliases":  [
+                                          "remo inclinado con mancuernas",
+                                          "remo con mancuernas",
+                                          "bent-over dumbbell row",
+                                          "bent over dumbbell row",
+                                          "dumbbell bent-over row",
+                                          "dumbbell row"
+                                      ],
+                          "primaryMuscle":  {
+                                                "es":  "Dorsal ancho y espalda media",
+                                                "en":  "Latissimus dorsi \u0026 mid-back"
+                                            },
+                          "secondaryMuscles":  {
+                                                   "es":  "Romboides, trapecio medio, deltoides posterior, bíceps",
+                                                   "en":  "Rhomboids, mid traps, rear delts, biceps"
+                                               },
+                          "equipment":  {
+                                            "es":  "Mancuernas",
+                                            "en":  "Dumbbells"
+                                        },
+                          "animationAsset":  "animations/anim_row_pull.json",
+                          "motionType":  "DUMBBELL_BENT_ROW",
+                          "steps":  {
+                                        "es":  [
+                                                   "Sujeta una mancuerna en cada mano con agarre neutro o prono y haz bisagra de cadera hasta inclinar el torso ~45°.",
+                                                   "Mantén la columna lumbar neutra, abdomen contraído y rodillas ligeramente flexionadas.",
+                                                   "Jala ambas mancuernas hacia la cadera liderando con los codos pegados al torso y juntando escápulas.",
+                                                   "Desciende las mancuernas con control hasta estirar por completo los dorsales sin perder postura."
+                                               ],
+                                        "en":  [
+                                                   "Hold a dumbbell in each hand and hinge at the hips until your torso sits at roughly 45 degrees.",
+                                                   "Brace your core, maintain a flat neutral spine, and keep a soft bend in your knees.",
+                                                   "Drive both elbows back toward your hips, squeezing your shoulder blades firmly at the top.",
+                                                   "Lower the dumbbells smoothly into a full lat stretch without rounding your lower back."
+                                               ]
+                                    },
+                          "tip":  {
+                                      "es":  "Evita impulsarte con la espalda baja; controla 2 segundos en la bajada para aislar los dorsales.",
+                                      "en":  "Avoid jerking with your lower back—use a controlled 2-second eccentric to load the lats."
+                                  }
+                      },
+                      {
                           "id":  "pendlay_row",
                           "name":  {
                                        "es":  "Remo Pendlay con barra",
@@ -1065,7 +1112,7 @@
                                             "en":  "Barbell from the floor"
                                         },
                           "animationAsset":  "animations/anim_row_pull.json",
-                          "motionType":  "BARBELL_BENT_ROW",
+                          "motionType":  "PENDLAY_ROW",
                           "steps":  {
                                         "es":  [
                                                    "Coloca el torso casi paralelo al suelo con espalda recta y barra descansando en el piso.",
@@ -1261,7 +1308,7 @@
                                             "en":  "EZ-bar or straight barbell"
                                         },
                           "animationAsset":  "animations/anim_curl_arm.json",
-                          "motionType":  "BICEP_CURL",
+                          "motionType":  "BARBELL_BICEP_CURL",
                           "steps":  {
                                         "es":  [
                                                    "Ponte erguido sujetando la barra con agarre supino y codos fijos junto a los costados.",
@@ -1310,7 +1357,7 @@
                                             "en":  "Dumbbells"
                                         },
                           "animationAsset":  "animations/anim_curl_arm.json",
-                          "motionType":  "BICEP_CURL",
+                          "motionType":  "DUMBBELL_BICEP_CURL",
                           "steps":  {
                                         "es":  [
                                                    "Sujeta las mancuernas a los costados con hombros atrás y codos estables.",
@@ -1355,7 +1402,7 @@
                                             "en":  "Incline bench (45–60°) + dumbbells"
                                         },
                           "animationAsset":  "animations/anim_curl_arm.json",
-                          "motionType":  "BICEP_CURL",
+                          "motionType":  "INCLINE_DUMBBELL_CURL",
                           "steps":  {
                                         "es":  [
                                                    "Recuéstate en un banco inclinado a 45-60° dejando que los brazos cuelguen detrás del torso.",
@@ -1693,7 +1740,7 @@
                                             "en":  "Barbell or hack squat machine"
                                         },
                           "animationAsset":  "animations/anim_squat.json",
-                          "motionType":  "FRONT_GOBLET_SQUAT",
+                          "motionType":  "FRONT_SQUAT",
                           "steps":  {
                                         "es":  [
                                                    "Apoya la barra sobre deltoides anteriores con codos altos (o espalda firme en máquina hack).",
@@ -1739,7 +1786,7 @@
                                             "en":  "Dumbbell or kettlebell"
                                         },
                           "animationAsset":  "animations/anim_squat.json",
-                          "motionType":  "FRONT_GOBLET_SQUAT",
+                          "motionType":  "GOBLET_SQUAT",
                           "steps":  {
                                         "es":  [
                                                    "Sujeta una mancuerna verticalmente pegada al pecho con los codos apuntando hacia abajo.",
@@ -1953,18 +2000,16 @@
                       {
                           "id":  "romanian_deadlift",
                           "name":  {
-                                       "es":  "Peso muerto rumano (RDL)",
-                                       "en":  "Romanian Deadlift (RDL)"
+                                       "es":  "Peso muerto rumano con barra (RDL)",
+                                       "en":  "Barbell Romanian Deadlift (RDL)"
                                    },
                           "aliases":  [
                                           "peso muerto rumano",
                                           "peso muerto rumano con barra",
-                                          "peso muerto rumano con mancuernas",
                                           "rdl",
-                                          "rdl con mancuernas",
+                                          "rdl con barra",
                                           "romanian deadlift",
-                                          "barbell romanian deadlift",
-                                          "dumbbell romanian deadlift"
+                                          "barbell romanian deadlift"
                                       ],
                           "primaryMuscle":  {
                                                 "es":  "Isquiotibiales y glúteo mayor",
@@ -1975,8 +2020,8 @@
                                                    "en":  "Spinal erectors, lats, grip"
                                                },
                           "equipment":  {
-                                            "es":  "Barra o mancuernas",
-                                            "en":  "Barbell or dumbbells"
+                                            "es":  "Barra olímpica",
+                                            "en":  "Barbell"
                                         },
                           "animationAsset":  "animations/anim_hinge_deadlift.json",
                           "motionType":  "ROMANIAN_DEADLIFT",
@@ -1997,6 +2042,52 @@
                           "tip":  {
                                       "es":  "La profundidad la marca tu bisagra de cadera, nunca doblar la espalda para tocar el suelo.",
                                       "en":  "End range is defined by your hip hinge—never round your lower back to chase floor depth."
+                                  }
+                      },
+                      {
+                          "id":  "dumbbell_romanian_deadlift",
+                          "name":  {
+                                       "es":  "Peso muerto rumano con mancuernas",
+                                       "en":  "Dumbbell Romanian Deadlift"
+                                   },
+                          "aliases":  [
+                                          "peso muerto rumano con mancuernas",
+                                          "rdl con mancuernas",
+                                          "dumbbell romanian deadlift",
+                                          "dumbbell rdl",
+                                          "db rdl"
+                                      ],
+                          "primaryMuscle":  {
+                                                "es":  "Isquiotibiales y glúteo mayor",
+                                                "en":  "Hamstrings \u0026 gluteus maximus"
+                                            },
+                          "secondaryMuscles":  {
+                                                   "es":  "Erectores espinales, aductores, antebrazos",
+                                                   "en":  "Spinal erectors, adductors, forearms"
+                                               },
+                          "equipment":  {
+                                            "es":  "Mancuernas",
+                                            "en":  "Dumbbells"
+                                        },
+                          "animationAsset":  "animations/anim_hinge_deadlift.json",
+                          "motionType":  "DUMBBELL_ROMANIAN_DEADLIFT",
+                          "steps":  {
+                                        "es":  [
+                                                   "Sostén una mancuerna en cada mano frente a los muslos con pies al ancho de cadera y rodillas semiflexionadas.",
+                                                   "Empuja la cadera hacia atrás en bisagra manteniendo la espalda plana y las mancuernas pegadas a las piernas.",
+                                                   "Desciende hasta sentir un estiramiento profundo en isquiotibiales (aproximadamente a mitad de espinilla).",
+                                                   "Impulsa la cadera hacia adelante contrayendo glúteos para regresar erguido sin hiperextender la zona lumbar."
+                                               ],
+                                        "en":  [
+                                                   "Hold a dumbbell in each hand in front of your thighs with hip-width stance and soft knees.",
+                                                   "Push your hips straight back into a clean hinge while keeping the dumbbells gliding close to your legs.",
+                                                   "Lower until you feel a strong hamstring stretch around mid-shin without rounding your spine.",
+                                                   "Drive your hips forward by squeezing your glutes to stand tall without leaning back at lockout."
+                                               ]
+                                    },
+                          "tip":  {
+                                      "es":  "Mantén las mancuernas rozando los muslos y espinillas; si se alejan al frente, la carga pasa a la espalda baja.",
+                                      "en":  "Keep the dumbbells close to your thighs and shins—letting them drift forward overloads the lumbar spine."
                                   }
                       },
                       {
@@ -2068,7 +2159,7 @@
                                             "en":  "Barbell and plates"
                                         },
                           "animationAsset":  "animations/anim_hinge_deadlift.json",
-                          "motionType":  "CONVENTIONAL_DEADLIFT",
+                          "motionType":  "SUMO_DEADLIFT",
                           "steps":  {
                                         "es":  [
                                                    "Abre los pies ampliamente con puntas giradas a ~30-45° y toma la barra por dentro de las rodillas.",
@@ -2251,7 +2342,7 @@
                                             "en":  "Bodyweight, dumbbell or barbell on floor"
                                         },
                           "animationAsset":  "animations/anim_hinge_deadlift.json",
-                          "motionType":  "HIP_THRUST",
+                          "motionType":  "GLUTE_BRIDGE",
                           "steps":  {
                                         "es":  [
                                                    "Acuéstate boca arriba en el suelo con rodillas flexionadas y talones cerca de los glúteos.",

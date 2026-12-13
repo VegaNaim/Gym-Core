@@ -24,8 +24,8 @@ android {
         applicationId "com.gymcore.app"
         minSdk 24
         targetSdk 37
-        versionCode 17
-        versionName "2.15"
+        versionCode 18
+        versionName "2.16"
 
         // Never embed private AI API keys into release BuildConfig; on-device ML Kit is primary.
         buildConfigField "String", "GEMINI_API_KEY", "\"\""
