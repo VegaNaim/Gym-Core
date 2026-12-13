@@ -6,114 +6,245 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
-import com.google.android.gms.tasks.Tasks;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.label.ImageLabel;
-import com.google.mlkit.vision.label.ImageLabeler;
-import com.google.mlkit.vision.label.ImageLabeling;
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
-import com.gymcore.app.BuildConfig;
-
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * 100% on-device food photo analyzer (no internet, no API keys, no invented macros).
+ *
+ * Delegates every scan to {@link FoodVisionRouter} which selects {@link GeminiNanoEngine}
+ * when available via AICore (API 26+) and falls back transparently to {@link LabelingEngine}
+ * (ML Kit Image Labeling + HSV color profiling, API 24+).
+ *
+ * Lifecycle guarantees:
+ * - Only one active analysis runs at a time; double taps are safely ignored/rejected.
+ * - {@link Bitmap} is NEVER recycled while either primary or fallback inference is executing;
+ *   it is recycled strictly in {@code finally} after the full chain finishes.
+ * - {@link #cancelActiveAnalysis()} cancels in-flight futures and suppresses stale callbacks.
+ */
 public final class FoodPhotoAnalyzer {
-    public static final String ENDPOINT_BASE =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+    private static final String TAG = "FoodPhotoAnalyzer";
     public static final int MAX_IMAGE_DIMENSION = 1024;
-    public static final int JPEG_QUALITY = 80;
     public static final float MIN_FOOD_LABEL_CONFIDENCE = OfflineFoodMatcher.FOOD_LABEL_MIN_CONFIDENCE;
-    private static final float MLKIT_MIN_CONFIDENCE = 0.45f;
-    private static final long MLKIT_TIMEOUT_SECONDS = 8L;
-    private static final int CONNECT_TIMEOUT_MS = 10_000;
-    private static final int READ_TIMEOUT_MS = 18_000;
 
-    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
-    private static final ExecutorService CLOUD_EXECUTOR = Executors.newSingleThreadExecutor();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService statusExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean foregroundFlag = new AtomicBoolean(true);
+    private final AtomicBoolean busyFlag = new AtomicBoolean(false);
+    private final AtomicBoolean closedFlag = new AtomicBoolean(false);
+    private final AtomicInteger activeGeneration = new AtomicInteger(0);
+
+    @Nullable
+    private volatile FoodVisionRouter router;
 
     public interface Callback {
         void onSuccess(@NonNull FoodAnalysisResult result);
 
-        default void onCloudEnriched(@NonNull FoodAnalysisResult enrichedResult) {
-        }
-
         void onError(@NonNull FoodAnalysisResult.FoodAnalysisException error);
+    }
+
+    public interface AvailabilityCallback {
+        void onAvailability(@NonNull FoodVisionEngine.Availability availability);
+    }
+
+    public void setForegroundActive(boolean inForeground) {
+        foregroundFlag.set(inForeground);
+    }
+
+    public boolean isBusy() {
+        return busyFlag.get();
+    }
+
+    @NonNull
+    private synchronized FoodVisionRouter getOrCreateRouter(@NonNull Context appContext) {
+        if (router == null) {
+            FoodVisionEngine primary = FoodVisionEngineFactory.createGeminiNanoEngineOrNull(
+                    appContext, foregroundFlag);
+            FoodVisionEngine fallback = FoodVisionEngineFactory.createLabelingEngine();
+            router = new FoodVisionRouter(primary, fallback);
+        }
+        return router;
+    }
+
+    public void checkNanoAvailability(@NonNull Context context,
+                                      @NonNull AvailabilityCallback callback) {
+        if (closedFlag.get()) {
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        statusExecutor.execute(() -> {
+            if (closedFlag.get()) {
+                return;
+            }
+            FoodVisionEngine.Availability availability = FoodVisionEngine.Availability.UNAVAILABLE;
+            try {
+                availability = getOrCreateRouter(appContext).checkPrimaryAvailability();
+            } catch (Exception e) {
+                Log.w(TAG, "checkNanoAvailability failed: " + e.getMessage(), e);
+            } catch (LinkageError e) {
+                Log.e(TAG, "checkNanoAvailability linkage error: " + e.getMessage(), e);
+            }
+            final FoodVisionEngine.Availability finalStatus = availability;
+            mainHandler.post(() -> {
+                if (!closedFlag.get()) {
+                    callback.onAvailability(finalStatus);
+                }
+            });
+        });
+    }
+
+    public void downloadNanoModel(@NonNull Context context,
+                                  @NonNull FoodVisionEngine.DownloadListener listener) {
+        if (closedFlag.get()) {
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        FoodVisionEngine.DownloadListener mainThreadListener = new FoodVisionEngine.DownloadListener() {
+            @Override
+            public void onStarted(long totalBytes) {
+                mainHandler.post(() -> {
+                    if (!closedFlag.get()) {
+                        listener.onStarted(totalBytes);
+                    }
+                });
+            }
+
+            @Override
+            public void onProgress(long downloadedBytes) {
+                mainHandler.post(() -> {
+                    if (!closedFlag.get()) {
+                        listener.onProgress(downloadedBytes);
+                    }
+                });
+            }
+
+            @Override
+            public void onCompleted() {
+                mainHandler.post(() -> {
+                    if (!closedFlag.get()) {
+                        listener.onCompleted();
+                    }
+                });
+            }
+
+            @Override
+            public void onFailed(@NonNull String reason) {
+                mainHandler.post(() -> {
+                    if (!closedFlag.get()) {
+                        listener.onFailed(reason);
+                    }
+                });
+            }
+        };
+        getOrCreateRouter(appContext).downloadPrimaryModel(mainThreadListener);
     }
 
     public void analyzePhoto(@NonNull Context context, @NonNull Uri imageUri,
                              boolean english, @NonNull Callback callback) {
-        Context appContext = context.getApplicationContext();
-        EXECUTOR.execute(() -> {
+        if (closedFlag.get()) {
+            return;
+        }
+        if (!busyFlag.compareAndSet(false, true)) {
+            Log.w(TAG, "Ignoring concurrent analyzePhoto call while an analysis is active.");
+            return;
+        }
+        final int requestGen = activeGeneration.incrementAndGet();
+        final Context appContext = context.getApplicationContext();
+
+        executor.execute(() -> {
             Bitmap bitmap = null;
             try {
+                if (isStaleOrClosed(requestGen)) {
+                    return;
+                }
                 bitmap = decodeScaledBitmap(appContext, imageUri);
+                if (isStaleOrClosed(requestGen)) {
+                    return;
+                }
 
-                // 1. Análisis HSV de los píxeles centrales del platillo (antes de clasificar)
-                // para distinguir salsa roja/pastor, salsa verde/ensalada, frijoles/carne y dorado
+                // Extract central HSV color profile once; bitmap stays alive through primary + fallback
                 OfflineFoodMatcher.ImageColorProfile colorProfile =
                         analyzeCentralColorProfile(bitmap);
-
-                // 2. Análisis instantáneo 100% offline con Google ML Kit Image Labeling embebido
-                List<OfflineFoodMatcher.VisualLabel> visualLabels = runOnDeviceLabeling(bitmap);
 
                 List<FoodCatalogItem> catalog = OfflineFoodMatcher.loadCatalog(appContext);
                 if (catalog.isEmpty()) {
                     throw new FoodAnalysisResult.FoodAnalysisException(
-                            FoodAnalysisResult.ErrorType.SERVER_ERROR,
+                            FoodAnalysisResult.ErrorType.CATALOG_UNAVAILABLE,
                             "Offline nutrition catalog unavailable.");
                 }
 
-                // 3. Umbral estricto de confianza (>= 0.55f + score combinado):
-                // si no parece comida o la foto es ambigua, devuelve isUncertain = true sin inventar macros.
-                FoodAnalysisResult localResult = OfflineFoodMatcher.analyzeVisualLabels(
-                        catalog, visualLabels, colorProfile, english);
-                postSuccess(callback, localResult);
+                FoodVisionRouter activeRouter = getOrCreateRouter(appContext);
+                FoodAnalysisResult result = activeRouter.analyze(
+                        bitmap, colorProfile, catalog, english);
 
-                // 2. Enriquecimiento opcional en segundo plano únicamente si BuildConfig.GEMINI_API_KEY
-                // fue inyectada en compilación y hay red; cualquier fallo conserva el resultado local.
-                String compileTimeKey = BuildConfig.GEMINI_API_KEY == null
-                        ? "" : BuildConfig.GEMINI_API_KEY.trim();
-                if (!compileTimeKey.isEmpty()) {
-                    String base64Jpeg = compressToBase64Jpeg(bitmap);
-                    CLOUD_EXECUTOR.execute(() -> tryCloudEnrichment(
-                            compileTimeKey, base64Jpeg, english, localResult, callback));
+                if (!isStaleOrClosed(requestGen)) {
+                    postSuccess(requestGen, callback, result);
                 }
             } catch (FoodAnalysisResult.FoodAnalysisException exception) {
-                postError(callback, exception);
+                if (exception.errorType != FoodAnalysisResult.ErrorType.CANCELLED
+                        && !isStaleOrClosed(requestGen)) {
+                    postError(requestGen, callback, exception);
+                }
             } catch (Exception exception) {
-                postError(callback, new FoodAnalysisResult.FoodAnalysisException(
-                        FoodAnalysisResult.ErrorType.IMAGE_ERROR,
-                        exception.getMessage() == null ? "Image error" : exception.getMessage(),
-                        exception));
+                Log.e(TAG, "Unexpected photo analysis error: " + exception.getMessage(), exception);
+                if (!isStaleOrClosed(requestGen)) {
+                    postError(requestGen, callback, new FoodAnalysisResult.FoodAnalysisException(
+                            FoodAnalysisResult.ErrorType.IMAGE_ERROR,
+                            exception.getMessage() == null ? "Image error" : exception.getMessage(),
+                            exception));
+                }
+            } catch (LinkageError error) {
+                Log.e(TAG, "Linkage error during photo analysis: " + error.getMessage(), error);
+                if (!isStaleOrClosed(requestGen)) {
+                    postError(requestGen, callback, new FoodAnalysisResult.FoodAnalysisException(
+                            FoodAnalysisResult.ErrorType.SERVER_ERROR,
+                            error.getClass().getSimpleName() + ": " + error.getMessage(),
+                            error));
+                }
             } finally {
+                // Recycle ONLY after both GeminiNanoEngine and any LabelingEngine fallback finished
                 if (bitmap != null && !bitmap.isRecycled()) {
                     bitmap.recycle();
                 }
+                busyFlag.set(false);
             }
         });
+    }
+
+    public void cancelActiveAnalysis() {
+        activeGeneration.incrementAndGet();
+        FoodVisionRouter current = router;
+        if (current != null) {
+            current.cancelActiveRequest();
+        }
+    }
+
+    public void close() {
+        closedFlag.set(true);
+        foregroundFlag.set(false);
+        cancelActiveAnalysis();
+        FoodVisionRouter current = router;
+        if (current != null) {
+            current.close();
+            router = null;
+        }
+        executor.shutdown();
+        statusExecutor.shutdown();
+    }
+
+    private boolean isStaleOrClosed(int requestGen) {
+        return closedFlag.get() || activeGeneration.get() != requestGen;
     }
 
     @NonNull
@@ -123,64 +254,7 @@ public final class FoodPhotoAnalyzer {
     }
 
     @NonNull
-    private List<OfflineFoodMatcher.VisualLabel> runOnDeviceLabeling(@NonNull Bitmap bitmap) {
-        List<OfflineFoodMatcher.VisualLabel> results = new ArrayList<>();
-        ImageLabeler labeler = null;
-        try {
-            ImageLabelerOptions options = new ImageLabelerOptions.Builder()
-                    .setConfidenceThreshold(MLKIT_MIN_CONFIDENCE)
-                    .build();
-            labeler = ImageLabeling.getClient(options);
-            InputImage inputImage = InputImage.fromBitmap(bitmap, 0);
-            List<ImageLabel> labels = Tasks.await(
-                    labeler.process(inputImage), MLKIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (labels != null) {
-                for (ImageLabel label : labels) {
-                    if (label != null && label.getText() != null && !label.getText().trim().isEmpty()) {
-                        results.add(new OfflineFoodMatcher.VisualLabel(
-                                label.getText().trim(), label.getConfidence()));
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-            // Degrada limpiamente usando perfil de color + catálogo local sin bloquear al usuario
-        } finally {
-            if (labeler != null) {
-                try {
-                    labeler.close();
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return results;
-    }
-
-    private void tryCloudEnrichment(
-            @NonNull String apiKey,
-            @NonNull String base64Jpeg,
-            boolean english,
-            @NonNull FoodAnalysisResult localFallback,
-            @NonNull Callback callback
-    ) {
-        try {
-            String requestJson = buildRequestBody(base64Jpeg, english);
-            String responseBody = executePostRequest(apiKey, requestJson);
-            FoodAnalysisResult cloud = FoodAnalysisResult.fromGeminiResponse(responseBody);
-            FoodAnalysisResult merged = cloud.withLocalContext(
-                    localFallback.topMatches,
-                    localFallback.visualLabels,
-                    localFallback.category,
-                    localFallback.baseServingGrams,
-                    true
-            );
-            mainHandler.post(() -> callback.onCloudEnriched(merged));
-        } catch (Exception ignored) {
-            // Fallback silencioso: el resultado on-device de ML Kit ya está mostrado al usuario
-        }
-    }
-
-    @NonNull
-    private Bitmap decodeScaledBitmap(Context context, Uri imageUri)
+    private Bitmap decodeScaledBitmap(@NonNull Context context, @NonNull Uri imageUri)
             throws FoodAnalysisResult.FoodAnalysisException {
         Bitmap decoded = null;
         try {
@@ -243,17 +317,6 @@ public final class FoodPhotoAnalyzer {
         }
     }
 
-    @NonNull
-    private String compressToBase64Jpeg(@NonNull Bitmap bitmap)
-            throws FoodAnalysisResult.FoodAnalysisException {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, baos)) {
-            throw new FoodAnalysisResult.FoodAnalysisException(
-                    FoodAnalysisResult.ErrorType.IMAGE_ERROR, "Could not compress JPEG.");
-        }
-        return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-    }
-
     static int calculateInSampleSize(int rawWidth, int rawHeight, int maxDim) {
         int sampleSize = 1;
         int maxSide = Math.max(rawWidth, rawHeight);
@@ -263,160 +326,21 @@ public final class FoodPhotoAnalyzer {
         return sampleSize;
     }
 
-    public static String buildRequestBody(String base64Jpeg, boolean english) throws JSONException {
-        String prompt = english
-                ? "You are a sports nutritionist. Analyze the meal in this photo and estimate realistic total calories and macronutrients (protein, carbs, fat in grams) plus each visible food item. Respond strictly in English. If the image does not clearly depict food or a drink, set isFood to false."
-                : "Eres un nutricionista deportivo. Analiza la comida de esta foto y estima de forma realista las calorías totales y macronutrientes (proteínas, carbohidratos y grasas en gramos), además de desglosar cada ingrediente visible. Responde estrictamente en español. Si la imagen no muestra claramente comida o bebida, establece isFood en false.";
-
-        JSONObject textPart = new JSONObject();
-        textPart.put("text", prompt);
-
-        JSONObject inlineData = new JSONObject();
-        inlineData.put("mime_type", "image/jpeg");
-        inlineData.put("data", base64Jpeg);
-
-        JSONObject imagePart = new JSONObject();
-        imagePart.put("inline_data", inlineData);
-
-        JSONArray parts = new JSONArray();
-        parts.put(textPart);
-        parts.put(imagePart);
-
-        JSONObject content = new JSONObject();
-        content.put("parts", parts);
-
-        JSONArray contents = new JSONArray();
-        contents.put(content);
-
-        JSONObject generationConfig = new JSONObject();
-        generationConfig.put("temperature", 0.2);
-        generationConfig.put("responseMimeType", "application/json");
-        generationConfig.put("responseSchema", buildResponseSchema());
-
-        JSONObject root = new JSONObject();
-        root.put("contents", contents);
-        root.put("generationConfig", generationConfig);
-        return root.toString();
+    private void postSuccess(int requestGen, @NonNull Callback callback,
+                             @NonNull FoodAnalysisResult result) {
+        mainHandler.post(() -> {
+            if (!isStaleOrClosed(requestGen)) {
+                callback.onSuccess(result);
+            }
+        });
     }
 
-    private static JSONObject buildResponseSchema() throws JSONException {
-        JSONObject itemProperties = new JSONObject();
-        itemProperties.put("name", schemaType("STRING"));
-        itemProperties.put("portion", schemaType("STRING"));
-        itemProperties.put("calories", schemaType("INTEGER"));
-        itemProperties.put("proteinGrams", schemaType("NUMBER"));
-        itemProperties.put("carbsGrams", schemaType("NUMBER"));
-        itemProperties.put("fatGrams", schemaType("NUMBER"));
-
-        JSONObject itemSchema = new JSONObject();
-        itemSchema.put("type", "OBJECT");
-        itemSchema.put("properties", itemProperties);
-        itemSchema.put("required", new JSONArray(new String[]{
-                "name", "portion", "calories", "proteinGrams", "carbsGrams", "fatGrams"
-        }));
-
-        JSONObject detectedItemsSchema = new JSONObject();
-        detectedItemsSchema.put("type", "ARRAY");
-        detectedItemsSchema.put("items", itemSchema);
-
-        JSONObject properties = new JSONObject();
-        properties.put("isFood", schemaType("BOOLEAN"));
-        properties.put("foodName", schemaType("STRING"));
-        properties.put("portionDescription", schemaType("STRING"));
-        properties.put("calories", schemaType("INTEGER"));
-        properties.put("proteinGrams", schemaType("NUMBER"));
-        properties.put("carbsGrams", schemaType("NUMBER"));
-        properties.put("fatGrams", schemaType("NUMBER"));
-        properties.put("detectedItems", detectedItemsSchema);
-
-        JSONObject rootSchema = new JSONObject();
-        rootSchema.put("type", "OBJECT");
-        rootSchema.put("properties", properties);
-        rootSchema.put("required", new JSONArray(new String[]{
-                "isFood", "foodName", "portionDescription",
-                "calories", "proteinGrams", "carbsGrams", "fatGrams", "detectedItems"
-        }));
-        return rootSchema;
-    }
-
-    private static JSONObject schemaType(String type) throws JSONException {
-        JSONObject obj = new JSONObject();
-        obj.put("type", type);
-        return obj;
-    }
-
-    private String executePostRequest(String apiKey, String requestJson)
-            throws FoodAnalysisResult.FoodAnalysisException {
-        HttpURLConnection connection = null;
-        try {
-            String fullUrl = ENDPOINT_BASE + "?key=" + URLEncoder.encode(apiKey, "UTF-8");
-            connection = (HttpURLConnection) new URL(fullUrl).openConnection();
-            connection.setRequestMethod("POST");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            connection.setRequestProperty("Accept", "application/json");
-
-            byte[] payloadBytes = requestJson.getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(payloadBytes.length);
-            try (OutputStream out = connection.getOutputStream()) {
-                out.write(payloadBytes);
+    private void postError(int requestGen, @NonNull Callback callback,
+                           @NonNull FoodAnalysisResult.FoodAnalysisException error) {
+        mainHandler.post(() -> {
+            if (!isStaleOrClosed(requestGen)) {
+                callback.onError(error);
             }
-
-            int statusCode = connection.getResponseCode();
-            InputStream responseStream = statusCode >= 200 && statusCode < 300
-                    ? connection.getInputStream()
-                    : connection.getErrorStream();
-            String responseBody = readStream(responseStream);
-
-            if (statusCode >= 200 && statusCode < 300) {
-                return responseBody;
-            }
-            if (statusCode == 401 || statusCode == 403
-                    || (statusCode == 400 && responseBody.toLowerCase(Locale.US).contains("api key"))) {
-                throw new FoodAnalysisResult.FoodAnalysisException(
-                        FoodAnalysisResult.ErrorType.INVALID_API_KEY, responseBody);
-            }
-            if (statusCode == 429) {
-                throw new FoodAnalysisResult.FoodAnalysisException(
-                        FoodAnalysisResult.ErrorType.RATE_LIMIT, responseBody);
-            }
-            throw new FoodAnalysisResult.FoodAnalysisException(
-                    FoodAnalysisResult.ErrorType.SERVER_ERROR,
-                    "HTTP " + statusCode + ": " + responseBody);
-        } catch (FoodAnalysisResult.FoodAnalysisException exception) {
-            throw exception;
-        } catch (IOException exception) {
-            throw new FoodAnalysisResult.FoodAnalysisException(
-                    FoodAnalysisResult.ErrorType.NETWORK_ERROR, exception.getMessage(), exception);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
-    }
-
-    private static String readStream(InputStream stream) throws IOException {
-        if (stream == null) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append('\n');
-            }
-        }
-        return sb.toString().trim();
-    }
-
-    private void postSuccess(Callback callback, FoodAnalysisResult result) {
-        mainHandler.post(() -> callback.onSuccess(result));
-    }
-
-    private void postError(Callback callback, FoodAnalysisResult.FoodAnalysisException error) {
-        mainHandler.post(() -> callback.onError(error));
+        });
     }
 }

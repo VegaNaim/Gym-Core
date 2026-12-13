@@ -1,8 +1,7 @@
 package com.gymcore.app.nutrition;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,15 +21,27 @@ public final class FoodAnalysisResult {
     public final boolean cloudEnriched;
     public final List<FoodCatalogItem> topMatches;
     public final List<String> visualLabels;
-    /** True when the offline scanner could not confidently recognize a dish (no invented macros). */
+    /** True when the on-device scanner could not confidently recognize a dish (no invented macros). */
     public final boolean isUncertain;
+    @NonNull
+    public final FoodVisionEngine.EngineType engineType;
+    @NonNull
+    public final FoodVisionEngine.Availability nanoAvailability;
+    @Nullable
+    public final String fallbackReason;
+    @NonNull
+    public final List<ResolvedFoodItem> resolvedItems;
 
     public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
                               int calories, double proteinGrams, double carbsGrams, double fatGrams,
                               List<DetectedItem> detectedItems) {
         this(isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
                 detectedItems, FoodCategory.MEAL, 200, false,
-                Collections.emptyList(), Collections.emptyList());
+                Collections.emptyList(), Collections.emptyList(), false,
+                FoodVisionEngine.EngineType.LABELING_HSV,
+                FoodVisionEngine.Availability.UNAVAILABLE,
+                null,
+                Collections.emptyList());
     }
 
     public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
@@ -40,7 +51,11 @@ public final class FoodAnalysisResult {
                               List<FoodCatalogItem> topMatches, List<String> visualLabels) {
         this(isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
                 detectedItems, category, baseServingGrams, cloudEnriched, topMatches, visualLabels,
-                false);
+                false,
+                FoodVisionEngine.EngineType.LABELING_HSV,
+                FoodVisionEngine.Availability.UNAVAILABLE,
+                null,
+                Collections.emptyList());
     }
 
     public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
@@ -49,184 +64,158 @@ public final class FoodAnalysisResult {
                               FoodCategory category, int baseServingGrams, boolean cloudEnriched,
                               List<FoodCatalogItem> topMatches, List<String> visualLabels,
                               boolean isUncertain) {
+        this(isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
+                detectedItems, category, baseServingGrams, cloudEnriched, topMatches, visualLabels,
+                isUncertain,
+                FoodVisionEngine.EngineType.LABELING_HSV,
+                FoodVisionEngine.Availability.UNAVAILABLE,
+                null,
+                Collections.emptyList());
+    }
+
+    public FoodAnalysisResult(boolean isFood, String foodName, String portionDescription,
+                              int calories, double proteinGrams, double carbsGrams, double fatGrams,
+                              List<DetectedItem> detectedItems,
+                              FoodCategory category, int baseServingGrams, boolean cloudEnriched,
+                              List<FoodCatalogItem> topMatches, List<String> visualLabels,
+                              boolean isUncertain,
+                              @NonNull FoodVisionEngine.EngineType engineType,
+                              @NonNull FoodVisionEngine.Availability nanoAvailability,
+                              @Nullable String fallbackReason,
+                              @NonNull List<ResolvedFoodItem> resolvedItems) {
         this.isUncertain = isUncertain;
         this.isFood = isFood;
-        this.foodName = foodName;
-        this.portionDescription = portionDescription;
-        this.calories = calories;
-        this.proteinGrams = proteinGrams;
-        this.carbsGrams = carbsGrams;
-        this.fatGrams = fatGrams;
-        this.detectedItems = Collections.unmodifiableList(new ArrayList<>(detectedItems));
+        this.foodName = foodName == null ? "" : foodName;
+        this.portionDescription = portionDescription == null ? "" : portionDescription;
+        this.calories = Math.max(0, calories);
+        this.proteinGrams = Math.max(0.0, proteinGrams);
+        this.carbsGrams = Math.max(0.0, carbsGrams);
+        this.fatGrams = Math.max(0.0, fatGrams);
+        this.detectedItems = Collections.unmodifiableList(new ArrayList<>(
+                detectedItems == null ? Collections.emptyList() : detectedItems));
         this.category = category == null ? FoodCategory.MEAL : category;
         this.baseServingGrams = Math.max(1, baseServingGrams);
         this.cloudEnriched = cloudEnriched;
-        this.topMatches = Collections.unmodifiableList(new ArrayList<>(topMatches));
-        this.visualLabels = Collections.unmodifiableList(new ArrayList<>(visualLabels));
+        this.topMatches = Collections.unmodifiableList(new ArrayList<>(
+                topMatches == null ? Collections.emptyList() : topMatches));
+        this.visualLabels = Collections.unmodifiableList(new ArrayList<>(
+                visualLabels == null ? Collections.emptyList() : visualLabels));
+        this.engineType = engineType;
+        this.nanoAvailability = nanoAvailability;
+        this.fallbackReason = fallbackReason;
+        this.resolvedItems = Collections.unmodifiableList(new ArrayList<>(resolvedItems));
     }
 
-    public FoodAnalysisResult withLocalContext(List<FoodCatalogItem> localTopMatches,
-                                               List<String> localVisualLabels,
-                                               FoodCategory fallbackCategory,
-                                               int fallbackServingGrams,
-                                               boolean enriched) {
+    @NonNull
+    public FoodAnalysisResult withEngineMetadata(
+            @NonNull FoodVisionEngine.EngineType newEngineType,
+            @NonNull FoodVisionEngine.Availability newNanoAvailability,
+            @Nullable String newFallbackReason,
+            @NonNull List<ResolvedFoodItem> newResolvedItems
+    ) {
         return new FoodAnalysisResult(
                 isFood, foodName, portionDescription, calories, proteinGrams, carbsGrams, fatGrams,
-                detectedItems,
-                fallbackCategory == null ? category : fallbackCategory,
-                fallbackServingGrams > 0 ? fallbackServingGrams : baseServingGrams,
-                enriched,
-                localTopMatches,
-                localVisualLabels
+                detectedItems, category, baseServingGrams, cloudEnriched, topMatches, visualLabels,
+                isUncertain, newEngineType, newNanoAvailability, newFallbackReason, newResolvedItems
         );
     }
 
-    public static FoodAnalysisResult fromGeminiResponse(String rawApiResponse)
-            throws FoodAnalysisException {
-        if (rawApiResponse == null || rawApiResponse.trim().isEmpty()) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Empty API response.");
-        }
-        try {
-            JSONObject root = new JSONObject(rawApiResponse);
-            if (root.has("error") && !root.isNull("error")) {
-                JSONObject error = root.getJSONObject("error");
-                String message = error.optString("message", "API error");
-                int code = error.optInt("code", 0);
-                if (code == 400 || code == 401 || code == 403
-                        || message.toLowerCase(java.util.Locale.US).contains("api key")) {
-                    throw new FoodAnalysisException(ErrorType.INVALID_API_KEY, message);
-                }
-                if (code == 429) {
-                    throw new FoodAnalysisException(ErrorType.RATE_LIMIT, message);
-                }
-                throw new FoodAnalysisException(ErrorType.SERVER_ERROR, message);
-            }
-
-            JSONArray candidates = root.optJSONArray("candidates");
-            if (candidates == null || candidates.length() == 0) {
-                throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "No candidates in response.");
-            }
-            JSONObject firstCandidate = candidates.getJSONObject(0);
-            JSONObject content = firstCandidate.optJSONObject("content");
-            if (content == null) {
-                throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Missing candidate content.");
-            }
-            JSONArray parts = content.optJSONArray("parts");
-            if (parts == null || parts.length() == 0) {
-                throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Missing content parts.");
-            }
-
-            String textPayload = null;
-            for (int i = 0; i < parts.length(); i++) {
-                JSONObject part = parts.getJSONObject(i);
-                if (part.has("text") && !part.isNull("text")) {
-                    String candidateText = part.getString("text").trim();
-                    if (!candidateText.isEmpty()) {
-                        textPayload = candidateText;
-                        break;
-                    }
-                }
-            }
-            if (textPayload == null) {
-                throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "No text payload found.");
-            }
-            return fromJson(stripCodeFences(textPayload));
-        } catch (FoodAnalysisException exception) {
-            throw exception;
-        } catch (JSONException exception) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, exception.getMessage(), exception);
-        }
+    public static double round1(double value) {
+        return Math.round(value * 10.0) / 10.0;
     }
 
-    public static FoodAnalysisResult fromJson(String jsonPayload) throws FoodAnalysisException {
-        if (jsonPayload == null || jsonPayload.trim().isEmpty()) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Empty JSON payload.");
+    /**
+     * A single detected food item resolved (or explicitly unmatched) against
+     * {@code foods_nutrition_db.json}. Macros are ALWAYS computed from the catalog item
+     * scaled by {@code estimatedGrams / catalogItem.servingGrams} — never invented by the model.
+     */
+    public static final class ResolvedFoodItem {
+        @NonNull
+        public final String detectedName;
+        @Nullable
+        public final FoodCatalogItem catalogItem;
+        public final int estimatedGrams;
+        public final double confidence;
+        public final boolean matched;
+        public final double matchScore;
+        @NonNull
+        public final List<FoodCatalogItem> alternatives;
+
+        public ResolvedFoodItem(@NonNull String detectedName,
+                                @Nullable FoodCatalogItem catalogItem,
+                                int estimatedGrams,
+                                double confidence,
+                                double matchScore,
+                                @NonNull List<FoodCatalogItem> alternatives) {
+            this.detectedName = detectedName;
+            this.catalogItem = catalogItem;
+            this.estimatedGrams = Math.max(1, estimatedGrams);
+            this.confidence = Math.max(0.0, Math.min(1.0, confidence));
+            this.matched = catalogItem != null;
+            this.matchScore = Math.max(0.0, matchScore);
+            this.alternatives = Collections.unmodifiableList(new ArrayList<>(alternatives));
         }
-        try {
-            JSONObject obj = new JSONObject(stripCodeFences(jsonPayload));
-            boolean isFood = obj.optBoolean("isFood", true);
-            if (!isFood) {
-                throw new FoodAnalysisException(ErrorType.NOT_FOOD, "Image is not recognized as food.");
+
+        public double scaleFactor() {
+            if (catalogItem == null) {
+                return 0.0;
             }
+            return (double) estimatedGrams / (double) Math.max(1, catalogItem.servingGrams);
+        }
 
-            String foodName = obj.optString("foodName", "").trim();
-            if (foodName.isEmpty()) {
-                throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Missing foodName.");
+        public int getCalories() {
+            if (catalogItem == null) {
+                return 0;
             }
-            String portionDescription = obj.optString("portionDescription", "").trim();
+            return (int) Math.round(catalogItem.calories * scaleFactor());
+        }
 
-            int calories = parseNonNegativeInt(obj, "calories");
-            double protein = parseNonNegativeDouble(obj, "proteinGrams");
-            double carbs = parseNonNegativeDouble(obj, "carbsGrams");
-            double fat = parseNonNegativeDouble(obj, "fatGrams");
+        public double getProteinGrams() {
+            if (catalogItem == null) {
+                return 0.0;
+            }
+            return round1(catalogItem.proteinGrams * scaleFactor());
+        }
 
-            List<DetectedItem> items = new ArrayList<>();
-            JSONArray itemsArray = obj.optJSONArray("detectedItems");
-            if (itemsArray != null) {
-                for (int i = 0; i < itemsArray.length(); i++) {
-                    JSONObject itemObj = itemsArray.optJSONObject(i);
-                    if (itemObj == null) {
-                        continue;
-                    }
-                    String itemName = itemObj.optString("name", "").trim();
-                    if (itemName.isEmpty()) {
-                        continue;
-                    }
-                    items.add(new DetectedItem(
-                            itemName,
-                            itemObj.optString("portion", "").trim(),
-                            parseNonNegativeInt(itemObj, "calories"),
-                            parseNonNegativeDouble(itemObj, "proteinGrams"),
-                            parseNonNegativeDouble(itemObj, "carbsGrams"),
-                            parseNonNegativeDouble(itemObj, "fatGrams")
-                    ));
+        public double getCarbsGrams() {
+            if (catalogItem == null) {
+                return 0.0;
+            }
+            return round1(catalogItem.carbsGrams * scaleFactor());
+        }
+
+        public double getFatGrams() {
+            if (catalogItem == null) {
+                return 0.0;
+            }
+            return round1(catalogItem.fatGrams * scaleFactor());
+        }
+
+        @NonNull
+        public String getDisplayName(boolean english) {
+            return catalogItem != null ? catalogItem.getLocalizedName(english) : detectedName;
+        }
+
+        @NonNull
+        public ResolvedFoodItem withGrams(int newGrams) {
+            int safeGrams = Math.max(1, Math.min(FoodVisionJsonValidator.MAX_ESTIMATED_GRAMS, newGrams));
+            return new ResolvedFoodItem(
+                    detectedName, catalogItem, safeGrams, confidence, matchScore, alternatives);
+        }
+
+        @NonNull
+        public ResolvedFoodItem withCatalogItem(@NonNull FoodCatalogItem replacement, boolean resetGramsToServing) {
+            int grams = resetGramsToServing ? Math.max(1, replacement.servingGrams) : estimatedGrams;
+            List<FoodCatalogItem> updatedAlts = new ArrayList<>();
+            updatedAlts.add(replacement);
+            for (FoodCatalogItem alt : alternatives) {
+                if (!alt.id.equals(replacement.id) && updatedAlts.size() < 4) {
+                    updatedAlts.add(alt);
                 }
             }
-
-            return new FoodAnalysisResult(
-                    true, foodName, portionDescription, calories, protein, carbs, fat, items);
-        } catch (FoodAnalysisException exception) {
-            throw exception;
-        } catch (JSONException exception) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, exception.getMessage(), exception);
+            return new ResolvedFoodItem(
+                    detectedName, replacement, grams, confidence, 100.0, updatedAlts);
         }
-    }
-
-    private static int parseNonNegativeInt(JSONObject obj, String key) throws FoodAnalysisException {
-        if (!obj.has(key) || obj.isNull(key)) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Missing field: " + key);
-        }
-        double raw = obj.optDouble(key, Double.NaN);
-        if (!Double.isFinite(raw) || raw < 0.0) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Invalid value for " + key);
-        }
-        return (int) Math.round(raw);
-    }
-
-    private static double parseNonNegativeDouble(JSONObject obj, String key)
-            throws FoodAnalysisException {
-        if (!obj.has(key) || obj.isNull(key)) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Missing field: " + key);
-        }
-        double raw = obj.optDouble(key, Double.NaN);
-        if (!Double.isFinite(raw) || raw < 0.0) {
-            throw new FoodAnalysisException(ErrorType.PARSE_ERROR, "Invalid value for " + key);
-        }
-        return Math.round(raw * 10.0) / 10.0;
-    }
-
-    private static String stripCodeFences(String raw) {
-        String trimmed = raw.trim();
-        if (trimmed.startsWith("```")) {
-            int firstNewline = trimmed.indexOf('\n');
-            if (firstNewline > 0) {
-                trimmed = trimmed.substring(firstNewline + 1);
-            }
-            if (trimmed.endsWith("```")) {
-                trimmed = trimmed.substring(0, trimmed.length() - 3);
-            }
-        }
-        return trimmed.trim();
     }
 
     public static final class DetectedItem {
@@ -256,7 +245,10 @@ public final class FoodAnalysisResult {
         RATE_LIMIT,
         SERVER_ERROR,
         PARSE_ERROR,
-        IMAGE_ERROR
+        IMAGE_ERROR,
+        CATALOG_UNAVAILABLE,
+        CANCELLED,
+        CONCURRENT_REQUEST
     }
 
     public static final class FoodAnalysisException extends Exception {

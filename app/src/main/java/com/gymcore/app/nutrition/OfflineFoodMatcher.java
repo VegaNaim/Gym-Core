@@ -466,6 +466,21 @@ public final class OfflineFoodMatcher {
             boolean english,
             int limit
     ) {
+        List<ScoredCatalogMatch> scored = searchByTextScored(catalog, rawQuery, english, limit);
+        List<FoodCatalogItem> result = new ArrayList<>(scored.size());
+        for (ScoredCatalogMatch match : scored) {
+            result.add(match.item);
+        }
+        return result;
+    }
+
+    @NonNull
+    public static List<ScoredCatalogMatch> searchByTextScored(
+            @NonNull List<FoodCatalogItem> catalog,
+            @Nullable String rawQuery,
+            boolean english,
+            int limit
+    ) {
         if (catalog.isEmpty() || limit <= 0) {
             return Collections.emptyList();
         }
@@ -489,6 +504,8 @@ public final class OfflineFoodMatcher {
                 score += 55.0;
             } else if (containsWholeWord(primaryName, query)) {
                 score += 48.0;
+            } else if (containsWholeWord(secondaryName, query)) {
+                score += 44.0;
             } else if (primaryName.contains(query)) {
                 score += 36.0;
             } else if (secondaryName.contains(query)) {
@@ -544,21 +561,29 @@ public final class OfflineFoodMatcher {
                 if (cmp != 0) {
                     return cmp;
                 }
-                int lenCmp = Integer.compare(
+                return Integer.compare(
                         a.item.getLocalizedName(english).length(),
                         b.item.getLocalizedName(english).length());
-                if (lenCmp != 0) {
-                    return lenCmp;
-                }
-                return 0;
             }
         });
 
-        List<FoodCatalogItem> result = new ArrayList<>(Math.min(limit, scored.size()));
+        List<ScoredCatalogMatch> result = new ArrayList<>(Math.min(limit, scored.size()));
         for (int i = 0; i < scored.size() && result.size() < limit; i++) {
-            result.add(scored.get(i).item);
+            ScoredItem entry = scored.get(i);
+            result.add(new ScoredCatalogMatch(entry.item, entry.score));
         }
         return result;
+    }
+
+    public static final class ScoredCatalogMatch {
+        @NonNull
+        public final FoodCatalogItem item;
+        public final double score;
+
+        public ScoredCatalogMatch(@NonNull FoodCatalogItem item, double score) {
+            this.item = item;
+            this.score = score;
+        }
     }
 
     /**
