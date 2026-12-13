@@ -1,6 +1,7 @@
 package com.gymcore.app.nutrition;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -15,122 +16,100 @@ import java.nio.file.Paths;
 public class FoodPhotoAnalyzerParserTest {
 
     @Test
-    public void parsesCompleteGeminiMultimodalResponseWithDetectedItemsAndDecimals() throws Exception {
-        String innerJson = "{"
-                + "\"isFood\": true,"
-                + "\"foodName\": \"Pechuga de pollo con arroz y aguacate\","
-                + "\"portionDescription\": \"1 plato grande (~420 g)\","
-                + "\"calories\": 642,"
-                + "\"proteinGrams\": 48.64,"
-                + "\"carbsGrams\": 56.23,"
-                + "\"fatGrams\": 21.85,"
-                + "\"detectedItems\": ["
-                + "  {\"name\": \"Pechuga de pollo a la plancha\", \"portion\": \"180 g\", \"calories\": 297, \"proteinGrams\": 42.3, \"carbsGrams\": 0.0, \"fatGrams\": 6.4},"
-                + "  {\"name\": \"Arroz blanco cocido\", \"portion\": \"180 g\", \"calories\": 234, \"proteinGrams\": 4.8, \"carbsGrams\": 51.0, \"fatGrams\": 0.5},"
-                + "  {\"name\": \"Aguacate fresco\", \"portion\": \"60 g\", \"calories\": 111, \"proteinGrams\": 1.5, \"carbsGrams\": 5.2, \"fatGrams\": 14.95}"
-                + "]"
-                + "}";
+    public void parsesCompactFourItemMixedPlateWithin256TokenBudget() throws Exception {
+        String compactJson = "{"
+                + "\"isFood\":true,"
+                + "\"items\":["
+                + "{\"name\":\"Grilled chicken breast\",\"searchTerms\":[\"grilled chicken breast\",\"pechuga de pollo a la plancha\"],\"estimatedGrams\":180,\"confidence\":0.92},"
+                + "{\"name\":\"White rice\",\"searchTerms\":[\"white rice\",\"arroz blanco\"],\"estimatedGrams\":150,\"confidence\":0.88},"
+                + "{\"name\":\"Avocado\",\"searchTerms\":[\"avocado\",\"aguacate\"],\"estimatedGrams\":60,\"confidence\":0.85},"
+                + "{\"name\":\"Black beans\",\"searchTerms\":[\"black beans\",\"frijoles negros\"],\"estimatedGrams\":100,\"confidence\":0.81}"
+                + "]}";
 
-        JSONObject apiEnvelope = new JSONObject();
-        apiEnvelope.put("candidates", new org.json.JSONArray()
-                .put(new JSONObject().put("content",
-                        new JSONObject().put("parts", new org.json.JSONArray()
-                                .put(new JSONObject().put("text", innerJson))))));
+        // Conservative estimate (~3.5 chars/token) must stay comfortably under 256 output tokens
+        assertTrue("Compact 4-item JSON should fit comfortably within 256 tokens, actual chars="
+                + compactJson.length(), compactJson.length() < 650);
+        assertEquals(256, FoodVisionJsonValidator.MAX_OUTPUT_TOKENS);
 
-        FoodAnalysisResult result = FoodAnalysisResult.fromGeminiResponse(apiEnvelope.toString());
+        FoodVisionEngine.ParsedVisionResponse parsed =
+                FoodVisionJsonValidator.validateAndParse(compactJson);
 
-        assertTrue(result.isFood);
-        assertEquals("Pechuga de pollo con arroz y aguacate", result.foodName);
-        assertEquals("1 plato grande (~420 g)", result.portionDescription);
-        assertEquals(642, result.calories);
-        assertEquals(48.6, result.proteinGrams, 0.01);
-        assertEquals(56.2, result.carbsGrams, 0.01);
-        assertEquals(21.9, result.fatGrams, 0.01);
-        assertEquals(3, result.detectedItems.size());
-        assertEquals("Pechuga de pollo a la plancha", result.detectedItems.get(0).name);
-        assertEquals(15.0, result.detectedItems.get(2).fatGrams, 0.01);
+        assertTrue(parsed.isFood);
+        assertEquals(4, parsed.items.size());
+        assertEquals("Grilled chicken breast", parsed.items.get(0).name);
+        assertEquals(180, parsed.items.get(0).estimatedGrams);
+        assertEquals(0.92, parsed.items.get(0).confidence, 0.001);
+        assertEquals("Black beans", parsed.items.get(3).name);
+        assertEquals(100, parsed.items.get(3).estimatedGrams);
     }
 
     @Test
-    public void parsesMarkdownFencedJsonAndRoundsFloatCalories() throws Exception {
-        String fenced = "```json\n"
-                + "{\"isFood\":true,\"foodName\":\"Greek yogurt bowl\","
-                + "\"portionDescription\":\"1 bowl\",\"calories\":319.6,"
-                + "\"proteinGrams\":24.5,\"carbsGrams\":34.1,\"fatGrams\":9.2,"
-                + "\"detectedItems\":[]}\n"
-                + "```";
-
-        FoodAnalysisResult result = FoodAnalysisResult.fromJson(fenced);
-        assertEquals("Greek yogurt bowl", result.foodName);
-        assertEquals(320, result.calories);
-        assertEquals(24.5, result.proteinGrams, 0.01);
-        assertTrue(result.detectedItems.isEmpty());
+    public void parsesNotFoodCompactJsonCleanly() throws Exception {
+        FoodVisionEngine.ParsedVisionResponse parsed =
+                FoodVisionJsonValidator.validateAndParse("{\"isFood\":false,\"items\":[]}");
+        assertFalse(parsed.isFood);
+        assertTrue(parsed.items.isEmpty());
     }
 
     @Test
-    public void throwsNotFoodErrorWhenImageIsNotFood() {
-        String notFoodJson = "{\"isFood\":false,\"foodName\":\"\",\"portionDescription\":\"\","
-                + "\"calories\":0,\"proteinGrams\":0,\"carbsGrams\":0,\"fatGrams\":0,\"detectedItems\":[]}";
-        try {
-            FoodAnalysisResult.fromJson(notFoodJson);
-            fail("Expected NOT_FOOD FoodAnalysisException");
-        } catch (FoodAnalysisResult.FoodAnalysisException expected) {
-            assertEquals(FoodAnalysisResult.ErrorType.NOT_FOOD, expected.errorType);
-        }
+    public void rejectsMarkdownFencesLeadingOrTrailingProse() {
+        String fenced = "```json\n{\"isFood\":false,\"items\":[]}\n```";
+        assertRejected(fenced);
+
+        String leadingProse = "Here is the JSON: {\"isFood\":false,\"items\":[]}";
+        assertRejected(leadingProse);
+
+        String trailingProse = "{\"isFood\":false,\"items\":[]} Hope this helps!";
+        assertRejected(trailingProse);
     }
 
     @Test
-    public void classifiesInvalidApiKeyAndRateLimitErrorsFromGeminiEnvelope() {
-        String badKeyEnvelope = "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\"}}";
-        try {
-            FoodAnalysisResult.fromGeminiResponse(badKeyEnvelope);
-            fail("Expected INVALID_API_KEY FoodAnalysisException");
-        } catch (FoodAnalysisResult.FoodAnalysisException expected) {
-            assertEquals(FoodAnalysisResult.ErrorType.INVALID_API_KEY, expected.errorType);
-        }
+    public void rejectsForbiddenCalorieAndMacroKeysFromModel() {
+        String withCalories = "{\"isFood\":true,\"items\":[{\"name\":\"Rice\","
+                + "\"searchTerms\":[\"rice\"],\"estimatedGrams\":150,\"confidence\":0.8,"
+                + "\"calories\":200}]}";
+        assertRejected(withCalories);
 
-        String rateLimitEnvelope = "{\"error\":{\"code\":429,\"message\":\"Resource has been exhausted.\"}}";
-        try {
-            FoodAnalysisResult.fromGeminiResponse(rateLimitEnvelope);
-            fail("Expected RATE_LIMIT FoodAnalysisException");
-        } catch (FoodAnalysisResult.FoodAnalysisException expected) {
-            assertEquals(FoodAnalysisResult.ErrorType.RATE_LIMIT, expected.errorType);
-        }
+        String withRootProtein = "{\"isFood\":true,\"proteinGrams\":30,\"items\":[]}";
+        assertRejected(withRootProtein);
+
+        String withMacrosObj = "{\"isFood\":true,\"items\":[{\"name\":\"Egg\","
+                + "\"searchTerms\":[\"egg\"],\"estimatedGrams\":50,\"confidence\":0.9,"
+                + "\"macros\":{}}]}";
+        assertRejected(withMacrosObj);
     }
 
     @Test
-    public void rejectsNegativeMacrosAndMalformedJson() {
-        String negativeMacros = "{\"isFood\":true,\"foodName\":\"Test\",\"portionDescription\":\"1\","
-                + "\"calories\":200,\"proteinGrams\":-5.0,\"carbsGrams\":10,\"fatGrams\":5,\"detectedItems\":[]}";
-        try {
-            FoodAnalysisResult.fromJson(negativeMacros);
-            fail("Expected PARSE_ERROR on negative macros");
-        } catch (FoodAnalysisResult.FoodAnalysisException expected) {
-            assertEquals(FoodAnalysisResult.ErrorType.PARSE_ERROR, expected.errorType);
-        }
-
-        try {
-            FoodAnalysisResult.fromJson("{broken-json");
-            fail("Expected PARSE_ERROR on malformed JSON");
-        } catch (FoodAnalysisResult.FoodAnalysisException expected) {
-            assertEquals(FoodAnalysisResult.ErrorType.PARSE_ERROR, expected.errorType);
-        }
+    public void rejectsWrongTypesOutOfRangeValuesAndMoreThanFourItems() {
+        // String boolean instead of strict boolean
+        assertRejected("{\"isFood\":\"true\",\"items\":[]}");
+        // Float grams instead of strict integer
+        assertRejected("{\"isFood\":true,\"items\":[{\"name\":\"Egg\",\"searchTerms\":[\"egg\"],"
+                + "\"estimatedGrams\":55.5,\"confidence\":0.8}]}");
+        // Grams out of range
+        assertRejected("{\"isFood\":true,\"items\":[{\"name\":\"Egg\",\"searchTerms\":[\"egg\"],"
+                + "\"estimatedGrams\":0,\"confidence\":0.8}]}");
+        assertRejected("{\"isFood\":true,\"items\":[{\"name\":\"Egg\",\"searchTerms\":[\"egg\"],"
+                + "\"estimatedGrams\":5000,\"confidence\":0.8}]}");
+        // Confidence out of range
+        assertRejected("{\"isFood\":true,\"items\":[{\"name\":\"Egg\",\"searchTerms\":[\"egg\"],"
+                + "\"estimatedGrams\":60,\"confidence\":1.5}]}");
+        // Empty searchTerms
+        assertRejected("{\"isFood\":true,\"items\":[{\"name\":\"Egg\",\"searchTerms\":[],"
+                + "\"estimatedGrams\":60,\"confidence\":0.8}]}");
+        // 5 items (> MAX_ITEMS = 4)
+        String fiveItems = "{\"isFood\":true,\"items\":["
+                + "{\"name\":\"A\",\"searchTerms\":[\"a\"],\"estimatedGrams\":50,\"confidence\":0.8},"
+                + "{\"name\":\"B\",\"searchTerms\":[\"b\"],\"estimatedGrams\":50,\"confidence\":0.8},"
+                + "{\"name\":\"C\",\"searchTerms\":[\"c\"],\"estimatedGrams\":50,\"confidence\":0.8},"
+                + "{\"name\":\"D\",\"searchTerms\":[\"d\"],\"estimatedGrams\":50,\"confidence\":0.8},"
+                + "{\"name\":\"E\",\"searchTerms\":[\"e\"],\"estimatedGrams\":50,\"confidence\":0.8}"
+                + "]}";
+        assertRejected(fiveItems);
     }
 
     @Test
-    public void buildsValidMultimodalRequestSchemaAndValidFoodScanLottieAsset() throws Exception {
-        String requestJson = FoodPhotoAnalyzer.buildRequestBody("BASE64_SAMPLE", true);
-        JSONObject req = new JSONObject(requestJson);
-        JSONObject genConfig = req.getJSONObject("generationConfig");
-        assertEquals("application/json", genConfig.getString("responseMimeType"));
-        JSONObject schemaProps = genConfig.getJSONObject("responseSchema").getJSONObject("properties");
-        assertTrue(schemaProps.has("foodName"));
-        assertTrue(schemaProps.has("calories"));
-        assertTrue(schemaProps.has("proteinGrams"));
-        assertTrue(schemaProps.has("carbsGrams"));
-        assertTrue(schemaProps.has("fatGrams"));
-        assertTrue(schemaProps.has("detectedItems"));
-
+    public void calculatesSampleSizeAndValidatesFoodScanLottieAsset() throws Exception {
         assertEquals(2, FoodPhotoAnalyzer.calculateInSampleSize(4000, 3000, 1024));
         assertEquals(1, FoodPhotoAnalyzer.calculateInSampleSize(1024, 768, 1024));
 
@@ -142,5 +121,14 @@ public class FoodPhotoAnalyzerParserTest {
         JSONObject lottie = new JSONObject(new String(Files.readAllBytes(animPath), StandardCharsets.UTF_8));
         assertEquals("5.7.4", lottie.getString("v"));
         assertEquals(3, lottie.getJSONArray("layers").length());
+    }
+
+    private static void assertRejected(String raw) {
+        try {
+            FoodVisionJsonValidator.validateAndParse(raw);
+            fail("Expected ValidationException for payload: " + raw);
+        } catch (FoodVisionJsonValidator.ValidationException expected) {
+            // Expected
+        }
     }
 }
