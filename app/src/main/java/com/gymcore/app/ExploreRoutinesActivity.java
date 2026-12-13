@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.button.MaterialButton;
+import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.models.PresetRoutine;
 import com.gymcore.app.ui.ExerciseGuideBottomSheet;
 import com.gymcore.app.util.PresetRoutineLoader;
@@ -394,8 +395,13 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
                 + " • " + getLocalizedLevel(routine.level)
                 + " • " + getString(R.string.explore_days_per_week, routine.daysPerWeek);
         List<String> exerciseNames = routine.getLocalizedExerciseNames(isEnglish);
+        RoutineCategory mappedCategory = RoutineCategory.fromRaw(routine.categoryId);
+        if (mappedCategory == RoutineCategory.NONE) {
+            mappedCategory = RoutineCategory.fromRaw(routine.getLocalizedCategory(isEnglish));
+        }
 
-        viewModel.createRoutine(localizedName, notes, exerciseNames, id -> {
+        viewModel.createRoutine(localizedName, notes, exerciseNames,
+                mappedCategory.getStorageValue(), System.currentTimeMillis(), id -> {
             if (isFinishing()) {
                 return;
             }

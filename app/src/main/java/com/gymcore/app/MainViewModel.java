@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 
 import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.repository.GymRepository;
 
 import java.util.List;
@@ -15,19 +16,30 @@ import java.util.function.Consumer;
 public class MainViewModel extends AndroidViewModel {
     private final GymRepository repository;
     private final LiveData<List<RoutineEntity>> routines;
+    private final LiveData<List<WorkoutSessionEntity>> finishedSessions;
 
     public MainViewModel(@NonNull Application application) {
         super(application);
         repository = new GymRepository(application);
         routines = repository.observeRoutines();
+        finishedSessions = repository.observeFinishedSessions();
     }
 
     public LiveData<List<RoutineEntity>> getRoutines() {
         return routines;
     }
 
+    public LiveData<List<WorkoutSessionEntity>> getFinishedSessions() {
+        return finishedSessions;
+    }
+
     public void createRoutine(String name, String notes, List<String> exercises, Consumer<Long> onCreated) {
         repository.createRoutine(name, notes, exercises, onCreated);
+    }
+
+    public void createRoutine(String name, String notes, List<String> exercises,
+                              String category, long scheduledOrCreatedAt, Consumer<Long> onCreated) {
+        repository.createRoutine(name, notes, exercises, category, scheduledOrCreatedAt, onCreated);
     }
 
     public void deleteRoutine(long routineId) {
@@ -42,7 +54,17 @@ public class MainViewModel extends AndroidViewModel {
         repository.updateRoutine(routineId, name, exercises);
     }
 
+    public void updateRoutine(long routineId, String name, List<String> exercises,
+                              String category, long scheduledOrCreatedAt) {
+        repository.updateRoutine(routineId, name, exercises, category, scheduledOrCreatedAt);
+    }
+
     public void renameRoutineExercise(long routineId, String oldName, String newName) {
         repository.renameRoutineExercise(routineId, oldName, newName);
+    }
+
+    public void updateWorkoutSessionMetadata(long sessionId, String sessionName,
+                                             String category, long startTimestamp) {
+        repository.updateWorkoutSessionMetadata(sessionId, sessionName, category, startTimestamp);
     }
 }

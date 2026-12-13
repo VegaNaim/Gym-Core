@@ -39,6 +39,25 @@ public interface MealLogDao {
     void update(long id, String foodName, double calories, double proteinGrams,
                 double carbsGrams, double fatGrams, long updatedAt);
 
+    @Query("UPDATE meal_logs SET mealType = :mealType, foodName = :foodName, calories = :calories, " +
+            "proteinGrams = :proteinGrams, carbsGrams = :carbsGrams, fatGrams = :fatGrams, " +
+            "dateEpochMillis = :dateEpochMillis, mealTag = :mealTag, " +
+            "updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateFull(long id, String mealType, String foodName, double calories, double proteinGrams,
+                    double carbsGrams, double fatGrams, long dateEpochMillis, String mealTag,
+                    long updatedAt);
+
+    @Query("SELECT COUNT(*) FROM meal_logs WHERE isDeleted = 0 AND mealType = :mealType")
+    int countActiveByMealType(String mealType);
+
+    @Query("UPDATE meal_logs SET mealType = :newMealType, updatedAt = :updatedAt, isSynced = 0 " +
+            "WHERE mealType = :oldMealType AND isDeleted = 0")
+    void reassignMealType(String oldMealType, String newMealType, long updatedAt);
+
+    @Query("UPDATE meal_logs SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 " +
+            "WHERE mealType = :mealType AND isDeleted = 0")
+    void markDeletedByMealType(String mealType, long updatedAt);
+
     @Query("UPDATE meal_logs SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void markDeleted(long id, long updatedAt);
 

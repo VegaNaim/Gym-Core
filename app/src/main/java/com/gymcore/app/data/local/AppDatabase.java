@@ -2,18 +2,26 @@ package com.gymcore.app.data.local;
 
 import android.content.Context;
 
+import androidx.annotation.NonNull;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.sqlite.db.SupportSQLiteDatabase;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Database(
-        entities = {RoutineEntity.class, WorkoutSessionEntity.class, SetLogEntity.class, MealLogEntity.class},
-        version = 8,
+        entities = {
+                RoutineEntity.class,
+                WorkoutSessionEntity.class,
+                SetLogEntity.class,
+                MealLogEntity.class,
+                MealGroupEntity.class
+        },
+        version = 9,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -31,6 +39,8 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract SetLogDao setLogDao();
 
     public abstract MealLogDao mealLogDao();
+
+    public abstract MealGroupDao mealGroupDao();
 
     public static AppDatabase getInstance(Context context) {
         return getOrCreate(context, DATABASE_NAME);
@@ -72,13 +82,14 @@ public abstract class AppDatabase extends RoomDatabase {
                             AppDatabase.class,
                             databaseName
                     )
-                    .addMigrations(
-                            Migrations.MIGRATION_3_4,
-                            Migrations.MIGRATION_4_5,
-                            Migrations.MIGRATION_5_6,
-                            Migrations.MIGRATION_6_7,
-                            Migrations.MIGRATION_7_8
-                    )
+                    .addMigrations(Migrations.ALL_MIGRATIONS)
+                    .addCallback(new RoomDatabase.Callback() {
+                        @Override
+                        public void onCreate(@NonNull SupportSQLiteDatabase db) {
+                            super.onCreate(db);
+                            Migrations.seedDefaultMealGroups(db);
+                        }
+                    })
                     .build();
             instances.put(databaseName, database);
         }

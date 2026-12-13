@@ -35,4 +35,11 @@ public class RoutineEntity {
 
     @ColumnInfo(name = "isDeleted")
     public boolean isDeleted;
+
+    @NonNull
+    @ColumnInfo(name = "category", defaultValue = "''")
+    public String category = "";
+
+    @ColumnInfo(name = "scheduledOrCreatedAt", defaultValue = "0")
+    public long scheduledOrCreatedAt = System.currentTimeMillis();
 }

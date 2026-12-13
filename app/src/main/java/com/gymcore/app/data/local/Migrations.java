@@ -82,4 +82,56 @@ public final class Migrations {
                     "ON meal_logs (uuid)");
         }
     };
+
+    public static final Migration MIGRATION_8_9 = new Migration(8, 9) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            // Additive-only upgrades (zero DROP TABLE) preserving 100% of existing user records
+            database.execSQL("ALTER TABLE routines ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+            database.execSQL("ALTER TABLE routines ADD COLUMN scheduledOrCreatedAt INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("UPDATE routines SET scheduledOrCreatedAt = updatedAt " +
+                    "WHERE scheduledOrCreatedAt = 0 AND updatedAt > 0");
+
+            database.execSQL("ALTER TABLE sessions ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+
+            database.execSQL("ALTER TABLE meal_logs ADD COLUMN mealTag TEXT NOT NULL DEFAULT ''");
+
+            database.execSQL("CREATE TABLE IF NOT EXISTS meal_groups (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "uuid TEXT NOT NULL, " +
+                    "name TEXT NOT NULL, " +
+                    "sortOrder INTEGER NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, " +
+                    "isDeleted INTEGER NOT NULL)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_meal_groups_uuid " +
+                    "ON meal_groups (uuid)");
+
+            seedDefaultMealGroups(database);
+        }
+    };
+
+    public static final Migration[] ALL_MIGRATIONS = new Migration[]{
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9
+    };
+
+    public static void seedDefaultMealGroups(@NonNull SupportSQLiteDatabase database) {
+        long now = System.currentTimeMillis();
+        database.execSQL("INSERT OR IGNORE INTO meal_groups " +
+                "(uuid, name, sortOrder, updatedAt, isDeleted) " +
+                "VALUES ('DESAYUNO', 'Desayuno', 0, " + now + ", 0)");
+        database.execSQL("INSERT OR IGNORE INTO meal_groups " +
+                "(uuid, name, sortOrder, updatedAt, isDeleted) " +
+                "VALUES ('COMIDA', 'Comida', 1, " + now + ", 0)");
+        database.execSQL("INSERT OR IGNORE INTO meal_groups " +
+                "(uuid, name, sortOrder, updatedAt, isDeleted) " +
+                "VALUES ('CENA', 'Cena', 2, " + now + ", 0)");
+        database.execSQL("INSERT OR IGNORE INTO meal_groups " +
+                "(uuid, name, sortOrder, updatedAt, isDeleted) " +
+                "VALUES ('SNACK', 'Snack', 3, " + now + ", 0)");
+    }
 }

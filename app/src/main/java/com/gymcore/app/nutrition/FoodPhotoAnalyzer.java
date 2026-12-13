@@ -70,18 +70,22 @@ public final class FoodPhotoAnalyzer {
             try {
                 bitmap = decodeScaledBitmap(appContext, imageUri);
 
-                // 1. Análisis instantáneo 100% offline con Google ML Kit Image Labeling embebido
+                // 1. Análisis HSV de los píxeles centrales del platillo (antes de clasificar)
+                // para distinguir salsa roja/pastor, salsa verde/ensalada, frijoles/carne y dorado
+                OfflineFoodMatcher.ImageColorProfile colorProfile =
+                        analyzeCentralColorProfile(bitmap);
+
+                // 2. Análisis instantáneo 100% offline con Google ML Kit Image Labeling embebido
                 List<OfflineFoodMatcher.VisualLabel> visualLabels = runOnDeviceLabeling(bitmap);
                 List<String> tagTexts = new ArrayList<>(visualLabels.size());
                 for (OfflineFoodMatcher.VisualLabel label : visualLabels) {
                     tagTexts.add(label.text);
                 }
 
-                OfflineFoodMatcher.ImageColorProfile colorProfile =
-                        OfflineFoodMatcher.ImageColorProfile.extractFromBitmap(bitmap);
                 List<FoodCatalogItem> catalog = OfflineFoodMatcher.loadCatalog(appContext);
                 List<FoodCatalogItem> topMatches = OfflineFoodMatcher.matchVisualLabels(
-                        catalog, visualLabels, colorProfile, 3);
+                        catalog, visualLabels, colorProfile,
+                        OfflineFoodMatcher.DEFAULT_TOP_CANDIDATES);
 
                 if (topMatches.isEmpty()) {
                     throw new FoodAnalysisResult.FoodAnalysisException(
@@ -115,6 +119,12 @@ public final class FoodPhotoAnalyzer {
                 }
             }
         });
+    }
+
+    @NonNull
+    public static OfflineFoodMatcher.ImageColorProfile analyzeCentralColorProfile(
+            @NonNull Bitmap bitmap) {
+        return OfflineFoodMatcher.ImageColorProfile.extractFromBitmap(bitmap);
     }
 
     @NonNull

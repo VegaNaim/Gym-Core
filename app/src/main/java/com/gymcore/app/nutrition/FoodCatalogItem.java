@@ -11,6 +11,7 @@ public final class FoodCatalogItem {
     public final String nameEs;
     public final String nameEn;
     public final FoodCategory category;
+    public final FoodColorProfile colorProfile;
     public final int servingGrams;
     public final String servingEs;
     public final String servingEn;
@@ -34,10 +35,30 @@ public final class FoodCatalogItem {
             double fatGrams,
             @NonNull List<String> labels
     ) {
+        this(id, nameEs, nameEn, category, FoodColorProfile.NEUTRAL, servingGrams,
+                servingEs, servingEn, calories, proteinGrams, carbsGrams, fatGrams, labels);
+    }
+
+    public FoodCatalogItem(
+            @NonNull String id,
+            @NonNull String nameEs,
+            @NonNull String nameEn,
+            @NonNull FoodCategory category,
+            @NonNull FoodColorProfile colorProfile,
+            int servingGrams,
+            @NonNull String servingEs,
+            @NonNull String servingEn,
+            int calories,
+            double proteinGrams,
+            double carbsGrams,
+            double fatGrams,
+            @NonNull List<String> labels
+    ) {
         this.id = id;
         this.nameEs = nameEs;
         this.nameEn = nameEn;
         this.category = category;
+        this.colorProfile = colorProfile == null ? FoodColorProfile.NEUTRAL : colorProfile;
         this.servingGrams = Math.max(1, servingGrams);
         this.servingEs = servingEs;
         this.servingEn = servingEn;

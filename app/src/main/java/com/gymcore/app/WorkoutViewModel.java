@@ -34,6 +34,11 @@ public class WorkoutViewModel extends AndroidViewModel {
         repository.startWorkoutSession(routineId, sessionName, onStarted);
     }
 
+    public void startWorkoutSession(Long routineId, String sessionName, String category,
+                                    long startTimestamp, Consumer<Long> onStarted) {
+        repository.startWorkoutSession(routineId, sessionName, category, startTimestamp, onStarted);
+    }
+
     public void loadWorkoutSessionWithSets(long sessionId,
                                            Consumer<GymRepository.ActiveSessionSnapshot> callback) {
         repository.loadWorkoutSessionWithSets(sessionId, callback);
@@ -91,5 +96,10 @@ public class WorkoutViewModel extends AndroidViewModel {
 
     public void updateWorkoutSessionName(long sessionId, String name) {
         repository.updateWorkoutSessionName(sessionId, name);
+    }
+
+    public void updateWorkoutSessionMetadata(long sessionId, String sessionName,
+                                             String category, long startTimestamp) {
+        repository.updateWorkoutSessionMetadata(sessionId, sessionName, category, startTimestamp);
     }
 }

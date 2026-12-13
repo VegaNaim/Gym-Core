@@ -43,4 +43,8 @@ public class WorkoutSessionEntity {
 
     @ColumnInfo(name = "isDeleted")
     public boolean isDeleted;
+
+    @NonNull
+    @ColumnInfo(name = "category", defaultValue = "''")
+    public String category = "";
 }

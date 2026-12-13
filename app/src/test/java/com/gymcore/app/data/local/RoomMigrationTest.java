@@ -1,0 +1,354 @@
+package com.gymcore.app.data.local;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
+
+import org.junit.Test;
+
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Automated migration shield validating the full Room SQLite migration chain
+ * of gym_core.db from version 3 through version 9 on real SQLite:
+ * - Verifies zero DROP TABLE statements across all migrations
+ * - Verifies 100% preservation of pre-existing user rows (routines, sessions, set_logs, meal_logs)
+ * - Verifies exact final column schemas, defaults, unique indices and preloaded meal_groups
+ */
+public class RoomMigrationTest {
+
+    @Test
+    public void migratesCompleteChainFromVersion3ToVersion9WithoutDataLossOrDropTable() throws Exception {
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            List<String> executedSqlLog = new ArrayList<>();
+            SupportSQLiteDatabase db = createSqliteProxy(conn, executedSqlLog);
+
+            // 1. Create exact Version 3 schema
+            exec(conn, "CREATE TABLE routines (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "name TEXT NOT NULL, " +
+                    "notes TEXT, " +
+                    "exercise_names TEXT)");
+            exec(conn, "CREATE TABLE sessions (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "routine_id INTEGER, " +
+                    "session_name TEXT, " +
+                    "start_timestamp INTEGER, " +
+                    "duration_seconds INTEGER NOT NULL, " +
+                    "is_finished INTEGER NOT NULL)");
+            exec(conn, "CREATE TABLE set_logs (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "session_id INTEGER NOT NULL, " +
+                    "exercise_name TEXT NOT NULL, " +
+                    "set_number INTEGER NOT NULL, " +
+                    "weight_kg REAL NOT NULL, " +
+                    "reps INTEGER NOT NULL, " +
+                    "is_completed INTEGER NOT NULL)");
+
+            // 2. Seed pre-existing v3 user records
+            exec(conn, "INSERT INTO routines (id, name, notes, exercise_names) " +
+                    "VALUES (10, 'Torso Fuerza', 'Progresión lineal', 'Press banca, Remo con barra')");
+            exec(conn, "INSERT INTO sessions (id, routine_id, session_name, start_timestamp, duration_seconds, is_finished) " +
+                    "VALUES (20, 10, 'Torso Fuerza', 1730000000000, 3420, 1)");
+            exec(conn, "INSERT INTO set_logs (id, session_id, exercise_name, set_number, weight_kg, reps, is_completed) " +
+                    "VALUES (30, 20, 'Press banca', 1, 82.5, 6, 1)");
+
+            // 3. Execute v3 -> v4 -> v5 -> v6 -> v7 -> v8
+            Migrations.MIGRATION_3_4.migrate(db);
+            Migrations.MIGRATION_4_5.migrate(db);
+            Migrations.MIGRATION_5_6.migrate(db);
+            Migrations.MIGRATION_6_7.migrate(db);
+            Migrations.MIGRATION_7_8.migrate(db);
+
+            // Seed pre-existing v8 user meal log before migrating to v9
+            exec(conn, "INSERT INTO meal_logs (id, uuid, dateEpochMillis, mealType, foodName, " +
+                    "calories, proteinGrams, carbsGrams, fatGrams, updatedAt, isSynced, isDeleted) " +
+                    "VALUES (40, 'meal-v8-uuid', 1735000000000, 'COMIDA', 'Enchiladas rojas de pollo', " +
+                    "510.0, 32.0, 46.0, 21.5, 1735000005000, 1, 0)");
+
+            // 4. Execute v8 -> v9
+            Migrations.MIGRATION_8_9.migrate(db);
+
+            // 5. Verify ZERO DROP TABLE statements anywhere in the migration chain
+            assertFalse("Expected migration SQL statements to be recorded", executedSqlLog.isEmpty());
+            for (String sql : executedSqlLog) {
+                String upper = sql.toUpperCase(Locale.US);
+                assertFalse("Forbidden DROP TABLE found in migration SQL: " + sql,
+                        upper.contains("DROP TABLE"));
+            }
+
+            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9)
+            assertEquals(6, Migrations.ALL_MIGRATIONS.length);
+            int expectedVersion = 3;
+            for (Migration m : Migrations.ALL_MIGRATIONS) {
+                assertEquals(expectedVersion, m.startVersion);
+                assertEquals(expectedVersion + 1, m.endVersion);
+                expectedVersion++;
+            }
+            assertEquals(9, expectedVersion);
+
+            // 7. Verify 100% data preservation of v3 routines -> v9
+            String routineUuid;
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT * FROM routines WHERE id = 10")) {
+                assertTrue("Pre-existing v3 routine lost!", rs.next());
+                assertEquals("Torso Fuerza", rs.getString("name"));
+                assertEquals("Progresión lineal", rs.getString("notes"));
+                assertEquals("Press banca, Remo con barra", rs.getString("exercise_names"));
+                routineUuid = rs.getString("uuid");
+                assertNotNull(routineUuid);
+                assertFalse("Generated UUID must not be empty", routineUuid.trim().isEmpty());
+                assertEquals("", rs.getString("category"));
+                assertEquals(0, rs.getInt("isDeleted"));
+            }
+
+            // 8. Verify 100% data preservation of v3 sessions -> v9 + backfilled routine_uuid
+            String sessionUuid;
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT * FROM sessions WHERE id = 20")) {
+                assertTrue("Pre-existing v3 session lost!", rs.next());
+                assertEquals(10L, rs.getLong("routine_id"));
+                assertEquals(routineUuid, rs.getString("routine_uuid"));
+                assertEquals("Torso Fuerza", rs.getString("session_name"));
+                assertEquals(1730000000000L, rs.getLong("start_timestamp"));
+                assertEquals(3420L, rs.getLong("duration_seconds"));
+                assertEquals(1, rs.getInt("is_finished"));
+                assertEquals("", rs.getString("category"));
+                sessionUuid = rs.getString("uuid");
+                assertNotNull(sessionUuid);
+                assertFalse(sessionUuid.trim().isEmpty());
+            }
+
+            // 9. Verify 100% data preservation of v3 set_logs -> v9 + session_uuid + defaults
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT * FROM set_logs WHERE id = 30")) {
+                assertTrue("Pre-existing v3 set_log lost!", rs.next());
+                assertEquals(20L, rs.getLong("session_id"));
+                assertEquals(sessionUuid, rs.getString("session_uuid"));
+                assertEquals("Press banca", rs.getString("exercise_name"));
+                assertEquals(1, rs.getInt("set_number"));
+                assertEquals(82.5, rs.getDouble("weight_kg"), 0.001);
+                assertEquals(6, rs.getInt("reps"));
+                assertEquals("NORMAL", rs.getString("set_type"));
+                assertEquals("", rs.getString("notes"));
+                assertEquals(1, rs.getInt("is_completed"));
+            }
+
+            // 10. Verify 100% data preservation of v8 meal_logs -> v9 + mealTag default
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT * FROM meal_logs WHERE id = 40")) {
+                assertTrue("Pre-existing v8 meal_log lost!", rs.next());
+                assertEquals("meal-v8-uuid", rs.getString("uuid"));
+                assertEquals("COMIDA", rs.getString("mealType"));
+                assertEquals("Enchiladas rojas de pollo", rs.getString("foodName"));
+                assertEquals(510.0, rs.getDouble("calories"), 0.001);
+                assertEquals(32.0, rs.getDouble("proteinGrams"), 0.001);
+                assertEquals(46.0, rs.getDouble("carbsGrams"), 0.001);
+                assertEquals(21.5, rs.getDouble("fatGrams"), 0.001);
+                assertEquals("", rs.getString("mealTag"));
+            }
+
+            // 11. Verify meal_groups table seeded with all 4 defaults
+            Set<String> defaultGroupUuids = new HashSet<>();
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT uuid, name, sortOrder, isDeleted FROM meal_groups ORDER BY sortOrder ASC")) {
+                while (rs.next()) {
+                    defaultGroupUuids.add(rs.getString("uuid"));
+                    assertEquals(0, rs.getInt("isDeleted"));
+                }
+            }
+            assertEquals(
+                    new HashSet<>(Arrays.asList("DESAYUNO", "COMIDA", "CENA", "SNACK")),
+                    defaultGroupUuids
+            );
+
+            // 12. Verify exact column schemas across all 5 Room tables
+            assertColumnsPresent(conn, "routines", Arrays.asList(
+                    "id", "name", "notes", "exercise_names", "uuid", "updatedAt",
+                    "isSynced", "isDeleted", "category", "scheduledOrCreatedAt"));
+            assertColumnsPresent(conn, "sessions", Arrays.asList(
+                    "id", "routine_id", "routine_uuid", "session_name", "start_timestamp",
+                    "duration_seconds", "is_finished", "uuid", "updatedAt",
+                    "isSynced", "isDeleted", "category"));
+            assertColumnsPresent(conn, "set_logs", Arrays.asList(
+                    "id", "session_id", "session_uuid", "exercise_name", "set_number",
+                    "weight_kg", "reps", "set_type", "notes", "is_completed",
+                    "uuid", "updatedAt", "isSynced", "isDeleted"));
+            assertColumnsPresent(conn, "meal_logs", Arrays.asList(
+                    "id", "uuid", "dateEpochMillis", "mealType", "foodName",
+                    "calories", "proteinGrams", "carbsGrams", "fatGrams",
+                    "updatedAt", "isSynced", "isDeleted", "mealTag"));
+            assertColumnsPresent(conn, "meal_groups", Arrays.asList(
+                    "id", "uuid", "name", "sortOrder", "updatedAt", "isDeleted"));
+
+            // 12b. Verify exact types, NOT NULL flags, and Room default values on v9 columns
+            assertColumnSpec(conn, "routines", "category", "TEXT", true, "''");
+            assertColumnSpec(conn, "routines", "scheduledOrCreatedAt", "INTEGER", true, "0");
+            assertColumnSpec(conn, "sessions", "category", "TEXT", true, "''");
+            assertColumnSpec(conn, "meal_logs", "mealTag", "TEXT", true, "''");
+            assertColumnSpec(conn, "meal_groups", "id", "INTEGER", true, null);
+            assertColumnSpec(conn, "meal_groups", "uuid", "TEXT", true, null);
+            assertColumnSpec(conn, "meal_groups", "name", "TEXT", true, null);
+            assertColumnSpec(conn, "meal_groups", "sortOrder", "INTEGER", true, null);
+            assertColumnSpec(conn, "meal_groups", "updatedAt", "INTEGER", true, null);
+            assertColumnSpec(conn, "meal_groups", "isDeleted", "INTEGER", true, null);
+
+            // 13. Verify unique UUID indices on all 5 tables
+            assertUniqueIndexPresent(conn, "routines", "index_routines_uuid");
+            assertUniqueIndexPresent(conn, "sessions", "index_sessions_uuid");
+            assertUniqueIndexPresent(conn, "set_logs", "index_set_logs_uuid");
+            assertUniqueIndexPresent(conn, "meal_logs", "index_meal_logs_uuid");
+            assertUniqueIndexPresent(conn, "meal_groups", "index_meal_groups_uuid");
+        }
+    }
+
+    @Test
+    public void migration8To9IsIdempotentForDefaultMealGroupsAndBackfillsRoutineTimestamps() throws Exception {
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            List<String> executedSqlLog = new ArrayList<>();
+            SupportSQLiteDatabase db = createSqliteProxy(conn, executedSqlLog);
+
+            // Minimal v8 schema
+            exec(conn, "CREATE TABLE routines (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "name TEXT NOT NULL, notes TEXT, exercise_names TEXT, uuid TEXT NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, isSynced INTEGER NOT NULL, isDeleted INTEGER NOT NULL)");
+            exec(conn, "CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "routine_id INTEGER, routine_uuid TEXT, session_name TEXT, start_timestamp INTEGER, " +
+                    "duration_seconds INTEGER NOT NULL, is_finished INTEGER NOT NULL, uuid TEXT NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, isSynced INTEGER NOT NULL, isDeleted INTEGER NOT NULL)");
+            exec(conn, "CREATE TABLE meal_logs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "uuid TEXT NOT NULL, dateEpochMillis INTEGER NOT NULL, mealType TEXT NOT NULL, " +
+                    "foodName TEXT NOT NULL, calories REAL NOT NULL, proteinGrams REAL NOT NULL, " +
+                    "carbsGrams REAL NOT NULL, fatGrams REAL NOT NULL, updatedAt INTEGER NOT NULL, " +
+                    "isSynced INTEGER NOT NULL, isDeleted INTEGER NOT NULL)");
+
+            exec(conn, "INSERT INTO routines (id, name, notes, exercise_names, uuid, updatedAt, isSynced, isDeleted) " +
+                    "VALUES (1, 'Pierna', '', 'Sentadilla', 'r-1', 1732000000000, 1, 0)");
+
+            Migrations.MIGRATION_8_9.migrate(db);
+            // Calling seedDefaultMealGroups a second time must not duplicate defaults
+            Migrations.seedDefaultMealGroups(db);
+
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT scheduledOrCreatedAt FROM routines WHERE id = 1")) {
+                assertTrue(rs.next());
+                assertEquals(1732000000000L, rs.getLong("scheduledOrCreatedAt"));
+            }
+
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM meal_groups")) {
+                assertTrue(rs.next());
+                assertEquals(4, rs.getInt(1));
+            }
+        }
+    }
+
+    private static void assertColumnsPresent(Connection conn, String tableName,
+                                             List<String> expectedColumns) throws Exception {
+        Map<String, String> actual = new HashMap<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + tableName + ")")) {
+            while (rs.next()) {
+                actual.put(rs.getString("name"), rs.getString("type"));
+            }
+        }
+        assertEquals("Column count mismatch in table " + tableName + ": " + actual.keySet(),
+                expectedColumns.size(), actual.size());
+        for (String col : expectedColumns) {
+            assertTrue("Missing column '" + col + "' in table " + tableName,
+                    actual.containsKey(col));
+        }
+    }
+
+    private static void assertColumnSpec(Connection conn, String tableName, String colName,
+                                         String expectedType, boolean expectedNotNull,
+                                         String expectedDefault) throws Exception {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + tableName + ")")) {
+            while (rs.next()) {
+                if (colName.equals(rs.getString("name"))) {
+                    assertEquals("Type mismatch on " + tableName + "." + colName,
+                            expectedType, rs.getString("type"));
+                    assertEquals("NOT NULL mismatch on " + tableName + "." + colName,
+                            expectedNotNull ? 1 : 0, rs.getInt("notnull"));
+                    assertEquals("Default mismatch on " + tableName + "." + colName,
+                            expectedDefault, rs.getString("dflt_value"));
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("Column not found: " + tableName + "." + colName);
+    }
+
+    private static void assertUniqueIndexPresent(Connection conn, String tableName,
+                                                 String expectedIndexName) throws Exception {
+        boolean foundUnique = false;
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA index_list(" + tableName + ")")) {
+            while (rs.next()) {
+                if (expectedIndexName.equals(rs.getString("name")) && rs.getInt("unique") == 1) {
+                    foundUnique = true;
+                    break;
+                }
+            }
+        }
+        assertTrue("Missing unique index '" + expectedIndexName + "' on table " + tableName,
+                foundUnique);
+    }
+
+    private static void exec(Connection conn, String sql) throws Exception {
+        try (Statement st = conn.createStatement()) {
+            st.execute(sql);
+        }
+    }
+
+    private static SupportSQLiteDatabase createSqliteProxy(Connection conn,
+                                                           List<String> executedSqlLog) {
+        return (SupportSQLiteDatabase) Proxy.newProxyInstance(
+                SupportSQLiteDatabase.class.getClassLoader(),
+                new Class<?>[]{SupportSQLiteDatabase.class},
+                (proxy, method, args) -> {
+                    String name = method.getName();
+                    if ("execSQL".equals(name) && args != null && args.length >= 1) {
+                        String sql = (String) args[0];
+                        executedSqlLog.add(sql);
+                        if (args.length == 1) {
+                            exec(conn, sql);
+                        } else {
+                            Object[] bindArgs = (Object[]) args[1];
+                            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                                if (bindArgs != null) {
+                                    for (int i = 0; i < bindArgs.length; i++) {
+                                        ps.setObject(i + 1, bindArgs[i]);
+                                    }
+                                }
+                                ps.execute();
+                            }
+                        }
+                        return null;
+                    }
+                    if ("isOpen".equals(name)) {
+                        return !conn.isClosed();
+                    }
+                    throw new UnsupportedOperationException("Unexpected DB method in migration: " + name);
+                }
+        );
+    }
+}

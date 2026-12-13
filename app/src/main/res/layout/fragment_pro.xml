@@ -15,42 +15,45 @@
         android:paddingEnd="16dp"
         android:paddingBottom="16dp">
 
+        <!-- Cabecera centrada al ancho completo (ícono + título principal) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:paddingBottom="10dp">
+            android:paddingTop="2dp"
+            android:paddingBottom="8dp">
 
             <ImageView
                 android:layout_width="26dp"
                 android:layout_height="26dp"
-                android:layout_marginEnd="8dp"
+                android:layout_marginEnd="6dp"
                 android:contentDescription="@string/cd_logo"
                 android:src="@drawable/ic_gym_core_logo" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/pro_title"
-                android:textColor="@color/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
 
             <ImageView
                 android:layout_width="22dp"
                 android:layout_height="22dp"
+                android:layout_marginEnd="6dp"
                 android:contentDescription="@string/cd_pro_crown"
                 android:src="@drawable/ic_nav_pro"
                 app:tint="@color/accent_pro" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/pro_title"
+                android:textColor="@color/text_primary"
+                android:textSize="23sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:fontFamily="sans-serif-medium"
+            android:gravity="center"
             android:text="@string/pro_headline"
             android:textColor="@color/text_primary"
             android:textSize="16sp"
@@ -59,59 +62,148 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
             android:text="@string/pro_subheadline"
             android:textColor="@color/text_secondary"
-            android:textSize="14sp" />
+            android:textSize="13.5sp" />
 
-        <Button
-            android:id="@+id/btnChangeLanguage"
+        <!-- Barra secundaria limpia (Idioma + Importar enlace) -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="16dp"
-            android:text="@string/language_title"
-            android:textAllCaps="false"
-            android:textColor="@color/btn_secondary_text"
-            android:textSize="14sp"
-            app:backgroundTint="@color/btn_secondary_bg"
-            app:cornerRadius="12dp"
-            app:strokeColor="@color/btn_secondary_stroke"
-            app:strokeWidth="1dp" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnOpenBackups"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
-            android:text="@string/pro_backups_btn"
-            android:textAllCaps="false"
-            android:textColor="@color/btn_secondary_text"
-            android:textSize="14sp"
-            app:backgroundTint="@color/btn_secondary_bg"
-            app:cornerRadius="12dp"
-            app:strokeColor="@color/btn_secondary_stroke"
-            app:strokeWidth="1dp" />
+            <Button
+                android:id="@+id/btnChangeLanguage"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/language_title"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="13sp"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnImportSharedLink"
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnImportSharedLink"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1.15"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/pro_import_shared_link_btn"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="12.5sp"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_share"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="16dp"
+                app:iconTint="@color/text_primary"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
+
+        <!-- Tarjeta de Copias de Seguridad y Reportes en lenguaje 100% humano -->
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:text="@string/pro_import_shared_link_btn"
-            android:textAllCaps="false"
-            android:textColor="@color/btn_secondary_text"
-            android:textSize="14sp"
-            app:backgroundTint="@color/btn_secondary_bg"
-            app:cornerRadius="12dp"
-            app:icon="@drawable/ic_share"
-            app:iconGravity="textStart"
-            app:iconPadding="8dp"
-            app:iconSize="18dp"
-            app:iconTint="@color/text_primary"
-            app:strokeColor="@color/btn_secondary_stroke"
-            app:strokeWidth="1dp" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card_rounded"
+            android:elevation="2dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/pro_backups_section_title"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="12dp"
+                android:text="@string/pro_backups_section_desc"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveBackup"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/pro_backup_save_copy"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_download"
+                app:iconGravity="textStart"
+                app:iconPadding="8dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/text_primary"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRestoreBackup"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/pro_backup_restore_copy"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="13.5sp"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDownloadReport"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/pro_backup_download_report"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="13.5sp"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_file_excel"
+                app:iconGravity="textStart"
+                app:iconPadding="8dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/accent_nutrition"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

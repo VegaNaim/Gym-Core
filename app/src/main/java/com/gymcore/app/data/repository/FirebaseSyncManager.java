@@ -23,7 +23,9 @@ import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.billing.EntitlementsManager;
 import com.gymcore.app.data.local.AppDatabase;
 import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
+import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.SetType;
@@ -349,6 +351,10 @@ public final class FirebaseSyncManager {
             remote.isSynced = true;
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+            remote.category = RoutineCategory.fromRaw(remote.category).getStorageValue();
+            if (remote.scheduledOrCreatedAt <= 0) {
+                remote.scheduledOrCreatedAt = remote.updatedAt;
+            }
             stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
 
             RoutineEntity local = localByUuid.remove(remote.uuid);
@@ -392,6 +398,7 @@ public final class FirebaseSyncManager {
             remote.isSynced = true;
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
+            remote.category = RoutineCategory.fromRaw(remote.category).getStorageValue();
             stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
 
             RoutineEntity routine = remote.routineUuid == null
@@ -489,12 +496,17 @@ public final class FirebaseSyncManager {
                 Log.w(TAG, "Skipping invalid meal document: " + document.getId());
                 continue;
             }
-            try {
-                remote.mealType = MealType.valueOf(remote.mealType).name();
-            } catch (IllegalArgumentException | NullPointerException exception) {
-                Log.w(TAG, "Skipping meal with invalid mealType: " + document.getId());
+            if (remote.mealType == null || remote.mealType.trim().isEmpty()) {
+                Log.w(TAG, "Skipping meal with empty mealType: " + document.getId());
                 continue;
             }
+            String cleanType = remote.mealType.trim();
+            try {
+                remote.mealType = MealType.valueOf(cleanType.toUpperCase(java.util.Locale.US)).name();
+            } catch (IllegalArgumentException ignored) {
+                remote.mealType = cleanType;
+            }
+            remote.mealTag = MealTag.fromRaw(remote.mealTag).getStorageKey();
             if (remote.foodName == null || !Double.isFinite(remote.calories)
                     || !Double.isFinite(remote.proteinGrams) || !Double.isFinite(remote.carbsGrams)
                     || !Double.isFinite(remote.fatGrams)) {
@@ -535,6 +547,8 @@ public final class FirebaseSyncManager {
         values.put("name", entity.name);
         values.put("notes", entity.notes);
         values.put("exerciseNames", entity.exerciseNames);
+        values.put("category", entity.category == null ? "" : entity.category);
+        values.put("scheduledOrCreatedAt", entity.scheduledOrCreatedAt);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
         Task<Void> write = routines.document(entity.uuid).set(values);
@@ -548,6 +562,7 @@ public final class FirebaseSyncManager {
         values.put("uuid", entity.uuid);
         values.put("routineUuid", entity.routineUuid);
         values.put("sessionName", entity.sessionName);
+        values.put("category", entity.category == null ? "" : entity.category);
         values.put("startTimestamp", entity.startTimestamp);
         values.put("durationSeconds", entity.durationSeconds);
         values.put("isFinished", entity.isFinished);
@@ -588,6 +603,7 @@ public final class FirebaseSyncManager {
         values.put("proteinGrams", entity.proteinGrams);
         values.put("carbsGrams", entity.carbsGrams);
         values.put("fatGrams", entity.fatGrams);
+        values.put("mealTag", entity.mealTag == null ? "" : entity.mealTag);
         values.put("updatedAt", entity.updatedAt);
         values.put("isDeleted", entity.isDeleted);
         Task<Void> write = meals.document(entity.uuid).set(values);

@@ -13,6 +13,10 @@ public interface WorkoutSessionDao {
     @Query("SELECT * FROM sessions WHERE isDeleted = 0 ORDER BY id DESC")
     LiveData<List<WorkoutSessionEntity>> observeAll();
 
+    @Query("SELECT * FROM sessions WHERE isDeleted = 0 AND is_finished = 1 " +
+            "ORDER BY COALESCE(start_timestamp, updatedAt) DESC, id DESC")
+    LiveData<List<WorkoutSessionEntity>> observeFinishedSessions();
+
     @Insert
     long insert(WorkoutSessionEntity session);
 
@@ -45,4 +49,9 @@ public interface WorkoutSessionDao {
 
     @Query("UPDATE sessions SET session_name = :sessionName, updatedAt = :updatedAt, isSynced = 0 WHERE id = :sessionId")
     void updateSessionName(long sessionId, String sessionName, long updatedAt);
+
+    @Query("UPDATE sessions SET session_name = :sessionName, category = :category, " +
+            "start_timestamp = :startTimestamp, updatedAt = :updatedAt, isSynced = 0 WHERE id = :sessionId")
+    void updateSessionMetadata(long sessionId, String sessionName, String category,
+                               long startTimestamp, long updatedAt);
 }

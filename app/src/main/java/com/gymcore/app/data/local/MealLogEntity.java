@@ -1,6 +1,7 @@
 package com.gymcore.app.data.local;
 
 import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
@@ -30,4 +31,8 @@ public class MealLogEntity {
     public long updatedAt = System.currentTimeMillis();
     public boolean isSynced;
     public boolean isDeleted;
+
+    @NonNull
+    @ColumnInfo(name = "mealTag", defaultValue = "''")
+    public String mealTag = "";
 }

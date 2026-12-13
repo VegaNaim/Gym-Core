@@ -4,6 +4,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
+import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.share.ShareLinkCodec;
@@ -117,6 +122,62 @@ public class ReportExportManagerTest {
         File prPdf = tempFolder.newFile("pr.pdf");
         ReportExportManager.writePayloadPdf(prPdf, pr, null, null, false);
         assertValidPdf(prPdf, "Peso muerto");
+    }
+
+    @Test
+    public void generatesCompleteAccountExcelAndPdfReports() throws Exception {
+        RoutineEntity routine = new RoutineEntity();
+        routine.uuid = "r-uuid";
+        routine.name = "Push/Pull Fuerza";
+        routine.category = "Fuerza";
+        routine.exerciseNames = "Press banca, Dominadas";
+        routine.scheduledOrCreatedAt = 1_735_000_000_000L;
+
+        WorkoutSessionEntity session = new WorkoutSessionEntity();
+        session.uuid = "s-uuid";
+        session.routineUuid = routine.uuid;
+        session.sessionName = "Push/Pull Fuerza";
+        session.category = "Fuerza";
+        session.startTimestamp = 1_735_000_000_000L;
+        session.isFinished = true;
+
+        SetLogEntity set = new SetLogEntity();
+        set.uuid = "set-uuid";
+        set.sessionUuid = session.uuid;
+        set.exerciseName = "Press banca";
+        set.setNumber = 1;
+        set.weightKg = 100.0;
+        set.reps = 5;
+        set.isCompleted = true;
+
+        MealLogEntity meal = new MealLogEntity();
+        meal.uuid = "m-uuid";
+        meal.dateEpochMillis = 1_735_000_000_000L;
+        meal.mealType = "COMIDA";
+        meal.foodName = "Enchiladas rojas de pollo";
+        meal.calories = 510.0;
+        meal.proteinGrams = 32.0;
+        meal.carbsGrams = 46.0;
+        meal.fatGrams = 21.5;
+        meal.mealTag = "HIGH_PROTEIN";
+
+        GymRepository.BackupSnapshot snapshot = new GymRepository.BackupSnapshot(
+                Collections.singletonList(routine),
+                Collections.singletonList(session),
+                Collections.singletonList(set),
+                Collections.singletonList(meal)
+        );
+
+        File xlsx = tempFolder.newFile("account_report.xlsx");
+        ReportExportManager.writeAccountReportXlsx(xlsx, snapshot, false);
+        Map<String, String> entries = readAndValidateXlsx(xlsx, 3);
+        assertTrue(entries.get("xl/worksheets/sheet1.xml").contains("Push/Pull Fuerza"));
+        assertTrue(entries.get("xl/worksheets/sheet2.xml").contains("Press banca"));
+        assertTrue(entries.get("xl/worksheets/sheet3.xml").contains("Enchiladas rojas de pollo"));
+
+        File pdf = tempFolder.newFile("account_report.pdf");
+        ReportExportManager.writeAccountReportPdf(pdf, snapshot, false);
+        assertValidPdf(pdf, "Enchiladas rojas de pollo");
     }
 
     private static Map<String, String> readAndValidateXlsx(File xlsxFile, int expectedSheets)

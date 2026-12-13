@@ -28,6 +28,7 @@ import java.util.Set;
 
 public final class OfflineFoodMatcher {
     public static final String CATALOG_ASSET_PATH = "foods_nutrition_db.json";
+    public static final int DEFAULT_TOP_CANDIDATES = 5;
 
     private static final Set<String> IGNORED_NOISE_LABELS = new HashSet<>(Arrays.asList(
             "tableware", "dishware", "plate", "cutlery", "fork", "spoon", "knife",
@@ -46,7 +47,11 @@ public final class OfflineFoodMatcher {
     ));
 
     private static final List<String> DEFAULT_FALLBACK_IDS = Arrays.asList(
-            "chicken_rice_broccoli", "scrambled_eggs", "greek_yogurt_plain"
+            "chicken_rice_broccoli",
+            "enchiladas_rojas_pollo",
+            "scrambled_eggs",
+            "tacos_al_pastor",
+            "greek_yogurt_plain"
     );
 
     private static volatile List<FoodCatalogItem> cachedCatalog;
@@ -102,6 +107,7 @@ public final class OfflineFoodMatcher {
                     obj.getString("nameEs"),
                     obj.getString("nameEn"),
                     FoodCategory.fromRaw(obj.optString("category", "MEAL")),
+                    FoodColorProfile.fromRaw(obj.optString("colorProfile", "NEUTRAL")),
                     obj.optInt("servingGrams", 150),
                     obj.optString("servingEs", "1 porción"),
                     obj.optString("servingEn", "1 serving"),
@@ -136,6 +142,8 @@ public final class OfflineFoodMatcher {
         }
 
         List<NormalizedVisualLabel> activeLabels = new ArrayList<>();
+        boolean hasSauceCue = false;
+        boolean hasMexicanCue = false;
         for (VisualLabel label : visualLabels) {
             if (label == null || label.text == null) {
                 continue;
@@ -144,6 +152,14 @@ public final class OfflineFoodMatcher {
             if (norm.isEmpty() || IGNORED_NOISE_LABELS.contains(norm)) {
                 continue;
             }
+            if (norm.contains("sauce") || norm.contains("salsa") || norm.contains("gravy")
+                    || norm.contains("dip") || norm.contains("stew") || norm.contains("soup")) {
+                hasSauceCue = true;
+            }
+            if (norm.contains("mexican") || norm.contains("tortilla") || norm.contains("enchilada")
+                    || norm.contains("taco") || norm.contains("chilaquil") || norm.contains("quesadilla")) {
+                hasMexicanCue = true;
+            }
             float conf = Math.max(0.1f, Math.min(1.0f, label.confidence));
             boolean generic = GENERIC_FOOD_LABELS.contains(norm);
             activeLabels.add(new NormalizedVisualLabel(norm, conf, generic));
@@ -151,7 +167,8 @@ public final class OfflineFoodMatcher {
 
         List<ScoredItem> scored = new ArrayList<>(catalog.size());
         for (FoodCatalogItem item : catalog) {
-            double score = scoreItemForVisualLabels(item, activeLabels, colorProfile);
+            double score = scoreItemForVisualLabels(
+                    item, activeLabels, colorProfile, hasSauceCue, hasMexicanCue);
             if (score > 0.0) {
                 scored.add(new ScoredItem(item, score));
             }
@@ -196,7 +213,9 @@ public final class OfflineFoodMatcher {
     private static double scoreItemForVisualLabels(
             FoodCatalogItem item,
             List<NormalizedVisualLabel> labels,
-            @Nullable ImageColorProfile colorProfile
+            @Nullable ImageColorProfile colorProfile,
+            boolean hasSauceCue,
+            boolean hasMexicanCue
     ) {
         if (labels.isEmpty() && colorProfile == null) {
             return 0.0;
@@ -256,9 +275,10 @@ public final class OfflineFoodMatcher {
             score += (specificHits - 1) * 2.4;
         }
 
-        // Gentle image color profile tie-breaker when visual labels are broad
+        // High-precision HSV colorProfile scoring to disambiguate generic ML Kit labels
+        // (e.g., Enchiladas rojas / verdes vs Molletes con frijoles)
         if (colorProfile != null) {
-            score += colorProfileBonus(item, colorProfile);
+            score += colorProfileScore(item, colorProfile, hasSauceCue, hasMexicanCue);
         }
 
         return score;
@@ -316,34 +336,116 @@ public final class OfflineFoodMatcher {
         return 0.0;
     }
 
-    private static double colorProfileBonus(FoodCatalogItem item, ImageColorProfile profile) {
-        double bonus = 0.0;
-        if (profile.greenRatio >= 0.24f
-                && (item.category == FoodCategory.VEGGIE_FRUIT
-                || item.labels.contains("salad") || item.labels.contains("green"))) {
-            bonus += 0.38;
+    static double colorProfileScore(
+            FoodCatalogItem item,
+            ImageColorProfile profile,
+            boolean hasSauceCue,
+            boolean hasMexicanCue
+    ) {
+        double delta = 0.0;
+        FoodColorProfile expected = item.colorProfile;
+        boolean redDominant = profile.warmRedRatio >= 0.22f
+                && profile.warmRedRatio >= profile.greenRatio * 1.15f;
+        boolean greenDominant = profile.greenRatio >= 0.20f
+                && profile.greenRatio >= profile.warmRedRatio * 1.15f;
+        boolean brownDarkDominant = profile.darkRatio >= 0.26f
+                && profile.darkRatio >= profile.warmRedRatio
+                && profile.darkRatio >= profile.greenRatio;
+        boolean goldenDominant = profile.goldenBrownRatio >= 0.26f;
+        boolean whiteDominant = profile.brightNeutralRatio >= 0.34f;
+
+        switch (expected) {
+            case RED_SAUCE:
+                if (redDominant) {
+                    double strength = Math.min(1.5, profile.warmRedRatio / 0.28);
+                    delta += 3.6 * strength;
+                    if (hasSauceCue) {
+                        delta += 2.2;
+                    }
+                    if (hasMexicanCue && item.category == FoodCategory.MEAL) {
+                        delta += 1.2;
+                    }
+                } else if (profile.warmRedRatio >= 0.14f) {
+                    delta += 1.1;
+                } else if (greenDominant || brownDarkDominant) {
+                    delta -= 2.0;
+                }
+                break;
+
+            case GREEN_SAUCE:
+                if (greenDominant) {
+                    double strength = Math.min(1.5, profile.greenRatio / 0.25);
+                    delta += 3.8 * strength;
+                    if (hasSauceCue) {
+                        delta += 2.3;
+                    }
+                    if (hasMexicanCue && item.category == FoodCategory.MEAL) {
+                        delta += 1.2;
+                    }
+                } else if (profile.greenRatio >= 0.14f) {
+                    delta += 1.0;
+                } else if (redDominant || brownDarkDominant) {
+                    delta -= 2.1;
+                }
+                break;
+
+            case FRESH_GREEN:
+                if (greenDominant) {
+                    double strength = Math.min(1.4, profile.greenRatio / 0.28);
+                    delta += 3.0 * strength;
+                    if (!hasSauceCue) {
+                        delta += 0.9;
+                    }
+                } else if (profile.greenRatio >= 0.14f) {
+                    delta += 0.8;
+                } else if (redDominant) {
+                    delta -= 1.5;
+                }
+                break;
+
+            case BROWN_BEAN_MEAT:
+                if (brownDarkDominant) {
+                    double strength = Math.min(1.45, profile.darkRatio / 0.32);
+                    delta += 3.4 * strength;
+                } else if (profile.darkRatio >= 0.18f && !redDominant && !greenDominant) {
+                    delta += 1.0;
+                } else if (redDominant || greenDominant) {
+                    delta -= 2.2;
+                }
+                break;
+
+            case GOLDEN_BAKED:
+                if (goldenDominant && !redDominant && !greenDominant) {
+                    double strength = Math.min(1.4, profile.goldenBrownRatio / 0.34);
+                    delta += 2.8 * strength;
+                } else if (profile.goldenBrownRatio >= 0.18f && !redDominant && !greenDominant) {
+                    delta += 0.9;
+                } else if (redDominant && hasSauceCue) {
+                    delta -= 1.6;
+                } else if (greenDominant && hasSauceCue) {
+                    delta -= 1.6;
+                }
+                break;
+
+            case WHITE_DAIRY:
+                if (whiteDominant && !redDominant && !greenDominant) {
+                    double strength = Math.min(1.4, profile.brightNeutralRatio / 0.42);
+                    delta += 3.0 * strength;
+                } else if (profile.brightNeutralRatio >= 0.24f && !redDominant && !brownDarkDominant) {
+                    delta += 0.8;
+                } else if (redDominant || brownDarkDominant) {
+                    delta -= 1.5;
+                }
+                break;
+
+            case NEUTRAL:
+            default:
+                if (!redDominant && !greenDominant && !brownDarkDominant) {
+                    delta += 0.35;
+                }
+                break;
         }
-        if (profile.warmRedRatio >= 0.26f
-                && (item.labels.contains("tomato") || item.labels.contains("salsa")
-                || item.labels.contains("pizza") || item.labels.contains("strawberry"))) {
-            bonus += 0.28;
-        }
-        if (profile.darkRatio >= 0.35f
-                && (item.labels.contains("coffee") || item.labels.contains("chocolate")
-                || item.labels.contains("steak") || item.labels.contains("bean"))) {
-            bonus += 0.26;
-        }
-        if (profile.brightNeutralRatio >= 0.38f
-                && (item.category == FoodCategory.DAIRY || item.labels.contains("rice")
-                || item.labels.contains("egg") || item.labels.contains("oatmeal"))) {
-            bonus += 0.24;
-        }
-        if (profile.goldenBrownRatio >= 0.30f
-                && (item.category == FoodCategory.MEAL || item.category == FoodCategory.PROTEIN
-                || item.labels.contains("bread") || item.labels.contains("chicken"))) {
-            bonus += 0.20;
-        }
-        return bonus;
+        return delta;
     }
 
     @NonNull
@@ -551,39 +653,51 @@ public final class OfflineFoodMatcher {
         }
 
         @NonNull
-        public static ImageColorProfile extractFromBitmap(@NonNull Bitmap bitmap) {
-            Bitmap sample = Bitmap.createScaledBitmap(bitmap, 24, 24, true);
-            int total = 24 * 24;
+        public FoodColorProfile dominantColorProfile(boolean hasSauceCue) {
+            if (warmRedRatio >= 0.22f && warmRedRatio >= greenRatio && warmRedRatio >= darkRatio) {
+                return FoodColorProfile.RED_SAUCE;
+            }
+            if (greenRatio >= 0.20f && greenRatio >= warmRedRatio && greenRatio >= darkRatio) {
+                return hasSauceCue ? FoodColorProfile.GREEN_SAUCE : FoodColorProfile.FRESH_GREEN;
+            }
+            if (darkRatio >= 0.26f && darkRatio >= goldenBrownRatio) {
+                return FoodColorProfile.BROWN_BEAN_MEAT;
+            }
+            if (goldenBrownRatio >= 0.26f) {
+                return FoodColorProfile.GOLDEN_BAKED;
+            }
+            if (brightNeutralRatio >= 0.34f) {
+                return FoodColorProfile.WHITE_DAIRY;
+            }
+            return FoodColorProfile.NEUTRAL;
+        }
+
+        @NonNull
+        public static ImageColorProfile fromHsvPixels(@NonNull float[][] hsvSamples) {
+            if (hsvSamples.length == 0) {
+                return new ImageColorProfile(0f, 0f, 0f, 0f, 0f);
+            }
+            int total = hsvSamples.length;
             int green = 0;
             int warmRed = 0;
             int golden = 0;
             int dark = 0;
             int brightNeutral = 0;
-            float[] hsv = new float[3];
-            try {
-                for (int y = 0; y < 24; y++) {
-                    for (int x = 0; x < 24; x++) {
-                        int pixel = sample.getPixel(x, y);
-                        Color.colorToHSV(pixel, hsv);
-                        float h = hsv[0];
-                        float s = hsv[1];
-                        float v = hsv[2];
-                        if (v < 0.25f) {
-                            dark++;
-                        } else if (s < 0.16f && v > 0.72f) {
-                            brightNeutral++;
-                        } else if (h >= 68f && h <= 165f && s >= 0.20f) {
-                            green++;
-                        } else if ((h < 22f || h > 340f) && s >= 0.28f) {
-                            warmRed++;
-                        } else if (h >= 22f && h < 68f && s >= 0.22f) {
-                            golden++;
-                        }
-                    }
-                }
-            } finally {
-                if (sample != bitmap && !sample.isRecycled()) {
-                    sample.recycle();
+
+            for (float[] hsv : hsvSamples) {
+                float h = hsv[0];
+                float s = hsv[1];
+                float v = hsv[2];
+                if (v < 0.24f || (h >= 8f && h <= 46f && s >= 0.18f && v <= 0.45f)) {
+                    dark++;
+                } else if (s < 0.18f && v > 0.72f) {
+                    brightNeutral++;
+                } else if (h >= 56f && h <= 165f && s >= 0.20f && v >= 0.16f) {
+                    green++;
+                } else if ((h < 23f || h >= 342f) && s >= 0.30f && v >= 0.24f) {
+                    warmRed++;
+                } else if (h >= 23f && h < 56f && s >= 0.22f && v > 0.45f) {
+                    golden++;
                 }
             }
             return new ImageColorProfile(
@@ -593,6 +707,33 @@ public final class OfflineFoodMatcher {
                     (float) dark / total,
                     (float) brightNeutral / total
             );
+        }
+
+        @NonNull
+        public static ImageColorProfile extractFromBitmap(@NonNull Bitmap bitmap) {
+            int width = Math.max(1, bitmap.getWidth());
+            int height = Math.max(1, bitmap.getHeight());
+            // Focus on the central 60% crop where the dish sits, ignoring table/plate rims
+            int cropX = Math.max(0, Math.round(width * 0.20f));
+            int cropY = Math.max(0, Math.round(height * 0.20f));
+            int cropW = Math.max(1, Math.min(width - cropX, Math.round(width * 0.60f)));
+            int cropH = Math.max(1, Math.min(height - cropY, Math.round(height * 0.60f)));
+
+            int grid = 28;
+            float[][] samples = new float[grid * grid][3];
+            int idx = 0;
+            for (int gy = 0; gy < grid; gy++) {
+                int py = cropY + (int) ((gy + 0.5f) * cropH / grid);
+                if (py >= height) py = height - 1;
+                for (int gx = 0; gx < grid; gx++) {
+                    int px = cropX + (int) ((gx + 0.5f) * cropW / grid);
+                    if (px >= width) px = width - 1;
+                    int pixel = bitmap.getPixel(px, py);
+                    Color.colorToHSV(pixel, samples[idx]);
+                    idx++;
+                }
+            }
+            return fromHsvPixels(samples);
         }
     }
 

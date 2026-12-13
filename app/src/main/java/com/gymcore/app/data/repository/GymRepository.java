@@ -11,9 +11,13 @@ import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.MealGroupDao;
+import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogDao;
 import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
+import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.RoutineDao;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogDao;
@@ -47,6 +51,7 @@ public class GymRepository {
     private final WorkoutSessionDao workoutSessionDao;
     private final SetLogDao setLogDao;
     private final MealLogDao mealLogDao;
+    private final MealGroupDao mealGroupDao;
     private final AppDatabase database;
     private final FirebaseSyncManager syncManager;
     private final ExecutorService writeExecutor = AppDatabase.databaseWriteExecutor;
@@ -72,7 +77,32 @@ public class GymRepository {
         workoutSessionDao = database.workoutSessionDao();
         setLogDao = database.setLogDao();
         mealLogDao = database.mealLogDao();
+        mealGroupDao = database.mealGroupDao();
         syncManager = FirebaseSyncManager.getInstance(application, currentUser.getUid());
+        ensureDefaultMealGroups();
+    }
+
+    private void ensureDefaultMealGroups() {
+        writeExecutor.execute(() -> {
+            if (mealGroupDao.countAll() > 0) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            insertDefaultMealGroup(MealType.DESAYUNO.name(), "Desayuno", 0, now);
+            insertDefaultMealGroup(MealType.COMIDA.name(), "Comida", 1, now);
+            insertDefaultMealGroup(MealType.CENA.name(), "Cena", 2, now);
+            insertDefaultMealGroup(MealType.SNACK.name(), "Snack", 3, now);
+        });
+    }
+
+    private void insertDefaultMealGroup(String uuid, String name, int sortOrder, long now) {
+        MealGroupEntity group = new MealGroupEntity();
+        group.uuid = uuid;
+        group.name = name;
+        group.sortOrder = sortOrder;
+        group.updatedAt = now;
+        group.isDeleted = false;
+        mealGroupDao.insertIgnore(group);
     }
 
     public BackupSnapshot getBackupSnapshot() {
@@ -80,7 +110,8 @@ public class GymRepository {
                 routineDao.getAllForSync(),
                 workoutSessionDao.getAllForSync(),
                 setLogDao.getAllForSync(),
-                mealLogDao.getAllForSync()
+                mealLogDao.getAllForSync(),
+                mealGroupDao.getAllForSync()
         );
     }
 
@@ -201,6 +232,27 @@ public class GymRepository {
                 }
             }
 
+            if (backup.mealGroups != null && !backup.mealGroups.isEmpty()) {
+                Map<String, MealGroupEntity> groupsByUuid = new HashMap<>();
+                for (MealGroupEntity existingGroup : mealGroupDao.getAllForSync()) {
+                    groupsByUuid.put(existingGroup.uuid, existingGroup);
+                }
+                for (MealGroupEntity incoming : backup.mealGroups) {
+                    if (!nonEmpty(incoming.uuid) || !nonEmpty(incoming.name)) {
+                        continue;
+                    }
+                    MealGroupEntity existing = groupsByUuid.get(incoming.uuid);
+                    if (existing == null) {
+                        incoming.id = mealGroupDao.insertIgnore(incoming);
+                        groupsByUuid.put(incoming.uuid, incoming);
+                    } else if (incoming.updatedAt >= existing.updatedAt) {
+                        incoming.id = existing.id;
+                        mealGroupDao.updateFromSync(incoming);
+                        groupsByUuid.put(incoming.uuid, incoming);
+                    }
+                }
+            }
+
             if (backup.meals != null) {
                 for (MealLogEntity incoming : backup.meals) {
                     MealLogEntity existing = nonEmpty(incoming.uuid)
@@ -263,23 +315,98 @@ public class GymRepository {
         public final List<WorkoutSessionEntity> sessions;
         public final List<SetLogEntity> sets;
         public final List<MealLogEntity> meals;
+        public final List<MealGroupEntity> mealGroups;
 
         public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
                               List<SetLogEntity> sets) {
-            this(routines, sessions, sets, Collections.emptyList());
+            this(routines, sessions, sets, Collections.emptyList(), Collections.emptyList());
         }
 
         public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
                               List<SetLogEntity> sets, List<MealLogEntity> meals) {
+            this(routines, sessions, sets, meals, Collections.emptyList());
+        }
+
+        public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
+                              List<SetLogEntity> sets, List<MealLogEntity> meals,
+                              List<MealGroupEntity> mealGroups) {
             this.routines = routines == null ? Collections.emptyList() : routines;
             this.sessions = sessions == null ? Collections.emptyList() : sessions;
             this.sets = sets == null ? Collections.emptyList() : sets;
             this.meals = meals == null ? Collections.emptyList() : meals;
+            this.mealGroups = mealGroups == null ? Collections.emptyList() : mealGroups;
         }
     }
 
     public LiveData<List<RoutineEntity>> observeRoutines() {
         return routineDao.observeAll();
+    }
+
+    public LiveData<List<WorkoutSessionEntity>> observeFinishedSessions() {
+        return workoutSessionDao.observeFinishedSessions();
+    }
+
+    public LiveData<List<MealGroupEntity>> observeMealGroups() {
+        return mealGroupDao.observeActive();
+    }
+
+    public void createMealGroup(String name, Consumer<Long> onCreated) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty()) {
+            throw new IllegalArgumentException("Escribe un nombre para el grupo.");
+        }
+        writeExecutor.execute(() -> {
+            MealGroupEntity group = new MealGroupEntity();
+            group.name = clean;
+            group.sortOrder = mealGroupDao.getMaxSortOrder() + 1;
+            group.updatedAt = System.currentTimeMillis();
+            group.isDeleted = false;
+            long id = mealGroupDao.insert(group);
+            if (onCreated != null) {
+                mainHandler.post(() -> onCreated.accept(id));
+            }
+        });
+    }
+
+    public void renameMealGroup(long groupId, String newName) {
+        String clean = newName == null ? "" : newName.trim();
+        if (clean.isEmpty()) {
+            return;
+        }
+        writeExecutor.execute(() -> mealGroupDao.updateName(groupId, clean, System.currentTimeMillis()));
+    }
+
+    public void countMealsInGroup(String groupUuid, Consumer<Integer> callback) {
+        writeExecutor.execute(() -> {
+            int count = mealLogDao.countActiveByMealType(groupUuid);
+            mainHandler.post(() -> callback.accept(count));
+        });
+    }
+
+    public void deleteMealGroup(long groupId) {
+        writeExecutor.execute(() -> mealGroupDao.markDeleted(groupId, System.currentTimeMillis()));
+    }
+
+    public void deleteMealGroupAndMoveMeals(long groupId, String oldGroupUuid, String targetGroupUuid) {
+        writeExecutor.execute(() -> {
+            long now = System.currentTimeMillis();
+            database.runInTransaction(() -> {
+                mealLogDao.reassignMealType(oldGroupUuid, targetGroupUuid, now);
+                mealGroupDao.markDeleted(groupId, now);
+            });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void deleteMealGroupAndMeals(long groupId, String groupUuid) {
+        writeExecutor.execute(() -> {
+            long now = System.currentTimeMillis();
+            database.runInTransaction(() -> {
+                mealLogDao.markDeletedByMealType(groupUuid, now);
+                mealGroupDao.markDeleted(groupId, now);
+            });
+            syncManager.syncAll(null);
+        });
     }
 
     public LiveData<List<MealLogEntity>> observeMealsForDay(long dayEpochMillis) {
@@ -321,6 +448,12 @@ public class GymRepository {
 
     public void addMeal(String mealType, String foodName, double calories, double proteinGrams,
                         double carbsGrams, double fatGrams, long dateEpochMillis) {
+        addMeal(mealType, foodName, calories, proteinGrams, carbsGrams, fatGrams,
+                dateEpochMillis, "");
+    }
+
+    public void addMeal(String mealType, String foodName, double calories, double proteinGrams,
+                        double carbsGrams, double fatGrams, long dateEpochMillis, String mealTag) {
         MealLogEntity meal = new MealLogEntity();
         meal.mealType = requireMealType(mealType);
         meal.foodName = requireFoodName(foodName);
@@ -330,10 +463,47 @@ public class GymRepository {
         meal.fatGrams = fatGrams;
         validateNutrients(calories, proteinGrams, carbsGrams, fatGrams);
         meal.dateEpochMillis = dateEpochMillis;
+        meal.mealTag = MealTag.fromRaw(mealTag).getStorageKey();
         meal.updatedAt = System.currentTimeMillis();
         writeExecutor.execute(() -> {
             mealLogDao.insert(meal);
             syncManager.syncAll(null);
+        });
+    }
+
+    public void addMealsBatch(List<MealLogEntity> mealsToInsert, Runnable onCompleted) {
+        if (mealsToInsert == null || mealsToInsert.isEmpty()) {
+            if (onCompleted != null) {
+                mainHandler.post(onCompleted);
+            }
+            return;
+        }
+        List<MealLogEntity> prepared = new ArrayList<>(mealsToInsert.size());
+        long now = System.currentTimeMillis();
+        for (MealLogEntity item : mealsToInsert) {
+            MealLogEntity copy = new MealLogEntity();
+            copy.mealType = requireMealType(item.mealType);
+            copy.foodName = requireFoodName(item.foodName);
+            validateNutrients(item.calories, item.proteinGrams, item.carbsGrams, item.fatGrams);
+            copy.calories = item.calories;
+            copy.proteinGrams = item.proteinGrams;
+            copy.carbsGrams = item.carbsGrams;
+            copy.fatGrams = item.fatGrams;
+            copy.dateEpochMillis = item.dateEpochMillis;
+            copy.mealTag = MealTag.fromRaw(item.mealTag).getStorageKey();
+            copy.updatedAt = now;
+            prepared.add(copy);
+        }
+        writeExecutor.execute(() -> {
+            database.runInTransaction(() -> {
+                for (MealLogEntity meal : prepared) {
+                    mealLogDao.insert(meal);
+                }
+            });
+            syncManager.syncAll(null);
+            if (onCompleted != null) {
+                mainHandler.post(onCompleted);
+            }
         });
     }
 
@@ -344,6 +514,20 @@ public class GymRepository {
         writeExecutor.execute(() -> {
             mealLogDao.update(id, cleanFoodName, calories, proteinGrams, carbsGrams, fatGrams,
                     System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateMeal(long id, String mealType, String foodName, double calories,
+                           double proteinGrams, double carbsGrams, double fatGrams,
+                           long dateEpochMillis, String mealTag) {
+        String cleanType = requireMealType(mealType);
+        String cleanFoodName = requireFoodName(foodName);
+        validateNutrients(calories, proteinGrams, carbsGrams, fatGrams);
+        String cleanTag = MealTag.fromRaw(mealTag).getStorageKey();
+        writeExecutor.execute(() -> {
+            mealLogDao.updateFull(id, cleanType, cleanFoodName, calories, proteinGrams,
+                    carbsGrams, fatGrams, dateEpochMillis, cleanTag, System.currentTimeMillis());
             syncManager.syncAll(null);
         });
     }
@@ -389,10 +573,14 @@ public class GymRepository {
     }
 
     private static String requireMealType(String mealType) {
+        if (mealType == null || mealType.trim().isEmpty()) {
+            throw new IllegalArgumentException("Tipo de comida no válido.");
+        }
+        String clean = mealType.trim();
         try {
-            return MealType.valueOf(mealType).name();
-        } catch (IllegalArgumentException | NullPointerException exception) {
-            throw new IllegalArgumentException("Tipo de comida no válido.", exception);
+            return MealType.valueOf(clean.toUpperCase(Locale.US)).name();
+        } catch (IllegalArgumentException ignored) {
+            return clean;
         }
     }
 
@@ -459,11 +647,19 @@ public class GymRepository {
     }
 
     public void createRoutine(String name, String notes, List<String> exercises, Consumer<Long> onCreated) {
+        createRoutine(name, notes, exercises, "", System.currentTimeMillis(), onCreated);
+    }
+
+    public void createRoutine(String name, String notes, List<String> exercises,
+                              String category, long scheduledOrCreatedAt, Consumer<Long> onCreated) {
+        long now = System.currentTimeMillis();
         RoutineEntity routine = new RoutineEntity();
         routine.name = name;
         routine.notes = notes != null ? notes : "";
         routine.exerciseNames = String.join(", ", exercises);
-        routine.updatedAt = System.currentTimeMillis();
+        routine.category = RoutineCategory.fromRaw(category).getStorageValue();
+        routine.scheduledOrCreatedAt = scheduledOrCreatedAt > 0 ? scheduledOrCreatedAt : now;
+        routine.updatedAt = now;
         writeExecutor.execute(() -> {
             long id = routineDao.insert(routine);
             syncManager.syncAll(null);
@@ -492,6 +688,26 @@ public class GymRepository {
             long updatedAt = System.currentTimeMillis();
             database.runInTransaction(() -> {
                 routineDao.update(routineId, cleanName, joinedExercises, updatedAt);
+                workoutSessionDao.updateNamesForRoutine(routineId, cleanName, updatedAt);
+            });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateRoutine(long routineId, String name, List<String> exercises,
+                              String category, long scheduledOrCreatedAt) {
+        String cleanName = name == null ? "" : name.trim();
+        if (cleanName.isEmpty()) {
+            return;
+        }
+        String joinedExercises = joinCleanExercises(exercises);
+        String cleanCategory = RoutineCategory.fromRaw(category).getStorageValue();
+        writeExecutor.execute(() -> {
+            long updatedAt = System.currentTimeMillis();
+            long targetTimestamp = scheduledOrCreatedAt > 0 ? scheduledOrCreatedAt : updatedAt;
+            database.runInTransaction(() -> {
+                routineDao.updateFull(routineId, cleanName, joinedExercises, cleanCategory,
+                        targetTimestamp, updatedAt);
                 workoutSessionDao.updateNamesForRoutine(routineId, cleanName, updatedAt);
             });
             syncManager.syncAll(null);
@@ -571,6 +787,18 @@ public class GymRepository {
         });
     }
 
+    public void updateWorkoutSessionMetadata(long sessionId, String sessionName,
+                                             String category, long startTimestamp) {
+        String cleanName = sessionName == null ? "" : sessionName.trim();
+        String cleanCategory = RoutineCategory.fromRaw(category).getStorageValue();
+        long safeStart = startTimestamp > 0 ? startTimestamp : System.currentTimeMillis();
+        writeExecutor.execute(() -> {
+            workoutSessionDao.updateSessionMetadata(sessionId, cleanName, cleanCategory,
+                    safeStart, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
     public void deleteRoutine(long routineId) {
         writeExecutor.execute(() -> {
             routineDao.markDeleted(routineId, System.currentTimeMillis());
@@ -579,15 +807,24 @@ public class GymRepository {
     }
 
     public void startWorkoutSession(Long routineId, String sessionName, Consumer<Long> onStarted) {
+        startWorkoutSession(routineId, sessionName, "", System.currentTimeMillis(), onStarted);
+    }
+
+    public void startWorkoutSession(Long routineId, String sessionName, String category,
+                                    long startTimestamp, Consumer<Long> onStarted) {
         WorkoutSessionEntity session = new WorkoutSessionEntity();
         session.routineId = routineId != null && routineId > 0 ? routineId : null;
         session.sessionName = sessionName;
-        session.startTimestamp = System.currentTimeMillis();
+        session.category = RoutineCategory.fromRaw(category).getStorageValue();
+        session.startTimestamp = startTimestamp > 0 ? startTimestamp : System.currentTimeMillis();
         session.updatedAt = System.currentTimeMillis();
         writeExecutor.execute(() -> {
             if (session.routineId != null) {
                 RoutineEntity routine = routineDao.getById(session.routineId);
                 session.routineUuid = routine == null ? null : routine.uuid;
+                if (session.category.isEmpty() && routine != null && routine.category != null) {
+                    session.category = RoutineCategory.fromRaw(routine.category).getStorageValue();
+                }
             }
             long id = workoutSessionDao.insert(session);
             mainHandler.post(() -> onStarted.accept(id));

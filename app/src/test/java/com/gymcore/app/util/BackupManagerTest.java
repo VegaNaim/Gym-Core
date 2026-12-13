@@ -1,7 +1,10 @@
 package com.gymcore.app.util;
 
+import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
+import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
@@ -57,7 +60,10 @@ public class BackupManagerTest {
 
         assertEquals("routine-uuid", imported.routines.get(0).uuid);
         assertEquals(1234L, imported.routines.get(0).updatedAt);
+        assertEquals("Fuerza", imported.routines.get(0).category);
+        assertEquals(1_700_000_100_000L, imported.routines.get(0).scheduledOrCreatedAt);
         assertEquals("Press, \"inclinado\"", imported.routines.get(0).exerciseNames);
+        assertEquals("Fuerza", imported.sessions.get(0).category);
         assertEquals("set-uuid", imported.sets.get(0).uuid);
         assertEquals("DROPSET", imported.sets.get(0).setType);
         assertEquals(72.5, imported.sets.get(0).weightKg, 0.0001);
@@ -68,11 +74,14 @@ public class BackupManagerTest {
         assertEquals(4567L, importedMeal.updatedAt);
         assertEquals(1_700_000_500_000L, importedMeal.dateEpochMillis);
         assertEquals(MealType.COMIDA.name(), importedMeal.mealType);
+        assertEquals(MealTag.HIGH_PROTEIN.getStorageKey(), importedMeal.mealTag);
         assertEquals("Pollo, arroz y \"aguacate\"", importedMeal.foodName);
         assertEquals(645.0, importedMeal.calories, 0.001);
         assertEquals(52.5, importedMeal.proteinGrams, 0.001);
         assertEquals(58.0, importedMeal.carbsGrams, 0.001);
         assertEquals(19.5, importedMeal.fatGrams, 0.001);
+        assertEquals(1, imported.mealGroups.size());
+        assertEquals("Pre-entreno", imported.mealGroups.get(0).name);
 
         assertTrue(BackupManager.sameRoutineSignature(
                 imported.routines.get(0), importedAgain.routines.get(0)));
@@ -123,12 +132,15 @@ public class BackupManagerTest {
         routine.updatedAt = 1234L;
         routine.name = "Torso";
         routine.notes = "Rutina semanal";
+        routine.category = RoutineCategory.FUERZA.getStorageValue();
+        routine.scheduledOrCreatedAt = 1_700_000_100_000L;
         routine.exerciseNames = "Press, \"inclinado\"";
 
         WorkoutSessionEntity session = new WorkoutSessionEntity();
         session.uuid = "session-uuid";
         session.routineUuid = routine.uuid;
         session.sessionName = "Torso";
+        session.category = RoutineCategory.FUERZA.getStorageValue();
         session.startTimestamp = 1_700_000_000_000L;
         session.updatedAt = 2345L;
         session.isFinished = true;
@@ -149,6 +161,7 @@ public class BackupManagerTest {
         meal.uuid = "meal-uuid";
         meal.dateEpochMillis = 1_700_000_500_000L;
         meal.mealType = MealType.COMIDA.name();
+        meal.mealTag = MealTag.HIGH_PROTEIN.getStorageKey();
         meal.foodName = "Pollo, arroz y \"aguacate\"";
         meal.calories = 645.0;
         meal.proteinGrams = 52.5;
@@ -157,11 +170,19 @@ public class BackupManagerTest {
         meal.updatedAt = 4567L;
         meal.isDeleted = false;
 
+        MealGroupEntity customGroup = new MealGroupEntity();
+        customGroup.uuid = "group-pre-uuid";
+        customGroup.name = "Pre-entreno";
+        customGroup.sortOrder = 4;
+        customGroup.updatedAt = 5678L;
+        customGroup.isDeleted = false;
+
         return new GymRepository.BackupSnapshot(
                 Collections.singletonList(routine),
                 Collections.singletonList(session),
                 Arrays.asList(set),
-                Collections.singletonList(meal)
+                Collections.singletonList(meal),
+                Collections.singletonList(customGroup)
         );
     }
 }

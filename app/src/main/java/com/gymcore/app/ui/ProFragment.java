@@ -3,6 +3,8 @@ package com.gymcore.app.ui;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,39 +25,41 @@ import com.gymcore.app.BuildConfig;
 import com.gymcore.app.MainActivity;
 import com.gymcore.app.R;
 import com.gymcore.app.billing.BillingManager;
+import com.gymcore.app.data.repository.GymRepository;
+import com.gymcore.app.export.ReportExportManager;
 import com.gymcore.app.util.BackupManager;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class ProFragment extends Fragment {
+    private static final ExecutorService REPORT_EXECUTOR = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
     private BillingManager billingManager;
     private Button btnMonthly;
     private Button btnYearly;
     private TextView tvBillingStatus;
     private final Map<String, ProductDetails> products = new HashMap<>();
     private BackupManager backupManager;
-    private ActivityResultLauncher<String> createJsonDocument;
-    private ActivityResultLauncher<String> createCsvDocument;
-    private ActivityResultLauncher<String[]> openJsonDocument;
+    private ActivityResultLauncher<String> createBackupDocument;
+    private ActivityResultLauncher<String[]> openBackupDocument;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        createJsonDocument = registerForActivityResult(
+        createBackupDocument = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("application/json"),
                 uri -> {
                     if (uri != null) backupManager.exportJson(uri, this::showBackupResult);
                 });
-        createCsvDocument = registerForActivityResult(
-                new ActivityResultContracts.CreateDocument("text/csv"),
-                uri -> {
-                    if (uri != null) backupManager.exportCsv(uri, this::showBackupResult);
-                });
-        openJsonDocument = registerForActivityResult(
+        openBackupDocument = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(),
                 uri -> {
                     if (uri != null) backupManager.importJson(uri, this::showBackupResult);
@@ -79,7 +83,9 @@ public class ProFragment extends Fragment {
         btnYearly = view.findViewById(R.id.btnSubscribeYearly);
         tvBillingStatus = view.findViewById(R.id.tvBillingStatus);
         Button btnRestore = view.findViewById(R.id.btnRestorePurchases);
-        Button btnBackups = view.findViewById(R.id.btnOpenBackups);
+        Button btnSaveBackup = view.findViewById(R.id.btnSaveBackup);
+        Button btnRestoreBackup = view.findViewById(R.id.btnRestoreBackup);
+        Button btnDownloadReport = view.findViewById(R.id.btnDownloadReport);
         Button btnImportSharedLink = view.findViewById(R.id.btnImportSharedLink);
         Button btnChangeLanguage = view.findViewById(R.id.btnChangeLanguage);
 
@@ -92,12 +98,33 @@ public class ProFragment extends Fragment {
             });
         }
 
-        UiHelper.attachPressAnimation(btnChangeLanguage, btnBackups, btnImportSharedLink,
-                btnMonthly, btnYearly, btnRestore);
+        UiHelper.attachPressAnimation(btnChangeLanguage, btnSaveBackup, btnRestoreBackup,
+                btnDownloadReport, btnImportSharedLink, btnMonthly, btnYearly, btnRestore);
 
         btnMonthly.setEnabled(false);
         btnYearly.setEnabled(false);
-        btnBackups.setOnClickListener(v -> showBackupOptions());
+
+        if (btnSaveBackup != null) {
+            btnSaveBackup.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                String fileName = LocaleHelper.isEnglish(requireContext())
+                        ? "GymCore-Backup.json"
+                        : "GymCore-Copia-de-Seguridad.json";
+                createBackupDocument.launch(fileName);
+            });
+        }
+        if (btnRestoreBackup != null) {
+            btnRestoreBackup.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                openBackupDocument.launch(new String[]{"application/json", "*/*"});
+            });
+        }
+        if (btnDownloadReport != null) {
+            btnDownloadReport.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                showReportFormatDialog();
+            });
+        }
         if (btnImportSharedLink != null) {
             btnImportSharedLink.setOnClickListener(v -> {
                 if (getActivity() instanceof MainActivity) {
@@ -134,25 +161,57 @@ public class ProFragment extends Fragment {
         billingManager.querySubscriptionProducts(this::renderSubscriptionProducts);
     }
 
-    private void showBackupOptions() {
+    private void showReportFormatDialog() {
         Context context = requireContext();
         new AlertDialog.Builder(context)
-                .setTitle(R.string.pro_backups_dialog_title)
+                .setTitle(R.string.pro_report_dialog_title)
                 .setItems(new String[]{
-                                getString(R.string.pro_backup_export_json),
-                                getString(R.string.pro_backup_export_csv),
-                                getString(R.string.pro_backup_import_json)},
-                        (dialog, selected) -> {
-                            if (selected == 0) {
-                                createJsonDocument.launch("gym-core-backup.json");
-                            } else if (selected == 1) {
-                                createCsvDocument.launch("gym-core-entrenamientos.csv");
-                            } else {
-                                openJsonDocument.launch(new String[]{"application/json"});
-                            }
-                        })
-                .setNegativeButton(R.string.common_close, null)
+                                getString(R.string.pro_report_option_excel),
+                                getString(R.string.pro_report_option_pdf)},
+                        (dialog, which) -> exportCompleteReport(which == 1))
+                .setNegativeButton(R.string.common_cancel, null)
                 .show();
+    }
+
+    private void exportCompleteReport(boolean isPdf) {
+        Context appContext = requireContext().getApplicationContext();
+        boolean english = LocaleHelper.isEnglish(appContext);
+        UiHelper.showToast(requireContext(), getString(R.string.share_generating_file));
+
+        REPORT_EXECUTOR.execute(() -> {
+            try {
+                GymRepository repository = new GymRepository(requireActivity().getApplication());
+                GymRepository.BackupSnapshot snapshot = repository.getBackupSnapshot();
+                File reportFile = isPdf
+                        ? ReportExportManager.exportAccountReportToPdf(appContext, snapshot, english)
+                        : ReportExportManager.exportAccountReportToXlsx(appContext, snapshot, english);
+                String mime = isPdf ? ReportExportManager.MIME_PDF : ReportExportManager.MIME_XLSX;
+                String savedName = ReportExportManager.saveFileToDownloads(appContext, reportFile, mime);
+
+                mainHandler.post(() -> {
+                    if (!isAdded()) return;
+                    UiHelper.vibrateSuccess(requireContext());
+                    new AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.pro_report_ready_title)
+                            .setMessage(getString(R.string.share_saved_downloads_toast, savedName))
+                            .setPositiveButton(R.string.cd_share, (d, w) ->
+                                    ReportExportManager.shareExportedFile(
+                                            requireContext(),
+                                            reportFile,
+                                            mime,
+                                            getString(isPdf
+                                                    ? R.string.share_chooser_pdf
+                                                    : R.string.share_chooser_excel)))
+                            .setNegativeButton(R.string.common_ok, null)
+                            .show();
+                });
+            } catch (Exception exception) {
+                mainHandler.post(() -> {
+                    if (!isAdded()) return;
+                    UiHelper.showToast(requireContext(), getString(R.string.share_error_export));
+                });
+            }
+        });
     }
 
     private void showBackupResult(BackupManager.Summary summary, Exception error) {

@@ -5,8 +5,11 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
+import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
@@ -36,7 +39,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class BackupManager {
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
     private static final String CSV_HEADER =
             "fecha,rutina,ejercicio,serie,tipo_serie,peso_kg,repeticiones,volumen_kg,notas";
     private static final String MEALS_CSV_HEADER =
@@ -128,6 +131,8 @@ public final class BackupManager {
                 }
             }
             item.put("exercises", exercises);
+            item.put("category", text(routine.category));
+            item.put("scheduledOrCreatedAt", routine.scheduledOrCreatedAt);
             item.put("isDeleted", routine.isDeleted);
             routines.put(item);
         }
@@ -140,6 +145,7 @@ public final class BackupManager {
             item.put("updatedAt", session.updatedAt);
             item.put("routineUuid", nullable(session.routineUuid));
             item.put("sessionName", nullable(session.sessionName));
+            item.put("category", text(session.category));
             item.put("startTimestamp", nullable(session.startTimestamp));
             item.put("durationSeconds", session.durationSeconds);
             item.put("isFinished", session.isFinished);
@@ -179,11 +185,26 @@ public final class BackupManager {
                 item.put("proteinGrams", meal.proteinGrams);
                 item.put("carbsGrams", meal.carbsGrams);
                 item.put("fatGrams", meal.fatGrams);
+                item.put("mealTag", text(meal.mealTag));
                 item.put("isDeleted", meal.isDeleted);
                 meals.put(item);
             }
         }
         root.put("meals", meals);
+
+        JSONArray mealGroups = new JSONArray();
+        if (snapshot.mealGroups != null) {
+            for (MealGroupEntity group : snapshot.mealGroups) {
+                JSONObject item = new JSONObject();
+                item.put("uuid", group.uuid);
+                item.put("name", group.name);
+                item.put("sortOrder", group.sortOrder);
+                item.put("updatedAt", group.updatedAt);
+                item.put("isDeleted", group.isDeleted);
+                mealGroups.put(item);
+            }
+        }
+        root.put("mealGroups", mealGroups);
         return root.toString(2);
     }
 
@@ -210,6 +231,8 @@ public final class BackupManager {
                 names.add(exercises.getString(exerciseIndex));
             }
             routine.exerciseNames = String.join(", ", names);
+            routine.category = RoutineCategory.fromRaw(item.optString("category", "")).getStorageValue();
+            routine.scheduledOrCreatedAt = item.optLong("scheduledOrCreatedAt", routine.updatedAt);
             routine.isDeleted = item.optBoolean("isDeleted", false);
             routines.add(routine);
         }
@@ -222,6 +245,7 @@ public final class BackupManager {
             session.updatedAt = item.getLong("updatedAt");
             session.routineUuid = nullableString(item, "routineUuid");
             session.sessionName = nullableString(item, "sessionName");
+            session.category = RoutineCategory.fromRaw(item.optString("category", "")).getStorageValue();
             session.startTimestamp = nullableLong(item, "startTimestamp");
             session.durationSeconds = item.optLong("durationSeconds", 0L);
             session.isFinished = item.optBoolean("isFinished", false);
@@ -257,22 +281,38 @@ public final class BackupManager {
                 meal.uuid = requiredString(item, "uuid");
                 meal.updatedAt = item.getLong("updatedAt");
                 meal.dateEpochMillis = item.getLong("dateEpochMillis");
-                String rawMealType = requiredString(item, "mealType");
+                String rawMealType = requiredString(item, "mealType").trim();
                 try {
-                    meal.mealType = MealType.valueOf(rawMealType.trim().toUpperCase(Locale.US)).name();
-                } catch (IllegalArgumentException exception) {
-                    throw new JSONException("Tipo de comida no válido en respaldo: " + rawMealType);
+                    meal.mealType = MealType.valueOf(rawMealType.toUpperCase(Locale.US)).name();
+                } catch (IllegalArgumentException ignored) {
+                    meal.mealType = rawMealType;
                 }
                 meal.foodName = requiredString(item, "foodName");
                 meal.calories = nonNegativeDouble(item, "calories");
                 meal.proteinGrams = nonNegativeDouble(item, "proteinGrams");
                 meal.carbsGrams = nonNegativeDouble(item, "carbsGrams");
                 meal.fatGrams = nonNegativeDouble(item, "fatGrams");
+                meal.mealTag = MealTag.fromRaw(item.optString("mealTag", "")).getStorageKey();
                 meal.isDeleted = item.optBoolean("isDeleted", false);
                 meals.add(meal);
             }
         }
-        return new GymRepository.BackupSnapshot(routines, sessions, sets, meals);
+
+        List<MealGroupEntity> mealGroups = new ArrayList<>();
+        JSONArray groupItems = root.optJSONArray("mealGroups");
+        if (groupItems != null) {
+            for (int i = 0; i < groupItems.length(); i++) {
+                JSONObject item = groupItems.getJSONObject(i);
+                MealGroupEntity group = new MealGroupEntity();
+                group.uuid = requiredString(item, "uuid");
+                group.name = requiredString(item, "name");
+                group.sortOrder = item.optInt("sortOrder", i);
+                group.updatedAt = item.optLong("updatedAt", System.currentTimeMillis());
+                group.isDeleted = item.optBoolean("isDeleted", false);
+                mealGroups.add(group);
+            }
+        }
+        return new GymRepository.BackupSnapshot(routines, sessions, sets, meals, mealGroups);
     }
 
     public static String serializeCsv(GymRepository.BackupSnapshot snapshot) {

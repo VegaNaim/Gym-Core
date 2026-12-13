@@ -10,48 +10,96 @@
     android:paddingEnd="16dp"
     android:paddingBottom="0dp">
 
+    <!-- Cabecera centrada al ancho completo (ícono + título principal) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
+        android:gravity="center"
         android:orientation="horizontal"
-        android:paddingBottom="12dp">
+        android:paddingTop="2dp"
+        android:paddingBottom="10dp">
 
         <ImageView
             android:layout_width="24dp"
             android:layout_height="24dp"
+            android:layout_marginEnd="6dp"
             android:contentDescription="@string/cd_logo"
             android:src="@drawable/ic_gym_core_logo" />
 
-        <LinearLayout
-            android:layout_width="0dp"
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@string/nutrition_title"
+            android:src="@drawable/ic_nav_nutrition"
+            app:tint="@color/accent_nutrition" />
+
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="@string/nutrition_title"
+            android:textColor="@color/text_primary"
+            android:textSize="23sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Barra secundaria limpia (Metas, Plan semanal, Compartir) sin descentrar el título -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnEditGoals"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:gravity="center"
-            android:orientation="horizontal">
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/nutrition_goals_btn"
+            android:textAllCaps="false"
+            android:textColor="@color/btn_secondary_text"
+            android:textSize="12.5sp"
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/btn_secondary_stroke"
+            app:strokeWidth="1dp" />
 
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginEnd="6dp"
-                android:contentDescription="@string/nutrition_title"
-                android:src="@drawable/ic_nav_nutrition"
-                app:tint="@color/accent_nutrition" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/nutrition_title"
-                android:textColor="@color/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+        <Button
+            android:id="@+id/btnWeeklyMealPlanner"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.35"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/weekly_plan_open_btn"
+            android:textAllCaps="false"
+            android:textColor="@color/accent_nutrition"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            app:backgroundTint="@color/btn_secondary_bg"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/accent_nutrition"
+            app:strokeWidth="1dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnShareNutrition"
             android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
+            android:layout_height="38dp"
             android:contentDescription="@string/nutrition_share_export_btn"
             android:insetTop="0dp"
             android:insetBottom="0dp"
@@ -66,26 +114,6 @@
             app:iconPadding="0dp"
             app:iconSize="18dp"
             app:iconTint="@color/text_primary"
-            app:strokeColor="@color/btn_secondary_stroke"
-            app:strokeWidth="1dp" />
-
-        <Button
-            android:id="@+id/btnEditGoals"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:gravity="center"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/nutrition_goals_btn"
-            android:textAllCaps="false"
-            android:textColor="@color/btn_secondary_text"
-            android:textSize="13sp"
-            app:backgroundTint="@color/btn_secondary_bg"
-            app:cornerRadius="12dp"
             app:strokeColor="@color/btn_secondary_stroke"
             app:strokeWidth="1dp" />
     </LinearLayout>
@@ -190,12 +218,12 @@
             app:strokeWidth="1dp" />
     </LinearLayout>
 
-    <!-- Botón destacado de Escáner de Macros por Foto con IA -->
+    <!-- Botón destacado de Escáner de Macros por Foto -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnScanMealAi"
         android:layout_width="match_parent"
         android:layout_height="46dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:elevation="2dp"
         android:insetTop="0dp"
         android:insetBottom="0dp"
@@ -404,11 +432,64 @@
                     android:progressTint="@color/accent_pro" />
             </LinearLayout>
 
+            <!-- Filtro rápido por clasificación de comida -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layoutMealTagFilters"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Cabecera de Grupos de comidas + botón "+ Nuevo grupo" -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/meal_groups_section_title"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnNewMealGroup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/meal_group_new_btn"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent_nutrition"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/btn_secondary_bg"
+                    app:cornerRadius="10dp"
+                    app:strokeColor="@color/accent_nutrition"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/layoutMeals"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>

@@ -253,7 +253,7 @@
     <string name="cd_pro_crown">Pro crown</string>
     <string name="pro_headline">Train with the full picture</string>
     <string name="pro_subheadline">Your routines, workouts, timer, plate calculator and meal logs stay unlimited and free.</string>
-    <string name="pro_backups_btn">Export or import backups</string>
+    <string name="pro_backups_btn">Backup copy &amp; reports</string>
     <string name="pro_plan_free_title">Free</string>
     <string name="pro_plan_free_bullets">• Unlimited routines &amp; daily logging\n• Day &amp; Week analytics\n• Initial cloud backup</string>
     <string name="pro_plan_pro_bullets">• Everything included in Free\n• Month &amp; Year historical analytics\n• Continuous cloud sync</string>
@@ -263,10 +263,19 @@
     <string name="pro_status_active">Gym Core Pro is active on this account.</string>
     <string name="pro_status_free">Free Plan</string>
     <string name="pro_debug_preview">Preview: enable Pro (debug only)</string>
-    <string name="pro_backups_dialog_title">Backups</string>
-    <string name="pro_backup_export_json">Export JSON</string>
-    <string name="pro_backup_export_csv">Export CSV</string>
-    <string name="pro_backup_import_json">Import JSON</string>
+    <string name="pro_backups_dialog_title">Backup copy &amp; reports</string>
+    <string name="pro_backups_section_title">Backup copy &amp; reports</string>
+    <string name="pro_backups_section_desc">Save or restore your routines, workouts and meals, or download a report ready for Excel or printing.</string>
+    <string name="pro_backup_save_copy">Save backup copy</string>
+    <string name="pro_backup_restore_copy">Restore backup copy</string>
+    <string name="pro_backup_download_report">Download Excel / PDF report</string>
+    <string name="pro_report_dialog_title">Download report</string>
+    <string name="pro_report_option_excel">Download Excel report (.xlsx)</string>
+    <string name="pro_report_option_pdf">Download PDF report</string>
+    <string name="pro_report_ready_title">Report downloaded</string>
+    <string name="pro_backup_export_json">Save backup copy</string>
+    <string name="pro_backup_export_csv">Download Excel / PDF report</string>
+    <string name="pro_backup_import_json">Restore backup copy</string>
     <string name="pro_backup_error_title">Backup could not be completed</string>
     <string name="pro_backup_error_generic">An error occurred while processing the file.</string>
     <string name="pro_backup_done_title">Backup complete</string>
@@ -322,8 +331,8 @@
     <string name="food_scan_error_image">Could not read the selected image.</string>
     <string name="food_scan_error_generic">Something went wrong processing the photo. You can retry or log it manually.</string>
     <string name="food_scan_retry">Retry</string>
-    <string name="food_scan_top_matches_header">Top matches (tap to switch)</string>
-    <string name="food_scan_search_hint">Search 280+ foods offline…</string>
+    <string name="food_scan_top_matches_header">Top 5 matches (tap to select)</string>
+    <string name="food_scan_search_hint">Search 350+ dishes offline…</string>
     <string name="food_scan_search_empty">No matches. You can edit the dish name below.</string>
     <string name="food_scan_search_pick">Pick</string>
     <string name="food_scan_kcal_chip">%1$d kcal</string>
@@ -394,4 +403,73 @@
     <string name="share_pr_routine_prefix">PR · %1$s</string>
     <string name="dialog_set_type_title">Set type</string>
     <string name="hint_set_notes">Set notes (optional)</string>
+
+    <!-- Date/time, meal tags & meal group CRUD -->
+    <string name="datetime_label">Date &amp; time</string>
+    <string name="meal_tag_none">No tag</string>
+    <string name="meal_tag_high_protein">High protein</string>
+    <string name="meal_tag_pre_workout">Pre-workout</string>
+    <string name="meal_tag_post_workout">Post-workout</string>
+    <string name="meal_tag_light">Light</string>
+    <string name="meal_tag_free">Free meal</string>
+    <string name="meal_tag_selector_label">Classification (optional)</string>
+    <string name="meal_tag_filter_all">All</string>
+    <string name="meal_tag_filter_empty">No foods with this tag</string>
+    <string name="meal_groups_section_title">Meal groups</string>
+    <string name="meal_group_new_btn">+ New group</string>
+    <string name="meal_group_new_title">New meal group</string>
+    <string name="meal_group_edit_title">Rename group</string>
+    <string name="meal_group_rename_btn">Edit group</string>
+    <string name="meal_group_delete_btn">Delete group</string>
+    <string name="meal_group_name_hint">Group name (e.g. Pre-workout, Midday snack)</string>
+    <string name="meal_group_suggestion_snack2">Midday snack</string>
+    <string name="meal_group_created_toast">Group "%1$s" created</string>
+    <string name="meal_group_updated_toast">Group updated</string>
+    <string name="meal_group_deleted_toast">Group deleted</string>
+    <string name="meal_group_delete_title">Delete meal group</string>
+    <string name="meal_group_delete_last_error">You must keep at least one meal group.</string>
+    <string name="meal_group_delete_empty_msg">Are you sure you want to delete group "%1$s"?</string>
+    <string name="meal_group_delete_with_meals_msg">Group "%1$s" has %2$d logged meal(s). You can move them to "%3$s" or delete them with the group.</string>
+    <string name="meal_group_move_and_delete">Move to %1$s &amp; delete</string>
+    <string name="meal_group_delete_with_meals_btn">Delete group &amp; meals</string>
+
+    <!-- Routine & session categories + history -->
+    <string name="routine_cat_none">No category</string>
+    <string name="routine_cat_strength">Strength</string>
+    <string name="routine_cat_hypertrophy">Hypertrophy</string>
+    <string name="routine_cat_ppl">Push/Pull/Legs</string>
+    <string name="routine_cat_full_body">Full Body</string>
+    <string name="routine_cat_cardio">Cardio</string>
+    <string name="routine_cat_home">Home</string>
+    <string name="routine_category_label">Category</string>
+    <string name="workout_empty_category_filter">You have no routines in this category.</string>
+    <string name="workout_session_history_title">Session history</string>
+    <string name="workout_session_history_empty_filter">No sessions logged in this category.</string>
+    <string name="toast_session_updated">Session updated</string>
+
+    <!-- Weekly meal planner -->
+    <string name="weekly_plan_open_btn">Weekly plan</string>
+    <string name="weekly_plan_title">Weekly meal planner</string>
+    <string name="weekly_plan_subtitle">Pick a preset weekly plan or save your daily menu to apply it to any date.</string>
+    <string name="weekly_plan_target_date_label">Target date:</string>
+    <string name="weekly_plan_tab_presets">Preset plans</string>
+    <string name="weekly_plan_tab_templates">My templates</string>
+    <string name="weekly_plan_apply_day_btn">Apply this day</string>
+    <string name="weekly_plan_apply_week_btn">Apply full week (7 days)</string>
+    <string name="weekly_plan_apply_day_to_date">Apply this day to %1$s</string>
+    <string name="weekly_plan_apply_week_from_date">Apply week (7 days) from %1$s</string>
+    <string name="weekly_plan_save_today_template">Save day menu as template</string>
+    <string name="weekly_plan_save_day_template_btn">Save %1$s menu as template</string>
+    <string name="weekly_plan_confirm_week_title">Apply weekly plan</string>
+    <string name="weekly_plan_confirm_week_message">All 7 days of "%1$s" will be added starting on %2$s.</string>
+    <string name="weekly_plan_apply_confirm">Apply</string>
+    <string name="weekly_plan_applied_day_toast">%1$d meals applied to %2$s</string>
+    <string name="weekly_plan_applied_week_toast">%1$d meals scheduled for the week from %2$s</string>
+    <string name="weekly_plan_no_meals_to_save">Log at least one meal on this day to save it as a template.</string>
+    <string name="weekly_plan_save_template_title">Save day template</string>
+    <string name="weekly_plan_template_name_hint">e.g. High-carb leg day</string>
+    <string name="weekly_plan_template_saved_toast">Template "%1$s" saved</string>
+    <string name="weekly_plan_templates_empty">No saved templates yet.\nSave any day\'s menu to reuse it in one tap.</string>
+    <string name="weekly_plan_template_meta">%1$d meals · %2$d kcal · P %3$.1fg</string>
+    <string name="weekly_plan_apply_template_to_date">Apply to %1$s</string>
 </resources>

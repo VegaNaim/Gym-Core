@@ -20,9 +20,15 @@ import androidx.annotation.Nullable;
 import androidx.core.app.ShareCompat;
 import androidx.core.content.FileProvider;
 
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.data.local.SetLogEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
+import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.share.ShareLinkCodec;
+import com.gymcore.app.util.DateTimeFormatHelper;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -103,6 +109,255 @@ public final class ReportExportManager {
         File file = new File(dir, buildFileName(payload, "xlsx"));
         writePayloadXlsx(file, payload, nutritionGoals, sessionVolumes, english);
         return file;
+    }
+
+    @NonNull
+    public static File exportAccountReportToXlsx(
+            @NonNull Context context,
+            @NonNull GymRepository.BackupSnapshot snapshot,
+            boolean english
+    ) throws IOException {
+        File dir = getExportsDir(context);
+        String name = (english ? "GymCore_Report_" : "GymCore_Reporte_") + todaySlug() + ".xlsx";
+        File file = new File(dir, name);
+        writeAccountReportXlsx(file, snapshot, english);
+        return file;
+    }
+
+    public static void writeAccountReportXlsx(
+            @NonNull File outputFile,
+            @NonNull GymRepository.BackupSnapshot snapshot,
+            boolean english
+    ) throws IOException {
+        List<ExcelSheet> sheets = buildAccountReportSheets(snapshot, english);
+        writeXlsxWorkbook(outputFile, sheets);
+    }
+
+    @NonNull
+    public static File exportAccountReportToPdf(
+            @NonNull Context context,
+            @NonNull GymRepository.BackupSnapshot snapshot,
+            boolean english
+    ) throws IOException {
+        File dir = getExportsDir(context);
+        String name = (english ? "GymCore_Report_" : "GymCore_Reporte_") + todaySlug() + ".pdf";
+        File file = new File(dir, name);
+        writeAccountReportPdf(file, snapshot, english);
+        return file;
+    }
+
+    public static void writeAccountReportPdf(
+            @NonNull File outputFile,
+            @NonNull GymRepository.BackupSnapshot snapshot,
+            boolean english
+    ) throws IOException {
+        List<ShareLinkCodec.SharedMeal> sharedMeals = new ArrayList<>();
+        double totalCal = 0, totalPro = 0, totalCarb = 0, totalFat = 0;
+        for (MealLogEntity m : snapshot.meals) {
+            if (m.isDeleted) continue;
+            sharedMeals.add(new ShareLinkCodec.SharedMeal(
+                    m.mealType, m.foodName, m.calories, m.proteinGrams, m.carbsGrams, m.fatGrams));
+            totalCal += m.calories;
+            totalPro += m.proteinGrams;
+            totalCarb += m.carbsGrams;
+            totalFat += m.fatGrams;
+        }
+        int activeRoutines = 0;
+        for (RoutineEntity r : snapshot.routines) {
+            if (!r.isDeleted) activeRoutines++;
+        }
+        int finishedSessions = 0;
+        double totalVolumeKg = 0;
+        for (WorkoutSessionEntity s : snapshot.sessions) {
+            if (!s.isDeleted && s.isFinished) finishedSessions++;
+        }
+        for (SetLogEntity set : snapshot.sets) {
+            if (!set.isDeleted && set.isCompleted) {
+                totalVolumeKg += set.weightKg * set.reps;
+            }
+        }
+
+        try {
+            PdfDocument document = new PdfDocument();
+            try {
+                PdfCursor cur = new PdfCursor(document,
+                        english ? "Complete Fitness & Nutrition Report" : "Reporte Completo de Entrenamiento y Nutrición",
+                        generatedTimestamp(english), COLOR_BLUE, english);
+
+                cur.drawKpiRow(
+                        new String[]{
+                                english ? "Routines" : "Rutinas",
+                                english ? "Sessions" : "Sesiones",
+                                english ? "Logged meals" : "Comidas",
+                                english ? "Total volume" : "Volumen total"
+                        },
+                        new String[]{
+                                String.valueOf(activeRoutines),
+                                String.valueOf(finishedSessions),
+                                String.valueOf(sharedMeals.size()),
+                                String.format(Locale.US, "%.0f kg", totalVolumeKg)
+                        },
+                        COLOR_BLUE
+                );
+
+                cur.drawSectionTitle(english ? "Routines" : "Rutinas");
+                float[] rCols = {185f, 95f, 243f};
+                String[] rHeaders = english
+                        ? new String[]{"Name", "Category", "Exercises"}
+                        : new String[]{"Nombre", "Categoría", "Ejercicios"};
+                cur.drawTableHeader(rHeaders, rCols, COLOR_DARK);
+                int rIdx = 0;
+                for (RoutineEntity r : snapshot.routines) {
+                    if (r.isDeleted) continue;
+                    cur.drawTableRow(new String[]{
+                            r.name,
+                            r.category == null || r.category.isEmpty() ? "-" : r.category,
+                            r.exerciseNames == null ? "-" : r.exerciseNames
+                    }, rCols, rIdx % 2 == 1, rHeaders, COLOR_DARK);
+                    rIdx++;
+                }
+                if (rIdx == 0) {
+                    cur.drawTableRow(new String[]{
+                            "-", "-", english ? "No routines yet" : "Sin rutinas registradas"
+                    }, rCols, false, rHeaders, COLOR_DARK);
+                }
+
+                cur.drawSectionTitle(english ? "Recent Meals" : "Comidas Registradas");
+                float[] mCols = {108f, 192f, 62f, 52f, 54f, 55f};
+                String[] mHeaders = english
+                        ? new String[]{"Date", "Food", "Kcal", "Prot", "Carbs", "Fat"}
+                        : new String[]{"Fecha", "Alimento", "Kcal", "Prot", "Carbs", "Grasas"};
+                cur.drawTableHeader(mHeaders, mCols, COLOR_DARK);
+                int mIdx = 0;
+                for (MealLogEntity m : snapshot.meals) {
+                    if (m.isDeleted) continue;
+                    cur.drawTableRow(new String[]{
+                            DateTimeFormatHelper.formatDateTime(m.dateEpochMillis),
+                            m.foodName,
+                            String.format(Locale.US, "%.0f", m.calories),
+                            String.format(Locale.US, "%.1fg", m.proteinGrams),
+                            String.format(Locale.US, "%.1fg", m.carbsGrams),
+                            String.format(Locale.US, "%.1fg", m.fatGrams)
+                    }, mCols, mIdx % 2 == 1, mHeaders, COLOR_DARK);
+                    mIdx++;
+                }
+                if (mIdx == 0) {
+                    cur.drawTableRow(new String[]{
+                            "-", english ? "No meals logged" : "Sin comidas registradas",
+                            "0", "0 g", "0 g", "0 g"
+                    }, mCols, false, mHeaders, COLOR_DARK);
+                }
+
+                cur.finish();
+                File parent = outputFile.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    parent.mkdirs();
+                }
+                try (FileOutputStream fos = new FileOutputStream(outputFile)) {
+                    document.writeTo(fos);
+                }
+            } finally {
+                document.close();
+            }
+        } catch (RuntimeException | LinkageError jvmFallback) {
+            ShareLinkCodec.SharePayload fallbackPayload = ShareLinkCodec.SharePayload.forNutrition(
+                    todaySlug(), totalCal, totalPro, totalCarb, totalFat, sharedMeals);
+            writePureJavaPdf(outputFile, fallbackPayload, null, null, english);
+        }
+    }
+
+    private static List<ExcelSheet> buildAccountReportSheets(
+            GymRepository.BackupSnapshot snapshot,
+            boolean en
+    ) {
+        List<ExcelSheet> sheets = new ArrayList<>();
+
+        // Sheet 1: Routines
+        ExcelSheet routinesSheet = new ExcelSheet(en ? "Routines" : "Rutinas",
+                new double[]{28, 18, 22, 46});
+        routinesSheet.addBannerRow(Collections.singletonList(
+                "Gym Core · " + (en ? "Training Routines" : "Rutinas de Entrenamiento")));
+        routinesSheet.addEmptyRow();
+        routinesSheet.addHeaderRow(en
+                ? Arrays.asList("Routine", "Category", "Date & time", "Exercises")
+                : Arrays.asList("Rutina", "Categoría", "Fecha y hora", "Ejercicios"));
+        int rRow = 0;
+        for (RoutineEntity r : snapshot.routines) {
+            if (r.isDeleted) continue;
+            long ts = r.scheduledOrCreatedAt > 0 ? r.scheduledOrCreatedAt : r.updatedAt;
+            routinesSheet.addRow(Arrays.asList(
+                    ExcelCell.str(r.name),
+                    ExcelCell.str(r.category == null ? "" : r.category),
+                    ExcelCell.str(ts > 0 ? DateTimeFormatHelper.formatDateTime(ts) : ""),
+                    ExcelCell.str(r.exerciseNames == null ? "" : r.exerciseNames)
+            ), rRow % 2 == 1 ? 3 : 0);
+            rRow++;
+        }
+        sheets.add(routinesSheet);
+
+        // Sheet 2: Workout Sessions & Sets
+        ExcelSheet workoutsSheet = new ExcelSheet(en ? "Workouts" : "Entrenamientos",
+                new double[]{22, 24, 16, 26, 10, 12, 10, 14});
+        workoutsSheet.addBannerRow(Collections.singletonList(
+                "Gym Core · " + (en ? "Workout History" : "Historial de Entrenamientos")));
+        workoutsSheet.addEmptyRow();
+        workoutsSheet.addHeaderRow(en
+                ? Arrays.asList("Date & time", "Session", "Category", "Exercise", "Set", "Weight (kg)", "Reps", "Volume (kg)")
+                : Arrays.asList("Fecha y hora", "Sesión", "Categoría", "Ejercicio", "Serie", "Peso (kg)", "Reps", "Volumen (kg)"));
+        java.util.Map<String, WorkoutSessionEntity> sessionByUuid = new java.util.HashMap<>();
+        for (WorkoutSessionEntity s : snapshot.sessions) {
+            if (!s.isDeleted) {
+                sessionByUuid.put(s.uuid, s);
+            }
+        }
+        int sRow = 0;
+        for (SetLogEntity set : snapshot.sets) {
+            if (set.isDeleted) continue;
+            WorkoutSessionEntity session = sessionByUuid.get(set.sessionUuid);
+            if (session == null) continue;
+            long ts = session.startTimestamp != null && session.startTimestamp > 0
+                    ? session.startTimestamp : session.updatedAt;
+            workoutsSheet.addRow(Arrays.asList(
+                    ExcelCell.str(DateTimeFormatHelper.formatDateTime(ts)),
+                    ExcelCell.str(session.sessionName == null ? "" : session.sessionName),
+                    ExcelCell.str(session.category == null ? "" : session.category),
+                    ExcelCell.str(set.exerciseName),
+                    ExcelCell.num(set.setNumber),
+                    ExcelCell.num(round1(set.weightKg)),
+                    ExcelCell.num(set.reps),
+                    ExcelCell.num(round1(set.weightKg * set.reps))
+            ), sRow % 2 == 1 ? 3 : 0);
+            sRow++;
+        }
+        sheets.add(workoutsSheet);
+
+        // Sheet 3: Nutrition / Meals
+        ExcelSheet mealsSheet = new ExcelSheet(en ? "Nutrition" : "Nutricion",
+                new double[]{22, 16, 30, 16, 12, 12, 12, 12});
+        mealsSheet.addBannerRow(Collections.singletonList(
+                "Gym Core · " + (en ? "Meal Logs" : "Registro de Comidas")));
+        mealsSheet.addEmptyRow();
+        mealsSheet.addHeaderRow(en
+                ? Arrays.asList("Date & time", "Group", "Food", "Tag", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)")
+                : Arrays.asList("Fecha y hora", "Grupo", "Alimento", "Etiqueta", "Calorías", "Proteína (g)", "Carbs (g)", "Grasas (g)"));
+        int mRow = 0;
+        for (MealLogEntity m : snapshot.meals) {
+            if (m.isDeleted) continue;
+            mealsSheet.addRow(Arrays.asList(
+                    ExcelCell.str(DateTimeFormatHelper.formatDateTime(m.dateEpochMillis)),
+                    ExcelCell.str(formatMealTypeLabel(m.mealType, en)),
+                    ExcelCell.str(m.foodName),
+                    ExcelCell.str(m.mealTag == null ? "" : m.mealTag),
+                    ExcelCell.num(round1(m.calories)),
+                    ExcelCell.num(round1(m.proteinGrams)),
+                    ExcelCell.num(round1(m.carbsGrams)),
+                    ExcelCell.num(round1(m.fatGrams))
+            ), mRow % 2 == 1 ? 3 : 0);
+            mRow++;
+        }
+        sheets.add(mealsSheet);
+
+        return sheets;
     }
 
     public static void writePayloadPdf(

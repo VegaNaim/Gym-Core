@@ -21,12 +21,15 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
+import android.app.AlertDialog;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -42,6 +45,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.airbnb.lottie.LottieAnimationView;
 import com.google.android.material.button.MaterialButton;
+import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.data.repository.GymRepository;
@@ -49,6 +53,7 @@ import com.gymcore.app.models.SetLog;
 import com.gymcore.app.ui.ExerciseGuideBottomSheet;
 import com.gymcore.app.ui.WorkoutDialogsHelper;
 import com.gymcore.app.ui.WorkoutTimerController;
+import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.util.PrCalculator;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -72,6 +77,8 @@ public class WorkoutActivity extends AppCompatActivity {
     private static final String STATE_MODIFIED_ROUTINE = "state_modified_routine";
     private static final String STATE_EXERCISE_NAMES = "state_exercise_names";
     private static final String STATE_EXERCISE_RESTS = "state_exercise_rests";
+    private static final String STATE_SESSION_CATEGORY = "state_session_category";
+    private static final String STATE_SESSION_START_TS = "state_session_start_ts";
 
     private WorkoutViewModel viewModel;
     private WorkoutTimerController timerController;
@@ -82,8 +89,11 @@ public class WorkoutActivity extends AppCompatActivity {
     private String currentUnit;
     private long routineId = -1L;
     private String pendingSessionName;
+    private String sessionCategory = "";
+    private long sessionStartTimestamp = System.currentTimeMillis();
     private boolean userModifiedRoutineStructure = false;
     private TextView tvSessionTitle;
+    private TextView tvSessionDateTimeMeta;
     private ActivityResultLauncher<Intent> ringTonePicker;
 
     private TextView tvPrBanner;
@@ -147,6 +157,7 @@ public class WorkoutActivity extends AppCompatActivity {
         currentUnit = UnitConverter.getPreferredUnit(this);
 
         tvSessionTitle = findViewById(R.id.tvSessionTitle);
+        tvSessionDateTimeMeta = findViewById(R.id.tvSessionDateTimeMeta);
         TextView tvChronometer = findViewById(R.id.tvChronometer);
         layoutExercisesContainer = findViewById(R.id.layoutExercisesContainer);
         UiHelper.enableSmoothLayoutTransitions(layoutExercisesContainer);
@@ -198,6 +209,14 @@ public class WorkoutActivity extends AppCompatActivity {
             UiHelper.vibrateClick(this);
             showEditWorkoutNameDialog();
         });
+        if (tvSessionDateTimeMeta != null) {
+            UiHelper.attachPressAnimation(tvSessionDateTimeMeta);
+            tvSessionDateTimeMeta.setOnClickListener(v -> {
+                UiHelper.vibrateClick(this);
+                showEditSessionMetadataDialog();
+            });
+        }
+        renderSessionMetaHeader();
         btnTimerSound.setOnClickListener(v ->
                 WorkoutDialogsHelper.showTimerSoundOptionsDialog(
                         this, getTimerPreferences(), ringTonePicker));
@@ -253,12 +272,18 @@ public class WorkoutActivity extends AppCompatActivity {
             outState.putLong(STATE_ACCUMULATED_PAUSED_MS, timerController.getAccumulatedPausedMillis());
         }
         outState.putBoolean(STATE_MODIFIED_ROUTINE, userModifiedRoutineStructure);
+        outState.putString(STATE_SESSION_CATEGORY, sessionCategory);
+        outState.putLong(STATE_SESSION_START_TS, sessionStartTimestamp);
         outState.putStringArrayList(STATE_EXERCISE_NAMES, new ArrayList<>(getCurrentExerciseNames()));
         outState.putStringArrayList(STATE_EXERCISE_RESTS, new ArrayList<>(getCurrentExerciseRests()));
     }
 
     private void initializeOrRestoreSession(@Nullable Bundle savedInstanceState) {
         String intentSessionName = getIntent().getStringExtra("session_name");
+        String intentCategory = getIntent().getStringExtra("routine_category");
+        if (intentCategory != null && !intentCategory.trim().isEmpty()) {
+            sessionCategory = RoutineCategory.fromRaw(intentCategory).getStorageValue();
+        }
         long intentRoutineId = getIntent().getLongExtra("routine_id", -1L);
         long intentSessionId = getIntent().getLongExtra(EXTRA_SESSION_ID, -1L);
         ArrayList<String> intentExercises = getIntent().getStringArrayListExtra("exercises");
@@ -270,6 +295,9 @@ public class WorkoutActivity extends AppCompatActivity {
             long restoredSessionId = savedInstanceState.getLong(EXTRA_SESSION_ID, -1L);
             routineId = savedInstanceState.getLong(STATE_ROUTINE_ID, intentRoutineId);
             userModifiedRoutineStructure = savedInstanceState.getBoolean(STATE_MODIFIED_ROUTINE, false);
+            sessionCategory = savedInstanceState.getString(STATE_SESSION_CATEGORY, sessionCategory);
+            sessionStartTimestamp = savedInstanceState.getLong(STATE_SESSION_START_TS, sessionStartTimestamp);
+            renderSessionMetaHeader();
             String restoredName = savedInstanceState.getString(STATE_SESSION_NAME, intentSessionName);
             if (restoredName == null || restoredName.trim().isEmpty()) {
                 restoredName = getString(R.string.workout_default_session);
@@ -354,6 +382,13 @@ public class WorkoutActivity extends AppCompatActivity {
         if (snapshot.session.sessionName != null && !snapshot.session.sessionName.trim().isEmpty()) {
             tvSessionTitle.setText(snapshot.session.sessionName);
         }
+        if (snapshot.session.category != null) {
+            sessionCategory = RoutineCategory.fromRaw(snapshot.session.category).getStorageValue();
+        }
+        if (snapshot.session.startTimestamp != null && snapshot.session.startTimestamp > 0) {
+            sessionStartTimestamp = snapshot.session.startTimestamp;
+        }
+        renderSessionMetaHeader();
         if (syncClockFromRoom) {
             timerController.restoreSessionStartFromWallClock(snapshot.session.startTimestamp);
         }
@@ -407,7 +442,13 @@ public class WorkoutActivity extends AppCompatActivity {
                                    @Nullable List<String> initialExercises) {
         List<String> safeExercises = initialExercises == null ? new ArrayList<>() : initialExercises;
         tvSessionTitle.setText(initialSessionName);
-        viewModel.startWorkoutSession(routineId > 0 ? routineId : null, initialSessionName, id -> {
+        renderSessionMetaHeader();
+        viewModel.startWorkoutSession(
+                routineId > 0 ? routineId : null,
+                initialSessionName,
+                sessionCategory,
+                sessionStartTimestamp,
+                id -> {
             if (isFinishing() || isDestroyed()) {
                 return;
             }
@@ -477,21 +518,186 @@ public class WorkoutActivity extends AppCompatActivity {
     }
 
     private void showEditWorkoutNameDialog() {
-        String dialogTitle = getString(routineId > 0
-                ? R.string.dialog_edit_routine_name_title : R.string.dialog_edit_session_title);
-        WorkoutDialogsHelper.showEditNameDialog(this, dialogTitle,
-                tvSessionTitle.getText().toString(),
-                updatedName -> {
+        showEditSessionMetadataDialog();
+    }
+
+    private void renderSessionMetaHeader() {
+        if (tvSessionDateTimeMeta == null) return;
+        String dateTimeStr = DateTimeFormatHelper.formatDateTime(sessionStartTimestamp);
+        RoutineCategory cat = RoutineCategory.fromRaw(sessionCategory);
+        if (cat != RoutineCategory.NONE) {
+            tvSessionDateTimeMeta.setText(getString(cat.getLabelRes()) + " · " + dateTimeStr);
+        } else {
+            tvSessionDateTimeMeta.setText(dateTimeStr);
+        }
+    }
+
+    private void showEditSessionMetadataDialog() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(12), dp(20), dp(8));
+        scroll.addView(root);
+
+        final RoutineCategory[] selectedCat = {RoutineCategory.fromRaw(sessionCategory)};
+        final long[] pickedTs = {sessionStartTimestamp > 0 ? sessionStartTimestamp : System.currentTimeMillis()};
+
+        TextView lblName = new TextView(this);
+        lblName.setText(R.string.common_name);
+        lblName.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        lblName.setTextSize(12f);
+        lblName.setPadding(0, 0, 0, dp(4));
+        root.addView(lblName);
+
+        EditText etName = new EditText(this);
+        etName.setSingleLine(true);
+        etName.setText(tvSessionTitle.getText().toString());
+        etName.setSelection(etName.length());
+        etName.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        etName.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_input_rounded));
+        etName.setPadding(dp(12), dp(10), dp(12), dp(10));
+        root.addView(etName, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView lblCat = new TextView(this);
+        lblCat.setText(R.string.routine_category_label);
+        lblCat.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        lblCat.setTextSize(12f);
+        lblCat.setPadding(0, dp(12), 0, dp(6));
+        root.addView(lblCat);
+
+        HorizontalScrollView catScroll = new HorizontalScrollView(this);
+        catScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout catPills = new LinearLayout(this);
+        catPills.setOrientation(LinearLayout.HORIZONTAL);
+        catScroll.addView(catPills);
+        root.addView(catScroll);
+
+        Runnable renderCats = new Runnable() {
+            @Override
+            public void run() {
+                catPills.removeAllViews();
+                for (RoutineCategory cat : RoutineCategory.selectableCategories()) {
+                    MaterialButton pill = new MaterialButton(WorkoutActivity.this);
+                    pill.setAllCaps(false);
+                    pill.setText(cat.getLabelRes());
+                    pill.setTextSize(12f);
+                    pill.setSingleLine(true);
+                    pill.setInsetTop(0);
+                    pill.setInsetBottom(0);
+                    pill.setMinWidth(0);
+                    pill.setPadding(dp(10), 0, dp(10), 0);
+                    pill.setCornerRadius(dp(10));
+                    boolean active = selectedCat[0] == cat;
+                    if (active) {
+                        pill.setTypeface(pill.getTypeface(), Typeface.BOLD);
+                        pill.setBackgroundTintList(ContextCompat.getColorStateList(WorkoutActivity.this, R.color.pastel_blue));
+                        pill.setTextColor(ContextCompat.getColor(WorkoutActivity.this, R.color.bg_dark));
+                        pill.setStrokeWidth(0);
+                    } else {
+                        pill.setBackgroundTintList(ContextCompat.getColorStateList(WorkoutActivity.this, R.color.btn_secondary_bg));
+                        pill.setTextColor(ContextCompat.getColor(WorkoutActivity.this, R.color.btn_secondary_text));
+                        pill.setStrokeColorResource(R.color.btn_secondary_stroke);
+                        pill.setStrokeWidth(dp(1));
+                    }
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+                    lp.setMargins(0, 0, dp(6), 0);
+                    pill.setLayoutParams(lp);
+                    pill.setOnClickListener(v -> {
+                        selectedCat[0] = (selectedCat[0] == cat) ? RoutineCategory.NONE : cat;
+                        this.run();
+                    });
+                    catPills.addView(pill);
+                }
+            }
+        };
+        renderCats.run();
+
+        TextView lblDate = new TextView(this);
+        lblDate.setText(R.string.datetime_label);
+        lblDate.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        lblDate.setTextSize(12f);
+        lblDate.setPadding(0, dp(12), 0, dp(6));
+        root.addView(lblDate);
+
+        LinearLayout dtRow = new LinearLayout(this);
+        dtRow.setOrientation(LinearLayout.HORIZONTAL);
+        MaterialButton btnDate = new MaterialButton(this);
+        btnDate.setAllCaps(false);
+        btnDate.setText(DateTimeFormatHelper.formatDateOnly(pickedTs[0]));
+        btnDate.setTextSize(12.5f);
+        btnDate.setInsetTop(0);
+        btnDate.setInsetBottom(0);
+        btnDate.setCornerRadius(dp(10));
+        btnDate.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
+        btnDate.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
+        btnDate.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnDate.setStrokeWidth(dp(1));
+        LinearLayout.LayoutParams dpL = new LinearLayout.LayoutParams(0, dp(36), 1.3f);
+        dpL.setMargins(0, 0, dp(6), 0);
+        btnDate.setLayoutParams(dpL);
+
+        MaterialButton btnTime = new MaterialButton(this);
+        btnTime.setAllCaps(false);
+        btnTime.setText(DateTimeFormatHelper.formatTimeOnly(pickedTs[0]));
+        btnTime.setTextSize(12.5f);
+        btnTime.setInsetTop(0);
+        btnTime.setInsetBottom(0);
+        btnTime.setCornerRadius(dp(10));
+        btnTime.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
+        btnTime.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
+        btnTime.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnTime.setStrokeWidth(dp(1));
+        btnTime.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 0.8f));
+
+        btnDate.setOnClickListener(v -> DateTimeFormatHelper.showDatePicker(
+                this, pickedTs[0], updated -> {
+                    pickedTs[0] = updated;
+                    btnDate.setText(DateTimeFormatHelper.formatDateOnly(updated));
+                }));
+        btnTime.setOnClickListener(v -> DateTimeFormatHelper.showTimePicker(
+                this, pickedTs[0], updated -> {
+                    pickedTs[0] = updated;
+                    btnTime.setText(DateTimeFormatHelper.formatTimeOnly(updated));
+                }));
+
+        dtRow.addView(btnDate);
+        dtRow.addView(btnTime);
+        root.addView(dtRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_edit_session_title)
+                .setView(scroll)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_save, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String updatedName = etName.getText().toString().trim();
+                    if (updatedName.isEmpty()) {
+                        etName.setError(getString(R.string.error_enter_name));
+                        return;
+                    }
                     tvSessionTitle.setText(updatedName);
                     tvSessionTitle.setContentDescription(getString(R.string.cd_edit_routine_name, updatedName));
+                    sessionCategory = selectedCat[0].getStorageValue();
+                    sessionStartTimestamp = pickedTs[0];
+                    renderSessionMetaHeader();
                     if (routineId > 0) {
                         viewModel.updateRoutineName(routineId, updatedName);
-                    } else if (sessionId > 0) {
-                        viewModel.updateWorkoutSessionName(sessionId, updatedName);
+                    }
+                    if (sessionId > 0) {
+                        viewModel.updateWorkoutSessionMetadata(
+                                sessionId, updatedName, sessionCategory, sessionStartTimestamp);
                     } else {
                         pendingSessionName = updatedName;
                     }
-                });
+                    UiHelper.vibrateSuccess(this);
+                    UiHelper.showToast(this, getString(R.string.toast_session_updated));
+                    dialog.dismiss();
+                }));
+        dialog.show();
     }
 
     private void showEditExerciseNameDialog(String[] exerciseName, TextView titleView) {
