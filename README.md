@@ -1,14 +1,14 @@
 # Gym Core (`com.gymcore.app`)
 
-**Versión actual:** `2.18` (`versionCode: 20`)  
+**Versión actual:** `2.19` (`versionCode: 21`)  
 **Plataforma:** Android Nativo (Java 11 · `minSdk 24` · `compileSdk 37` · `targetSdk 37`)  
-**Arquitectura:** Offline-First · MVVM · Room (`gym_core.db`, esquema `v11`) · Material Components  
+**Arquitectura:** Offline-First · MVVM · Room (`gym_core.db`, esquema `v12`) · Material Components  
 
 ---
 
 ## 1. Resumen General
 
-**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas, sesiones en vivo con minibarra persistente, temporizador de descanso en segundo plano, récords personales (PRs), guía técnica biomecánica 1-a-1, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, analíticas con promedio móvil de 7 días y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
+**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas, sesiones en vivo con minibarra persistente, temporizador de descanso en segundo plano, récords personales (PRs), guía técnica biomecánica 1-a-1, mapa anatómico interactivo Frente/Espalda con series efectivas normalizadas, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg), resumen semanal cruzado determinista sin IA y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
 
 ---
 
@@ -29,10 +29,10 @@
 - **Descanso en formato `mm:ss` y servicio en segundo plano (`WorkoutTimerController`, `WorkoutDialogsHelper`, `RestTimerService`):**
   - Campo editable de descanso por ejercicio en formato `mm:ss` (ej. `1:30`, sin sufijos `(seg)`/`(sec)`) más selector rápido `min : seg` con accesos directos (`0:45`, `1:00`, `1:30`, `2:00`, `3:00`).
   - `RestTimerService` continúa avisando en segundo plano con notificación persistente, alarma/vibración personalizable y retorno directo al borrador activo.
-- **Tipos de serie, PRs, comparativa y utilidades:** Series `NORMAL`, `WARMUP`, `FAILURE` y `DROPSET`; detección automática de PRs (`PrCalculator` con celebración Lottie y háptica); comparativa anterior (`ANT.`); calculadora de discos (`PlateCalculator`) y selector global `KG` / `LB`.
+- **Tipos de serie, músculos personalizados, PRs y utilidades:** Series `NORMAL`, `WARMUP`, `FAILURE` y `DROPSET`; selector de grupo muscular principal y secundarios para ejercicios personalizados (`CustomExerciseMusclePickerDialog`, `CustomExerciseMuscleStore`, `ExerciseMuscleResolver`) al añadir o editar ejercicios; detección automática de PRs (`PrCalculator` con celebración Lottie y háptica); comparativa anterior (`ANT.`); calculadora de discos (`PlateCalculator`) y selector global `KG` / `LB`.
 
 ### Guía Técnica y Motor Gráfico Biomecánico (`ExerciseGuideBottomSheet`, `ExerciseVectorMotionView`, `ExerciseBiomechanicsRenderer`)
-- **Catálogo bilingüe offline (`assets/exercises_catalog.json`, `v4`):** **56 ejercicios fundamentales** (pecho, hombro, espalda, bíceps, tríceps, cuádriceps, femoral, glúteo, pantorrilla y abdomen) con búsqueda tolerante a acentos y alias (`ExerciseCatalogMatcher`), pasos numerados de ejecución y consejos anti-lesiones.
+- **Catálogo bilingüe offline (`assets/exercises_catalog.json`, `v5`):** **56 ejercicios fundamentales** normalizados en **15 grupos musculares canónicos** (`MuscleGroup`: *Pecho*, *Espalda alta y dorsales*, *Espalda baja*, *Deltoides anterior*, *Deltoides lateral*, *Deltoides posterior*, *Bíceps*, *Tríceps*, *Antebrazos*, *Abdomen y core*, *Glúteos*, *Cuádriceps*, *Isquiotibiales*, *Aductores* y *Pantorrillas*) con `primaryMuscleGroup` y `secondaryMuscleGroups`, búsqueda tolerante a acentos y alias (`ExerciseCatalogMatcher`), pasos numerados de ejecución y consejos anti-lesiones.
 - **Motor vectorial biomecánico 1-a-1 a 60 fps (`230dp`):** **56 escenas dedicadas (`MovementType`, biyección exacta 1-a-1 con el catálogo)** que diferencian visualmente mancuernas, barra olímpica, poleas, máquinas y peso corporal.
 - **Cinemática articulada y marcadores visuales:** Extremidades resueltas mediante cinemática inversa de 2 huesos (`solveTwoBoneIK`), resaltado pulsante del músculo activo en verde esmeralda (`#10B981` claro / `#34D399` oscuro) en fase concéntrica, trayectoria punteada con flechas direccionales animadas (`#2563EB` claro / `#38BDF8` oscuro) y leyenda bilingüe integrada.
 
@@ -46,13 +46,19 @@
   - **Resolución nutricional transparente (`FoodCatalogResolver`, `OfflineFoodMatcher`, `FoodScanBottomSheet`):** Empareja contra **390 platillos e ingredientes bilingües** (`assets/foods_nutrition_db.json`) escalando macros por `estimatedGrams / servingGrams`, muestra el motor que respondió, aviso de cantidades estimadas, gramos editables por ítem con totales en vivo, alternativas del catálogo y estado de incertidumbre sin macros precargados.
 - **Planificador Semanal de Comidas (`WeeklyMealPlanBottomSheet`, `WeeklyMealPlanCatalog`, `WeeklyMealPlanStore`):** Planes prearmados (*Déficit / Definición*, *Mantenimiento*, *Volumen Limpio*) y plantillas guardadas aplicables a cualquier fecha.
 
-### Análisis y Medidas Corporales (`AnalyticsFragment`, `BodyMeasurementsSectionController`, `BodyMeasurementEditorDialog`, `BodyMeasurementAnalytics`)
-- **Resumen rápido de últimos 7 días:** Tarjeta superior con sesiones completadas recientes, peso actual, promedio móvil de 7 días y acceso directo a la sección de medidas corporales.
+### Análisis, Mapa Anatómico y Medidas Corporales Bilaterales (`AnalyticsFragment`, `MuscleAnalysisSectionController`, `BodyMuscleMapView`, `MuscleDetailBottomSheet`, `BodyMeasurementsSectionController`, `BodyMeasurementEditorDialog`, `WeeklyCrossSummaryEngine`)
+- **Resumen semanal cruzado determinista sin IA (`WeeklyCrossSummaryEngine`):** Cruza los últimos 7 días contra los 7 días anteriores en **volumen total** (excluyendo `WARMUP`), **fuerza estimada (1RM Epley)**, **peso corporal (media móvil 7d)**, **cintura**, **calorías diarias** y **proteína diaria**. Emite observaciones directas y accionables en `es`/`en` (p. ej. recomposición con cintura a la baja y 1RM al alza) e informa explícitamente las variables faltantes sin inventar tendencias ni emitir diagnósticos médicos, con accesos directos a *Músculos* y *Medidas corporales*.
+- **Mapa anatómico interactivo Frente/Espalda y series efectivas (`BodyMuscleMapView`, `MuscleVolumeCalculator`, `MuscleDetailBottomSheet`):**
+  - Regla explícita y visible en pantalla sobre los **15 grupos musculares normalizados (`MuscleGroup`)**: serie de trabajo del grupo **primario = `1.0`**, **secundario = `0.5`** y calentamiento (`WARMUP`) = **`0.0`**, filtrable por `7D`, `30D`, `3M` y `Todo`.
+  - Siluetas vectoriales nativas de **Frente y Espalda** adaptadas a Modo Claro/Oscuro y coloreadas según la intensidad de series efectivas; tocar cualquier músculo (o barra del `HorizontalBarChart`) abre `MuscleDetailBottomSheet` con el desglose de ejercicios realizados y su evolución histórica por sesión.
+  - Si existen ejercicios personalizados aún sin clasificar, muestra chips rápidos para asignarles grupo principal y secundarios al instante.
 - **Analítica de entrenamiento (`MPAndroidChart`):** Gráfica de barras de volumen por sesión (`BarChart`), curvas de peso máximo y 1RM estimado por ejercicio (`LineChart`), filtros por periodo (`DAY`, `WEEK`, `MONTH`, `YEAR`), historial de PRs y edición/borrado directo.
-- **Medidas corporales completas (`BodyMeasurementEntity`, `BodyMeasurementDao`):**
-  - Registro, edición y borrado confirmado de **peso**, **cintura**, **pecho**, **cadera**, **brazo**, **muslo**, **% de grasa corporal** (todos opcionales individualmente) y notas, con fecha/hora editable.
-  - Almacenamiento canónico en **kg** y **cm** con conversión dinámica en UI (`UnitConverter`: `KG`/`LB` y `CM`/`IN`).
-  - Gráfica interactiva (`LineChart`) por métrica en rangos `7D`, `30D`, `3M`, `1A` y `Todo`; para **Peso** grafica dos series: registro diario real + **promedio móvil real de 7 días calendario** (con ventana de 6 días previos al rango para evitar sesgos en los bordes). Disponible siempre fuera del candado Pro de periodos avanzados.
+- **Medidas corporales bilaterales y cálculo de % de grasa (`BodyMeasurementEntity`, `BodyMeasurementDao`, `BodyFatCalculator`, `AnthropometricProfileStore`):**
+  - Registro, edición y borrado confirmado de **peso**, **cuello**, **cintura**, **pecho**, **cadera**, extremidades bilaterales (**brazo izq./der.**, **antebrazo izq./der.**, **muslo izq./der.**, **pantorrilla izq./der.**), **% de grasa corporal** (manual y automático) y notas, con fecha/hora editable y almacenamiento canónico en **kg** y **cm** (`UnitConverter`: `KG`/`LB` y `CM`/`IN`).
+  - **Perfil antropométrico editable (`AnthropometricProfileStore`):** Género (`Masculino`/`Femenino`), estatura (`cm` o `ft/in`) y edad en años dentro del modal de medidas para calcular en tiempo real dos fórmulas explícitas de % de grasa corporal (`BodyFatCalculator`):
+    1. **U.S. Navy / Navy SEAL (logarítmica `log10`):** basada en estatura, cuello, cintura y (en mujeres) cadera.
+    2. **Clásica (Deurenberg):** basada en IMC (`peso / estatura²`), edad y género.
+  - Gráfica interactiva (`LineChart`) en rangos `7D`, `30D`, `3M`, `1A` y `Todo`: **Peso** (registro diario + promedio móvil real de 7 días calendario), **extremidades bilaterales** (curva dual Izquierda vs. Derecha con comparativa `Δ`) y **% Grasa** (series simultáneas Navy SEAL, Clásica y Manual). Disponible siempre fuera del candado Pro de periodos avanzados.
 
 ### Compartir por Enlace y Exportación Ejecutiva (`ShareLinkCodec`, `SharePreviewBottomSheet`, `ReportExportManager`)
 - **Enlaces interactivos compartibles:** Codificación/decodificación (`https://gymcore.app/s?d=...` y `gymcore://share?d=...`) con vista previa e importación directa en `SharePreviewBottomSheet`.
@@ -60,13 +66,13 @@
 
 ### Pro, Copias de Seguridad y Nube (`ProFragment`, `BillingManager`, `BackupManager`, `FirebaseSyncManager`)
 - **Modelo Freemium (`BillingManager`, `EntitlementsManager`):** Suscripciones gestionadas mediante Google Play Billing (`7.1.1`).
-- **Copias de seguridad locales idempotentes (`ProFragment`, `BackupManager` esquema `v4`):** *Guardar copia de seguridad*, *Restaurar copia de seguridad* (rutinas, sesiones, series, comidas, grupos de comidas y medidas corporales, con deduplicación por `uuid`/firma y retrocompatibilidad con respaldos `v1`–`v3`) y *Descargar reporte en Excel / PDF*.
+- **Copias de seguridad locales idempotentes (`ProFragment`, `BackupManager` esquema `v5`):** *Guardar copia de seguridad*, *Restaurar copia de seguridad* (rutinas, sesiones, series, comidas, grupos de comidas, medidas corporales bilaterales con % de grasa Navy/Clásica y `customExerciseMuscles`, con deduplicación por `uuid`/firma y retrocompatibilidad con respaldos `v1`–`v4`) y *Descargar reporte en Excel / PDF*.
 - **Sincronización incremental en Cloud Firestore (`FirebaseSyncManager`, `MealGroupFirestoreMapper`, `BodyMeasurementFirestoreMapper`):**
-  - **6 colecciones aisladas por usuario:** `users/{userId}/routines`, `sessions`, `set_logs`, `meals`, `meal_groups` y `body_measurements`.
+  - **6 colecciones aisladas por usuario:** `users/{userId}/routines`, `sessions`, `set_logs`, `meals`, `meal_groups` y `body_measurements` (incluyendo los 11 campos bilaterales, cuello y % grasa Navy/Clásica de `v12`).
   - Cada documento guarda `updatedAt` (resolución de conflictos *Last-Write-Wins*: `remote.updatedAt > local.updatedAt`) y `serverUpdatedAt: FieldValue.serverTimestamp()` como cursor autoritativo del servidor independiente del reloj local.
 
 ### Identidad Visual, Scroll y Multi-idioma
-- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **542 claves sincronizadas** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración, `textAllCaps="false"`).
+- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **645 claves sincronizadas** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración, `textAllCaps="false"`).
 - **Scroll cómodo y espaciado respirable:** Todas las pantallas principales (`Entrenar`, `Nutrición`, `Análisis`, `Pro`, `Explorar rutinas`, `Entrenamiento activo`) y hojas inferiores integran encabezados, subtítulos y filtros dentro de `NestedScrollView` con márgenes laterales `18dp–20dp`, `lineSpacingMultiplier="1.15"`, `clipToPadding="false"` en chips horizontales y `paddingBottom="96dp"` para despejar holgadamente la minibarra y la navegación inferior.
 - **Temas adaptativos Claro / Oscuro**, navegación `ViewPager2` + `BottomNavigationView` con acentos semánticos y retroalimentación háptica global (`HapticFeedbackHelper`).
 
@@ -78,7 +84,7 @@
 | Capa | Tecnología / Librería |
 | :--- | :--- |
 | Lenguaje y Build | Java 11 · Android SDK (`minSdk 24` · `compileSdk 37` · `targetSdk 37`) · Gradle `9.6.0` · AGP `9.4.1` |
-| Persistencia Local | Room `2.6.1` (`gym_core.db`, versión `11`, 6 entidades/DAOs, migraciones aditivas `3 → 11`) |
+| Persistencia Local | Room `2.6.1` (`gym_core.db`, versión `12`, 6 entidades/DAOs, migraciones aditivas `3 → 12`) |
 | Arquitectura | MVVM (`ViewModel`, `LiveData`, repositorio local + sincronización incremental) |
 | Nube y Pagos | Firebase BoM `35.3.0` (Auth + Cloud Firestore) · Google Services `4.6.0` · Google Play Billing `7.1.1` |
 | IA y Visión On-Device | ML Kit GenAI Prompt API (`1.0.0`, Guava `33.3.1-android`, API 26+) · ML Kit Image Labeling (`17.0.9`) · Perfilado HSV |
@@ -90,7 +96,7 @@
 app/src/main/
 ├── assets/
 │   ├── animations/                  # 12 animaciones Lottie (PR, escáner, patrones y estados vacíos)
-│   ├── exercises_catalog.json       # v4: 56 ejercicios bilingües con 56 motionTypes 1-a-1
+│   ├── exercises_catalog.json       # v5: 56 ejercicios bilingües con 15 grupos normalizados y 56 motionTypes 1-a-1
 │   ├── foods_nutrition_db.json      # 390 alimentos/platillos bilingües con colorProfile HSV
 │   └── preset_routines.json         # 11 rutinas precargadas en 5 categorías
 ├── java/com/gymcore/app/
@@ -101,8 +107,8 @@ app/src/main/
 │   ├── billing/ (BillingManager, EntitlementsManager)
 │   ├── data/
 │   │   ├── local/
-│   │   │   ├── AppDatabase.java     # Room v11 (6 entidades, 6 DAOs)
-│   │   │   ├── Migrations.java      # MIGRATION_3_4 .. MIGRATION_10_11 (solo aditivas)
+│   │   │   ├── AppDatabase.java     # Room v12 (6 entidades, 6 DAOs)
+│   │   │   ├── Migrations.java      # MIGRATION_3_4 .. MIGRATION_11_12 (solo aditivas)
 │   │   │   ├── RoutineEntity / RoutineDao / RoutineCategory
 │   │   │   ├── WorkoutSessionEntity / WorkoutSessionDao
 │   │   │   ├── SetLogEntity / SetLogDao / SetType
@@ -111,7 +117,7 @@ app/src/main/
 │   │   │   └── BodyMeasurementEntity / BodyMeasurementDao
 │   │   └── repository/ (GymRepository, FirebaseSyncManager, MealGroupFirestoreMapper, BodyMeasurementFirestoreMapper)
 │   ├── export/ (ReportExportManager)
-│   ├── models/ (AnalyticsData, ExerciseGuide, ExerciseProgress, NutritionGoals, PeriodStats, PresetRoutine, Routine, SetLog)
+│   ├── models/ (AnalyticsData, ExerciseGuide, ExerciseProgress, MuscleGroup, NutritionGoals, PeriodStats, PresetRoutine, Routine, SetLog)
 │   ├── nutrition/
 │   │   ├── FoodVisionEngine / FoodVisionRouter / FoodVisionEngineFactory
 │   │   ├── GeminiNanoEngine (@RequiresApi 26) / LabelingEngine (API 24+)
@@ -122,20 +128,22 @@ app/src/main/
 │   ├── service/ (RestTimerService)
 │   ├── share/ (ShareLinkCodec)
 │   ├── ui/
-│   │   ├── analytics/ (BodyMeasurementsSectionController, BodyMeasurementEditorDialog)
-│   │   ├── workout/ (ActiveWorkoutDraftStore, LiveRoutineEditorDialog, WorkoutExerciseListController, WorkoutSessionMetadataDialog)
-│   │   ├── view/ (ExerciseVectorMotionView, ExerciseBiomechanicsRenderer, MacroRingView)
+│   │   ├── analytics/ (BodyMeasurementsSectionController, BodyMeasurementEditorDialog, MuscleAnalysisSectionController, MuscleDetailBottomSheet)
+│   │   ├── workout/ (ActiveWorkoutDraftStore, CustomExerciseMusclePickerDialog, LiveRoutineEditorDialog, WorkoutExerciseListController, WorkoutSessionMetadataDialog)
+│   │   ├── view/ (BodyMuscleMapView, ExerciseVectorMotionView, ExerciseBiomechanicsRenderer, MacroRingView)
 │   │   └── WorkoutFragment, NutritionFragment, AnalyticsFragment, ProFragment,
 │   │       ExerciseGuideBottomSheet, FoodScanBottomSheet, WeeklyMealPlanBottomSheet,
 │   │       ShareActionBottomSheet, SharePreviewBottomSheet, GeminiNanoDiagnosticDialog,
 │   │       WorkoutTimerController, WorkoutDialogsHelper, MainPagerAdapter
-│   ├── util/ (BackupManager, BodyMeasurementAnalytics, DateTimeFormatHelper, ExerciseCatalogMatcher,
-│   │          NutritionCalculator, PlateCalculator, PrCalculator, PresetRoutineLoader)
+│   ├── util/ (AnthropometricProfileStore, BackupManager, BodyFatCalculator, BodyMeasurementAnalytics,
+│   │          CustomExerciseMuscleStore, DateTimeFormatHelper, ExerciseCatalogMatcher, ExerciseMuscleResolver,
+│   │          MuscleVolumeCalculator, NutritionCalculator, PlateCalculator, PrCalculator,
+│   │          PresetRoutineLoader, WeeklyCrossSummaryEngine)
 │   └── utils/ (BottomNavigationHelper, HapticFeedbackHelper, LocaleHelper, LottieThemeHelper, UiHelper, UnitConverter)
 └── res/
-    ├── values/strings.xml           # 542 claves sincronizadas
-    ├── values-es/strings.xml        # 542 claves sincronizadas
-    └── values-en/strings.xml        # 542 claves sincronizadas
+    ├── values/strings.xml           # 645 claves sincronizadas
+    ├── values-es/strings.xml        # 645 claves sincronizadas
+    └── values-en/strings.xml        # 645 claves sincronizadas
 ```
 
 ---
@@ -152,12 +160,13 @@ app/src/main/
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
 
-El proyecto ejecuta **20 suites de pruebas unitarias (81 pruebas)** con 0 fallos:
-- **`RoomMigrationTest`:** Valida sobre SQLite real (`sqlite-jdbc`) la cadena completa de migraciones de `gym_core.db` desde `v3` hasta `v11`, asegurando cero `DROP TABLE`, preservación total de registros previos y verificación exacta de columnas e índices (incluyendo las 15 columnas y 2 índices de `body_measurements`).
+El proyecto ejecuta **23 suites de pruebas unitarias (90 pruebas)** con 0 fallos:
+- **`RoomMigrationTest`:** Valida sobre SQLite real (`sqlite-jdbc`) la cadena completa de migraciones de `gym_core.db` desde `v3` hasta `v12` (9 migraciones), asegurando cero `DROP TABLE`, preservación total de registros previos (incluyendo `armCm` y `thighCm` de `v11`) y verificación exacta de las 26 columnas y 2 índices de `body_measurements`.
+- **`MuscleVolumeCalculatorTest`, `BodyFatCalculatorTest` y `WeeklyCrossSummaryEngineTest`:** Validan series efectivas (`1.0` primario / `0.5` secundario / `0.0` `WARMUP`), mapeo de ejercicios personalizados, ecuaciones exactas U.S. Navy SEAL (`log10`) y Clásica (Deurenberg) con protección ante dominios inválidos, conversiones `ft/in`, observaciones semanales cruzadas y reporte honesto de datos faltantes sin IA.
 - **`ActiveWorkoutDraftStoreTest` y `WorkoutTimerControllerTest`:** Validan edición/reordenamiento en vivo sin pérdida de series ni borradores sin marcar, pausa/reanudación, minimizado/restauración ante cierre y reinicio del dispositivo, y formato/parseo `mm:ss`.
-- **`BodyMeasurementAnalyticsTest` y `BodyMeasurementSyncTest`:** Validan el promedio móvil real de 7 días calendario, múltiples pesajes el mismo día, ventana previa de frontera, conversiones `kg/lb` y `cm/in`, y mapeo Firestore con `serverUpdatedAt`.
-- **`BackupManagerTest`:** Valida exportación/importación JSON `v4` (incluyendo `bodyMeasurements`), deduplicación idempotente por firma y retrocompatibilidad con respaldos `v1` y `v3`.
-- **`ExerciseCatalogMatcherTest`:** Valida biyección 1-a-1 de los 56 ejercicios y sus 56 `MovementType`, coherencia de equipo e invariantes anatómicos de `solveTwoBoneIK`.
+- **`BodyMeasurementAnalyticsTest` y `BodyMeasurementSyncTest`:** Validan el promedio móvil real de 7 días calendario, múltiples pesajes el mismo día, ventana previa de frontera, conversiones `kg/lb` y `cm/in`, y serialización Firestore de todos los campos bilaterales y de % grasa con `serverUpdatedAt`.
+- **`BackupManagerTest`:** Valida exportación/importación JSON `v5` (incluyendo medidas bilaterales, % grasa Navy/Clásica y `customExerciseMuscles`), deduplicación idempotente por firma y retrocompatibilidad con respaldos `v1`–`v4`.
+- **`ExerciseCatalogMatcherTest`:** Valida biyección 1-a-1 de los 56 ejercicios y sus 56 `MovementType`, grupos musculares normalizados (`primaryMuscleGroup` y `secondaryMuscleGroups` en `v5`), coherencia de equipo e invariantes anatómicos de `solveTwoBoneIK`.
 - **`FoodVisionRouterTest`, `FoodPhotoAnalyzerParserTest` y `OfflineFoodMatcherTest`:** Validan enrutamiento dual (`GeminiNanoEngine` + `LabelingEngine`), JSON compacto de hasta 4 platillos, reintento único, escalado de macros, incertidumbre, concurrencia y perfilado HSV.
 - Resto de suites: `MealGroupSyncTest`, `WeeklyMealPlanTest`, `ReportExportManagerTest`, `ShareLinkCodecTest`, `PrCalculatorTest`, `PlateCalculatorTest`, `NutritionCalculatorTest`, `PresetRoutineLoaderTest`, `EntitlementsManagerTest`, `ExampleUnitTest`.
 
@@ -165,7 +174,7 @@ El proyecto ejecuta **20 suites de pruebas unitarias (81 pruebas)** con 0 fallos
 ```powershell
 firebase deploy --only firestore:rules
 ```
-Las reglas en `firestore.rules` protegen las **6 colecciones** (`routines`, `sessions`, `set_logs`, `meals`, `meal_groups` y `body_measurements`) bajo `users/{userId}` restringiendo acceso exclusivamente al propietario autenticado (`request.auth != null && request.auth.uid == userId`), con validación estricta de tipos y rangos en `body_measurements`.
+Las reglas en `firestore.rules` protegen las **6 colecciones** (`routines`, `sessions`, `set_logs`, `meals`, `meal_groups` y `body_measurements`) bajo `users/{userId}` restringiendo acceso exclusivamente al propietario autenticado (`request.auth != null && request.auth.uid == userId`), con validación estricta de tipos y rangos en todos los campos de `body_measurements` (incluyendo medidas bilaterales, cuello y `%` de grasa Navy SEAL / Clásica).
 
 ### Instalación por ADB conservando datos del usuario
 ```powershell
