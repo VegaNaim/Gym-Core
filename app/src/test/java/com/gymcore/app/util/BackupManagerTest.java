@@ -1,5 +1,6 @@
 package com.gymcore.app.util;
 
+import com.gymcore.app.data.local.BodyMeasurementEntity;
 import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealTag;
@@ -82,6 +83,24 @@ public class BackupManagerTest {
         assertEquals(19.5, importedMeal.fatGrams, 0.001);
         assertEquals(1, imported.mealGroups.size());
         assertEquals("Pre-entreno", imported.mealGroups.get(0).name);
+        assertEquals(1, imported.bodyMeasurements.size());
+        BodyMeasurementEntity importedBm = imported.bodyMeasurements.get(0);
+        assertEquals("bm-uuid", importedBm.uuid);
+        assertEquals(79.5, importedBm.weightKg, 0.001);
+        assertEquals(83.0, importedBm.waistCm, 0.001);
+        assertEquals(15.2, importedBm.bodyFatPercent, 0.001);
+        assertEquals("En ayunas", importedBm.notes);
+
+        BodyMeasurementEntity bmWithNewUuid = new BodyMeasurementEntity();
+        bmWithNewUuid.uuid = "restored-bm-uuid";
+        bmWithNewUuid.dateEpochMillis = importedBm.dateEpochMillis;
+        bmWithNewUuid.weightKg = importedBm.weightKg;
+        bmWithNewUuid.waistCm = importedBm.waistCm;
+        bmWithNewUuid.bodyFatPercent = importedBm.bodyFatPercent;
+
+        assertTrue(BackupManager.sameBodyMeasurementSignature(
+                importedBm, importedAgain.bodyMeasurements.get(0)));
+        assertTrue(BackupManager.sameBodyMeasurementSignature(importedBm, bmWithNewUuid));
 
         assertTrue(BackupManager.sameRoutineSignature(
                 imported.routines.get(0), importedAgain.routines.get(0)));
@@ -105,12 +124,29 @@ public class BackupManagerTest {
         JSONObject legacyRoot = new JSONObject(currentJson);
         legacyRoot.put("schemaVersion", 1);
         legacyRoot.remove("meals");
+        legacyRoot.remove("mealGroups");
+        legacyRoot.remove("bodyMeasurements");
 
         GymRepository.BackupSnapshot imported = BackupManager.parseJson(legacyRoot.toString());
         assertEquals(1, imported.routines.size());
         assertEquals(1, imported.sessions.size());
         assertEquals(1, imported.sets.size());
         assertTrue(imported.meals.isEmpty());
+        assertTrue(imported.bodyMeasurements.isEmpty());
+    }
+
+    @Test
+    public void parsesLegacyV3BackupWithoutBodyMeasurementsBackwardCompatibly() throws Exception {
+        String currentJson = BackupManager.serializeJson(snapshotWithMeals());
+        JSONObject legacyRoot = new JSONObject(currentJson);
+        legacyRoot.put("schemaVersion", 3);
+        legacyRoot.remove("bodyMeasurements");
+
+        GymRepository.BackupSnapshot imported = BackupManager.parseJson(legacyRoot.toString());
+        assertEquals(1, imported.routines.size());
+        assertEquals(1, imported.meals.size());
+        assertEquals(1, imported.mealGroups.size());
+        assertTrue(imported.bodyMeasurements.isEmpty());
     }
 
     @Test
@@ -177,12 +213,23 @@ public class BackupManagerTest {
         customGroup.updatedAt = 5678L;
         customGroup.isDeleted = false;
 
+        BodyMeasurementEntity bm = new BodyMeasurementEntity();
+        bm.uuid = "bm-uuid";
+        bm.dateEpochMillis = 1_700_000_800_000L;
+        bm.weightKg = 79.5;
+        bm.waistCm = 83.0;
+        bm.bodyFatPercent = 15.2;
+        bm.notes = "En ayunas";
+        bm.updatedAt = 6789L;
+        bm.isDeleted = false;
+
         return new GymRepository.BackupSnapshot(
                 Collections.singletonList(routine),
                 Collections.singletonList(session),
                 Arrays.asList(set),
                 Collections.singletonList(meal),
-                Collections.singletonList(customGroup)
+                Collections.singletonList(customGroup),
+                Collections.singletonList(bm)
         );
     }
 }

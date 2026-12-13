@@ -118,6 +118,33 @@ public final class Migrations {
         }
     };
 
+    public static final Migration MIGRATION_10_11 = new Migration(10, 11) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            // Additive-only: body measurements stored canonically in kg & cm (zero DROP TABLE)
+            database.execSQL("CREATE TABLE IF NOT EXISTS body_measurements (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "uuid TEXT NOT NULL, " +
+                    "dateEpochMillis INTEGER NOT NULL, " +
+                    "weightKg REAL, " +
+                    "waistCm REAL, " +
+                    "chestCm REAL, " +
+                    "hipCm REAL, " +
+                    "armCm REAL, " +
+                    "thighCm REAL, " +
+                    "bodyFatPercent REAL, " +
+                    "notes TEXT NOT NULL DEFAULT '', " +
+                    "updatedAt INTEGER NOT NULL, " +
+                    "serverUpdatedAt INTEGER NOT NULL DEFAULT 0, " +
+                    "isSynced INTEGER NOT NULL DEFAULT 0, " +
+                    "isDeleted INTEGER NOT NULL DEFAULT 0)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_body_measurements_uuid " +
+                    "ON body_measurements (uuid)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_body_measurements_date " +
+                    "ON body_measurements (dateEpochMillis)");
+        }
+    };
+
     public static final Migration[] ALL_MIGRATIONS = new Migration[]{
             MIGRATION_3_4,
             MIGRATION_4_5,
@@ -125,7 +152,8 @@ public final class Migrations {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_8_9,
-            MIGRATION_9_10
+            MIGRATION_9_10,
+            MIGRATION_10_11
     };
 
     public static void seedDefaultMealGroups(@NonNull SupportSQLiteDatabase database) {

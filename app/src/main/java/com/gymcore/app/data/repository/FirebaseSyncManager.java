@@ -24,6 +24,7 @@ import com.google.firebase.firestore.Source;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.billing.EntitlementsManager;
 import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.BodyMeasurementEntity;
 import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealTag;
@@ -51,6 +52,7 @@ public final class FirebaseSyncManager {
     private static final String KEY_LAST_SYNC_SET_LOGS = "last_sync_set_logs";
     private static final String KEY_LAST_SYNC_MEALS = "last_sync_meals";
     private static final String KEY_LAST_SYNC_MEAL_GROUPS = "last_sync_meal_groups";
+    private static final String KEY_LAST_SYNC_BODY_MEASUREMENTS = "last_sync_body_measurements";
     /** Server-authoritative cursors (FieldValue.serverTimestamp), independent of device clocks. */
     private static final String SERVER_CURSOR_PREFIX = "server_cursor_";
     public static final String FIELD_SERVER_UPDATED_AT = "serverUpdatedAt";
@@ -69,6 +71,7 @@ public final class FirebaseSyncManager {
     private final CollectionReference setLogs;
     private final CollectionReference meals;
     private final CollectionReference mealGroups;
+    private final CollectionReference bodyMeasurements;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object syncLock = new Object();
     private final List<Consumer<Exception>> callbacks = new ArrayList<>();
@@ -80,6 +83,7 @@ public final class FirebaseSyncManager {
     private ListenerRegistration setLogsListener;
     private ListenerRegistration mealsListener;
     private ListenerRegistration mealGroupsListener;
+    private ListenerRegistration bodyMeasurementsListener;
 
     private FirebaseSyncManager(Context context, String userId) {
         database = AppDatabase.getInstance(context, userId);
@@ -93,6 +97,7 @@ public final class FirebaseSyncManager {
         setLogs = user.collection("set_logs");
         meals = user.collection("meals");
         mealGroups = user.collection("meal_groups");
+        bodyMeasurements = user.collection("body_measurements");
         billingManager.getIsProUser().observeForever(proObserver);
     }
 
@@ -127,15 +132,19 @@ public final class FirebaseSyncManager {
         final long lastSetLogsSync = getServerCursor(KEY_LAST_SYNC_SET_LOGS);
         final long lastMealsSync = getServerCursor(KEY_LAST_SYNC_MEALS);
         final long lastMealGroupsSync = getServerCursor(KEY_LAST_SYNC_MEAL_GROUPS);
+        final long lastBodyMeasurementsSync = getServerCursor(KEY_LAST_SYNC_BODY_MEASUREMENTS);
 
         Task<QuerySnapshot> routinesTask = queryIncremental(routines, lastRoutinesSync);
         Task<QuerySnapshot> sessionsTask = queryIncremental(sessions, lastSessionsSync);
         Task<QuerySnapshot> setLogsTask = queryIncremental(setLogs, lastSetLogsSync);
         Task<QuerySnapshot> mealsTask = queryIncremental(meals, lastMealsSync);
         Task<QuerySnapshot> mealGroupsTask = queryIncremental(mealGroups, lastMealGroupsSync);
+        Task<QuerySnapshot> bodyMeasurementsTask = queryIncremental(bodyMeasurements, lastBodyMeasurementsSync);
 
         // Aísla cada colección con Tasks.whenAllComplete para que un fallo parcial nunca bloquee a las demás
-        Tasks.whenAllComplete(routinesTask, sessionsTask, setLogsTask, mealsTask, mealGroupsTask)
+        Tasks.whenAllComplete(
+                        routinesTask, sessionsTask, setLogsTask,
+                        mealsTask, mealGroupsTask, bodyMeasurementsTask)
                 .addOnCompleteListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
                     // Meal groups first so synced meals keep their custom group on a second device.
                     CollectionSyncResult mealGroupsResult = syncCollectionSafely(
@@ -158,12 +167,19 @@ public final class FirebaseSyncManager {
                             "meals", KEY_LAST_SYNC_MEALS, lastMealsSync, mealsTask,
                             (snapshot, writes) -> mergeMeals(snapshot, lastMealsSync == 0L, writes));
 
-                    List<CollectionSyncResult> results = new ArrayList<>(5);
+                    CollectionSyncResult bodyMeasurementsResult = syncCollectionSafely(
+                            "body_measurements", KEY_LAST_SYNC_BODY_MEASUREMENTS,
+                            lastBodyMeasurementsSync, bodyMeasurementsTask,
+                            (snapshot, writes) -> mergeBodyMeasurements(
+                                    snapshot, lastBodyMeasurementsSync == 0L, writes));
+
+                    List<CollectionSyncResult> results = new ArrayList<>(6);
                     results.add(mealGroupsResult);
                     results.add(routinesResult);
                     results.add(sessionsResult);
                     results.add(setLogsResult);
                     results.add(mealsResult);
+                    results.add(bodyMeasurementsResult);
 
                     List<Task<Void>> allWrites = new ArrayList<>();
                     for (CollectionSyncResult r : results) {
@@ -346,6 +362,8 @@ public final class FirebaseSyncManager {
                 .addSnapshotListener(this::onRemoteChange);
         mealGroupsListener = incrementalListenerQuery(mealGroups, KEY_LAST_SYNC_MEAL_GROUPS)
                 .addSnapshotListener(this::onRemoteChange);
+        bodyMeasurementsListener = incrementalListenerQuery(bodyMeasurements, KEY_LAST_SYNC_BODY_MEASUREMENTS)
+                .addSnapshotListener(this::onRemoteChange);
     }
 
     private Query incrementalListenerQuery(CollectionReference collection, String prefKey) {
@@ -358,6 +376,8 @@ public final class FirebaseSyncManager {
         removeListener(setLogsListener);
         removeListener(mealsListener);
         removeListener(mealGroupsListener);
+        removeListener(bodyMeasurementsListener);
+        bodyMeasurementsListener = null;
         mealGroupsListener = null;
         routinesListener = null;
         sessionsListener = null;
@@ -653,6 +673,61 @@ public final class FirebaseSyncManager {
         Task<Void> write = mealGroups.document(entity.uuid).set(values);
         markSyncedAfterWrite(write, () ->
                 database.mealGroupDao().markSynced(entity.uuid, entity.updatedAt));
+        writes.add(write);
+    }
+
+    private MergeStats mergeBodyMeasurements(QuerySnapshot snapshot, boolean isFullInitialSync,
+                                             List<Task<Void>> writes) {
+        MergeStats stats = new MergeStats();
+        Map<String, BodyMeasurementEntity> localByUuid = new HashMap<>();
+        for (BodyMeasurementEntity local : database.bodyMeasurementDao().getAllForSync()) {
+            localByUuid.put(local.uuid, local);
+        }
+
+        Set<String> remoteUuids = new HashSet<>();
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            Timestamp serverTs = document.getTimestamp(FIELD_SERVER_UPDATED_AT);
+            long serverMillis = serverTs != null ? serverTs.toDate().getTime() : 0L;
+            BodyMeasurementEntity remote = BodyMeasurementFirestoreMapper.fromMap(
+                    document.getId(), document.getData(), serverMillis);
+            if (remote == null) {
+                Log.w(TAG, "Skipping invalid body measurement document: " + document.getId());
+                continue;
+            }
+            stats.maxRemoteUpdatedAt = Math.max(stats.maxRemoteUpdatedAt, remote.updatedAt);
+
+            BodyMeasurementEntity local = localByUuid.remove(remote.uuid);
+            if (local == null) {
+                database.bodyMeasurementDao().insertIgnore(remote);
+            } else if (remote.updatedAt > local.updatedAt) {
+                remote.id = local.id;
+                database.bodyMeasurementDao().updateFromSync(remote);
+            } else if (remote.updatedAt < local.updatedAt) {
+                writeBodyMeasurement(local, writes);
+                stats.uploadedUuids.add(local.uuid);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            } else if (!local.isSynced) {
+                database.bodyMeasurementDao().markSynced(local.uuid, local.updatedAt);
+            }
+            remoteUuids.add(remote.uuid);
+        }
+
+        for (BodyMeasurementEntity local : localByUuid.values()) {
+            if (!local.isSynced || (isFullInitialSync && !remoteUuids.contains(local.uuid))) {
+                writeBodyMeasurement(local, writes);
+                stats.uploadedUuids.add(local.uuid);
+                stats.maxUploadedUpdatedAt = Math.max(stats.maxUploadedUpdatedAt, local.updatedAt);
+            }
+        }
+        return stats;
+    }
+
+    private void writeBodyMeasurement(BodyMeasurementEntity entity, List<Task<Void>> writes) {
+        Map<String, Object> values = BodyMeasurementFirestoreMapper.toMap(entity);
+        values.put(FIELD_SERVER_UPDATED_AT, FieldValue.serverTimestamp());
+        Task<Void> write = bodyMeasurements.document(entity.uuid).set(values);
+        markSyncedAfterWrite(write, () ->
+                database.bodyMeasurementDao().markSynced(entity.uuid, entity.updatedAt));
         writes.add(write);
     }
 

@@ -27,7 +27,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:clipToPadding="true"
+        android:clipToPadding="false"
         android:fillViewport="false"
         android:overScrollMode="ifContentScrolls">
 
@@ -39,7 +39,7 @@
             android:paddingStart="20dp"
             android:paddingTop="4dp"
             android:paddingEnd="20dp"
-            android:paddingBottom="28dp">
+            android:paddingBottom="36dp">
 
             <!-- Título y subtítulo del ejercicio -->
             <TextView
@@ -54,10 +54,11 @@
                 android:id="@+id/tvGuideSubtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:fontFamily="sans-serif-medium"
+                android:lineSpacingMultiplier="1.15"
                 android:textColor="@color/text_muted"
-                android:textSize="12sp"
+                android:textSize="12.5sp"
                 android:visibility="gone" />
 
             <!-- Demostración biomecánica vectorial a 60 fps (230dp) -->
@@ -87,6 +88,7 @@
                     android:id="@+id/tvGuidePrimaryMuscle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:lineSpacingMultiplier="1.15"
                     android:textColor="@color/text_primary"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
@@ -95,7 +97,8 @@
                     android:id="@+id/tvGuideSecondaryMuscles"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingMultiplier="1.15"
                     android:textColor="@color/text_secondary"
                     android:textSize="12.5sp" />
 
@@ -103,7 +106,8 @@
                     android:id="@+id/tvGuideEquipment"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingMultiplier="1.15"
                     android:textColor="@color/text_muted"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -148,9 +152,10 @@
                     android:id="@+id/tvGuideTip"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingMultiplier="1.15"
                     android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                    android:textSize="13.5sp" />
             </LinearLayout>
 
             <Button

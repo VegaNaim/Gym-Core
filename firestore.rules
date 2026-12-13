@@ -2,24 +2,61 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isNullablePositiveNumber(val) {
+      return val == null || (val is number && val > 0 && val < 1000);
+    }
+
+    function isNullableBodyFat(val) {
+      return val == null || (val is number && val >= 1 && val <= 75);
+    }
+
+    function isValidBodyMeasurement(docId) {
+      let d = request.resource.data;
+      return d.uuid is string
+        && d.uuid == docId
+        && d.dateEpochMillis is int
+        && d.dateEpochMillis > 0
+        && d.updatedAt is int
+        && d.updatedAt >= 0
+        && d.isDeleted is bool
+        && (!('notes' in d) || d.notes == null || (d.notes is string && d.notes.size() <= 500))
+        && (!('weightKg' in d) || isNullablePositiveNumber(d.weightKg))
+        && (!('waistCm' in d) || isNullablePositiveNumber(d.waistCm))
+        && (!('chestCm' in d) || isNullablePositiveNumber(d.chestCm))
+        && (!('hipCm' in d) || isNullablePositiveNumber(d.hipCm))
+        && (!('armCm' in d) || isNullablePositiveNumber(d.armCm))
+        && (!('thighCm' in d) || isNullablePositiveNumber(d.thighCm))
+        && (!('bodyFatPercent' in d) || isNullableBodyFat(d.bodyFatPercent));
+    }
+
     match /users/{userId}/routines/{documentId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
     }
 
     match /users/{userId}/sessions/{documentId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
     }
 
     match /users/{userId}/set_logs/{documentId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
     }
 
     match /users/{userId}/meals/{documentId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
     }
 
     match /users/{userId}/meal_groups/{docId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/body_measurements/{docId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidBodyMeasurement(docId);
+      allow delete: if isOwner(userId);
     }
   }
 }

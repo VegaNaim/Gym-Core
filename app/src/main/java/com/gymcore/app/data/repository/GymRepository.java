@@ -11,6 +11,8 @@ import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.BodyMeasurementDao;
+import com.gymcore.app.data.local.BodyMeasurementEntity;
 import com.gymcore.app.data.local.MealGroupDao;
 import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogDao;
@@ -52,6 +54,7 @@ public class GymRepository {
     private final SetLogDao setLogDao;
     private final MealLogDao mealLogDao;
     private final MealGroupDao mealGroupDao;
+    private final BodyMeasurementDao bodyMeasurementDao;
     private final AppDatabase database;
     private final FirebaseSyncManager syncManager;
     private final ExecutorService writeExecutor = AppDatabase.databaseWriteExecutor;
@@ -78,6 +81,7 @@ public class GymRepository {
         setLogDao = database.setLogDao();
         mealLogDao = database.mealLogDao();
         mealGroupDao = database.mealGroupDao();
+        bodyMeasurementDao = database.bodyMeasurementDao();
         syncManager = FirebaseSyncManager.getInstance(application, currentUser.getUid());
         ensureDefaultMealGroups();
     }
@@ -111,7 +115,8 @@ public class GymRepository {
                 workoutSessionDao.getAllForSync(),
                 setLogDao.getAllForSync(),
                 mealLogDao.getAllForSync(),
-                mealGroupDao.getAllForSync()
+                mealGroupDao.getAllForSync(),
+                bodyMeasurementDao.getAllForSync()
         );
     }
 
@@ -279,6 +284,41 @@ public class GymRepository {
                     }
                 }
             }
+
+            if (backup.bodyMeasurements != null && !backup.bodyMeasurements.isEmpty()) {
+                Map<String, BodyMeasurementEntity> bmByUuid = new HashMap<>();
+                Map<String, BodyMeasurementEntity> bmBySignature = new HashMap<>();
+                for (BodyMeasurementEntity existingBm : bodyMeasurementDao.getAllForSync()) {
+                    bmByUuid.put(existingBm.uuid, existingBm);
+                    bmBySignature.put(bodyMeasurementSignature(existingBm), existingBm);
+                }
+                for (BodyMeasurementEntity incoming : backup.bodyMeasurements) {
+                    if (incoming == null || incoming.dateEpochMillis <= 0L) {
+                        continue;
+                    }
+                    BodyMeasurementEntity existing = nonEmpty(incoming.uuid)
+                            ? bmByUuid.get(incoming.uuid) : null;
+                    if (existing == null) {
+                        existing = bmBySignature.get(bodyMeasurementSignature(incoming));
+                    }
+                    incoming.isSynced = false;
+                    if (existing == null) {
+                        incoming.id = bodyMeasurementDao.insert(incoming);
+                        bmByUuid.put(incoming.uuid, incoming);
+                        bmBySignature.put(bodyMeasurementSignature(incoming), incoming);
+                    } else if (existing.updatedAt > incoming.updatedAt) {
+                        bmByUuid.put(incoming.uuid, existing);
+                        bmByUuid.put(existing.uuid, existing);
+                        bmBySignature.put(bodyMeasurementSignature(existing), existing);
+                    } else {
+                        incoming.id = existing.id;
+                        incoming.uuid = existing.uuid;
+                        bodyMeasurementDao.updateFromSync(incoming);
+                        bmByUuid.put(incoming.uuid, incoming);
+                        bmBySignature.put(bodyMeasurementSignature(incoming), incoming);
+                    }
+                }
+            }
         });
         syncManager.syncAll(null);
     }
@@ -307,6 +347,21 @@ public class GymRepository {
                 + "|" + Math.round(meal.calories * 10.0);
     }
 
+    public static String bodyMeasurementSignature(BodyMeasurementEntity entity) {
+        return entity.dateEpochMillis
+                + "|" + roundedTenth(entity.weightKg)
+                + "|" + roundedTenth(entity.waistCm)
+                + "|" + roundedTenth(entity.chestCm)
+                + "|" + roundedTenth(entity.hipCm)
+                + "|" + roundedTenth(entity.armCm)
+                + "|" + roundedTenth(entity.thighCm)
+                + "|" + roundedTenth(entity.bodyFatPercent);
+    }
+
+    private static String roundedTenth(Double value) {
+        return value == null ? "" : Long.toString(Math.round(value * 10.0));
+    }
+
     private static String normalized(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.US);
     }
@@ -317,26 +372,124 @@ public class GymRepository {
         public final List<SetLogEntity> sets;
         public final List<MealLogEntity> meals;
         public final List<MealGroupEntity> mealGroups;
+        public final List<BodyMeasurementEntity> bodyMeasurements;
 
         public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
                               List<SetLogEntity> sets) {
-            this(routines, sessions, sets, Collections.emptyList(), Collections.emptyList());
+            this(routines, sessions, sets, Collections.emptyList(),
+                    Collections.emptyList(), Collections.emptyList());
         }
 
         public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
                               List<SetLogEntity> sets, List<MealLogEntity> meals) {
-            this(routines, sessions, sets, meals, Collections.emptyList());
+            this(routines, sessions, sets, meals,
+                    Collections.emptyList(), Collections.emptyList());
         }
 
         public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
                               List<SetLogEntity> sets, List<MealLogEntity> meals,
                               List<MealGroupEntity> mealGroups) {
+            this(routines, sessions, sets, meals, mealGroups, Collections.emptyList());
+        }
+
+        public BackupSnapshot(List<RoutineEntity> routines, List<WorkoutSessionEntity> sessions,
+                              List<SetLogEntity> sets, List<MealLogEntity> meals,
+                              List<MealGroupEntity> mealGroups,
+                              List<BodyMeasurementEntity> bodyMeasurements) {
             this.routines = routines == null ? Collections.emptyList() : routines;
             this.sessions = sessions == null ? Collections.emptyList() : sessions;
             this.sets = sets == null ? Collections.emptyList() : sets;
             this.meals = meals == null ? Collections.emptyList() : meals;
             this.mealGroups = mealGroups == null ? Collections.emptyList() : mealGroups;
+            this.bodyMeasurements = bodyMeasurements == null ? Collections.emptyList() : bodyMeasurements;
         }
+    }
+
+    public LiveData<List<BodyMeasurementEntity>> observeBodyMeasurements() {
+        return bodyMeasurementDao.observeActiveAll();
+    }
+
+    public void addBodyMeasurement(long dateEpochMillis,
+                                   Double weightKg,
+                                   Double waistCm,
+                                   Double chestCm,
+                                   Double hipCm,
+                                   Double armCm,
+                                   Double thighCm,
+                                   Double bodyFatPercent,
+                                   String notes) {
+        BodyMeasurementEntity entity = new BodyMeasurementEntity();
+        entity.dateEpochMillis = dateEpochMillis > 0L ? dateEpochMillis : System.currentTimeMillis();
+        entity.weightKg = sanitizePositive(weightKg);
+        entity.waistCm = sanitizePositive(waistCm);
+        entity.chestCm = sanitizePositive(chestCm);
+        entity.hipCm = sanitizePositive(hipCm);
+        entity.armCm = sanitizePositive(armCm);
+        entity.thighCm = sanitizePositive(thighCm);
+        entity.bodyFatPercent = sanitizeBodyFat(bodyFatPercent);
+        if (!entity.hasAnyMeasurement()) {
+            throw new IllegalArgumentException("At least one valid measurement is required.");
+        }
+        entity.notes = notes == null ? "" : notes.trim();
+        entity.updatedAt = System.currentTimeMillis();
+        entity.isSynced = false;
+        entity.isDeleted = false;
+        writeExecutor.execute(() -> {
+            bodyMeasurementDao.insert(entity);
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateBodyMeasurement(long id,
+                                      long dateEpochMillis,
+                                      Double weightKg,
+                                      Double waistCm,
+                                      Double chestCm,
+                                      Double hipCm,
+                                      Double armCm,
+                                      Double thighCm,
+                                      Double bodyFatPercent,
+                                      String notes) {
+        Double w = sanitizePositive(weightKg);
+        Double waist = sanitizePositive(waistCm);
+        Double chest = sanitizePositive(chestCm);
+        Double hip = sanitizePositive(hipCm);
+        Double arm = sanitizePositive(armCm);
+        Double thigh = sanitizePositive(thighCm);
+        Double bf = sanitizeBodyFat(bodyFatPercent);
+        if (w == null && waist == null && chest == null && hip == null
+                && arm == null && thigh == null && bf == null) {
+            throw new IllegalArgumentException("At least one valid measurement is required.");
+        }
+        long safeDate = dateEpochMillis > 0L ? dateEpochMillis : System.currentTimeMillis();
+        String cleanNotes = notes == null ? "" : notes.trim();
+        writeExecutor.execute(() -> {
+            bodyMeasurementDao.updateFields(
+                    id, safeDate, w, waist, chest, hip, arm, thigh, bf,
+                    cleanNotes, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void deleteBodyMeasurement(long id) {
+        writeExecutor.execute(() -> {
+            bodyMeasurementDao.markDeleted(id, System.currentTimeMillis());
+            syncManager.syncAll(null);
+        });
+    }
+
+    private static Double sanitizePositive(Double value) {
+        if (value == null || !Double.isFinite(value) || value <= 0.0 || value >= 1000.0) {
+            return null;
+        }
+        return value;
+    }
+
+    private static Double sanitizeBodyFat(Double value) {
+        if (value == null || !Double.isFinite(value) || value < 1.0 || value > 75.0) {
+            return null;
+        }
+        return value;
     }
 
     public LiveData<List<RoutineEntity>> observeRoutines() {

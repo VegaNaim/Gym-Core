@@ -5,6 +5,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.gymcore.app.data.local.BodyMeasurementEntity;
 import com.gymcore.app.data.local.MealGroupEntity;
 import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.data.local.MealTag;
@@ -39,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class BackupManager {
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
     private static final String CSV_HEADER =
             "fecha,rutina,ejercicio,serie,tipo_serie,peso_kg,repeticiones,volumen_kg,notas";
     private static final String MEALS_CSV_HEADER =
@@ -65,7 +66,8 @@ public final class BackupManager {
                     writer.write(serializeJson(snapshot));
                 }
                 postResult(listener, new Summary(
-                        snapshot.routines.size(), snapshot.sessions.size(), snapshot.meals.size()), null);
+                        snapshot.routines.size(), snapshot.sessions.size(),
+                        snapshot.meals.size(), snapshot.bodyMeasurements.size()), null);
             } catch (Exception exception) {
                 postResult(listener, null, exception);
             }
@@ -82,7 +84,8 @@ public final class BackupManager {
                     writer.write(serializeCsv(snapshot));
                 }
                 postResult(listener, new Summary(
-                        snapshot.routines.size(), snapshot.sessions.size(), snapshot.meals.size()), null);
+                        snapshot.routines.size(), snapshot.sessions.size(),
+                        snapshot.meals.size(), snapshot.bodyMeasurements.size()), null);
             } catch (Exception exception) {
                 postResult(listener, null, exception);
             }
@@ -103,7 +106,8 @@ public final class BackupManager {
                 GymRepository.BackupSnapshot backup = parseJson(json.toString());
                 repository.importBackup(backup);
                 postResult(listener, new Summary(
-                        backup.routines.size(), backup.sessions.size(), backup.meals.size()), null);
+                        backup.routines.size(), backup.sessions.size(),
+                        backup.meals.size(), backup.bodyMeasurements.size()), null);
             } catch (Exception exception) {
                 postResult(listener, null, exception);
             }
@@ -205,6 +209,27 @@ public final class BackupManager {
             }
         }
         root.put("mealGroups", mealGroups);
+
+        JSONArray bodyMeasurements = new JSONArray();
+        if (snapshot.bodyMeasurements != null) {
+            for (BodyMeasurementEntity bm : snapshot.bodyMeasurements) {
+                JSONObject item = new JSONObject();
+                item.put("uuid", bm.uuid);
+                item.put("dateEpochMillis", bm.dateEpochMillis);
+                item.put("weightKg", nullable(bm.weightKg));
+                item.put("waistCm", nullable(bm.waistCm));
+                item.put("chestCm", nullable(bm.chestCm));
+                item.put("hipCm", nullable(bm.hipCm));
+                item.put("armCm", nullable(bm.armCm));
+                item.put("thighCm", nullable(bm.thighCm));
+                item.put("bodyFatPercent", nullable(bm.bodyFatPercent));
+                item.put("notes", text(bm.notes));
+                item.put("updatedAt", bm.updatedAt);
+                item.put("isDeleted", bm.isDeleted);
+                bodyMeasurements.put(item);
+            }
+        }
+        root.put("bodyMeasurements", bodyMeasurements);
         return root.toString(2);
     }
 
@@ -312,7 +337,31 @@ public final class BackupManager {
                 mealGroups.add(group);
             }
         }
-        return new GymRepository.BackupSnapshot(routines, sessions, sets, meals, mealGroups);
+        List<BodyMeasurementEntity> bodyMeasurements = new ArrayList<>();
+        JSONArray bmItems = root.optJSONArray("bodyMeasurements");
+        if (bmItems != null) {
+            for (int i = 0; i < bmItems.length(); i++) {
+                JSONObject item = bmItems.getJSONObject(i);
+                BodyMeasurementEntity bm = new BodyMeasurementEntity();
+                bm.uuid = requiredString(item, "uuid");
+                bm.dateEpochMillis = item.getLong("dateEpochMillis");
+                bm.weightKg = nullablePositiveDouble(item, "weightKg");
+                bm.waistCm = nullablePositiveDouble(item, "waistCm");
+                bm.chestCm = nullablePositiveDouble(item, "chestCm");
+                bm.hipCm = nullablePositiveDouble(item, "hipCm");
+                bm.armCm = nullablePositiveDouble(item, "armCm");
+                bm.thighCm = nullablePositiveDouble(item, "thighCm");
+                bm.bodyFatPercent = nullableBodyFatDouble(item, "bodyFatPercent");
+                bm.notes = item.optString("notes", "");
+                bm.updatedAt = item.optLong("updatedAt", bm.dateEpochMillis);
+                bm.isDeleted = item.optBoolean("isDeleted", false);
+                if (bm.isDeleted || bm.hasAnyMeasurement()) {
+                    bodyMeasurements.add(bm);
+                }
+            }
+        }
+        return new GymRepository.BackupSnapshot(
+                routines, sessions, sets, meals, mealGroups, bodyMeasurements);
     }
 
     public static String serializeCsv(GymRepository.BackupSnapshot snapshot) {
@@ -375,6 +424,12 @@ public final class BackupManager {
         return GymRepository.mealSignature(first).equals(GymRepository.mealSignature(second));
     }
 
+    public static boolean sameBodyMeasurementSignature(BodyMeasurementEntity first,
+                                                       BodyMeasurementEntity second) {
+        return GymRepository.bodyMeasurementSignature(first)
+                .equals(GymRepository.bodyMeasurementSignature(second));
+    }
+
     public static boolean sameRoutineSignature(RoutineEntity first, RoutineEntity second) {
         return GymRepository.routineSignature(first).equals(GymRepository.routineSignature(second));
     }
@@ -431,6 +486,28 @@ public final class BackupManager {
         return value;
     }
 
+    private static Double nullablePositiveDouble(JSONObject object, String key) throws JSONException {
+        if (!object.has(key) || object.isNull(key)) {
+            return null;
+        }
+        double value = object.getDouble(key);
+        if (!Double.isFinite(value) || value <= 0.0 || value >= 1000.0) {
+            throw new JSONException("El campo '" + key + "' debe ser un número positivo válido.");
+        }
+        return value;
+    }
+
+    private static Double nullableBodyFatDouble(JSONObject object, String key) throws JSONException {
+        if (!object.has(key) || object.isNull(key)) {
+            return null;
+        }
+        double value = object.getDouble(key);
+        if (!Double.isFinite(value) || value < 1.0 || value > 75.0) {
+            throw new JSONException("El campo '" + key + "' debe estar entre 1 y 75.");
+        }
+        return value;
+    }
+
     private static Object nullable(Object value) {
         return value == null ? JSONObject.NULL : value;
     }
@@ -464,15 +541,21 @@ public final class BackupManager {
         public final int routines;
         public final int sessions;
         public final int meals;
+        public final int bodyMeasurements;
 
         Summary(int routines, int sessions) {
-            this(routines, sessions, 0);
+            this(routines, sessions, 0, 0);
         }
 
         Summary(int routines, int sessions, int meals) {
+            this(routines, sessions, meals, 0);
+        }
+
+        Summary(int routines, int sessions, int meals, int bodyMeasurements) {
             this.routines = routines;
             this.sessions = sessions;
             this.meals = meals;
+            this.bodyMeasurements = bodyMeasurements;
         }
     }
 }

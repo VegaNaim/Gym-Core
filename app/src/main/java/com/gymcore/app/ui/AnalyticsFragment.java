@@ -18,6 +18,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -40,10 +41,14 @@ import com.gymcore.app.ProUpgradeActivity;
 import com.gymcore.app.R;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.billing.EntitlementsManager;
+import com.gymcore.app.data.local.BodyMeasurementEntity;
+import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.share.ShareLinkCodec;
+import com.gymcore.app.ui.analytics.BodyMeasurementsSectionController;
+import com.gymcore.app.util.BodyMeasurementAnalytics;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -60,7 +65,14 @@ public class AnalyticsFragment extends Fragment {
     private Button btnPeriodToggle;
     private BarChart chartSessionVolume;
     private View layoutProAnalyticsLock;
-    private View scrollAnalytics;
+    private View layoutWorkoutAnalyticsContent;
+    private NestedScrollView scrollAnalytics;
+    private View cardBodyMeasurements;
+    private TextView tvWeeklySessionsSummary;
+    private TextView tvWeeklyWeightSummary;
+    private BodyMeasurementsSectionController bodyMeasurementsController;
+    private List<BodyMeasurementEntity> latestBodyMeasurements = new ArrayList<>();
+    private List<WorkoutSessionEntity> latestFinishedSessions = new ArrayList<>();
     private String currentUnit;
     private boolean isProUser;
     private AnalyticsData latestAnalyticsData;
@@ -96,14 +108,42 @@ public class AnalyticsFragment extends Fragment {
         chartSessionVolume = view.findViewById(R.id.chartSessionVolume);
         btnPeriodToggle = view.findViewById(R.id.btnPeriodToggle);
         layoutProAnalyticsLock = view.findViewById(R.id.layoutProAnalyticsLock);
+        layoutWorkoutAnalyticsContent = view.findViewById(R.id.layoutWorkoutAnalyticsContent);
         scrollAnalytics = view.findViewById(R.id.scrollAnalytics);
+        cardBodyMeasurements = view.findViewById(R.id.cardBodyMeasurements);
+        tvWeeklySessionsSummary = view.findViewById(R.id.tvWeeklySessionsSummary);
+        tvWeeklyWeightSummary = view.findViewById(R.id.tvWeeklyWeightSummary);
+        MaterialButton btnWeeklyGoToMeasurements = view.findViewById(R.id.btnWeeklyGoToMeasurements);
         Button btnUnlock = view.findViewById(R.id.btnUnlockAnalytics);
         Button btnShareAnalytics = view.findViewById(R.id.btnShareAnalytics);
-        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock, btnShareAnalytics);
+        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock, btnShareAnalytics, btnWeeklyGoToMeasurements);
+
+        bodyMeasurementsController = new BodyMeasurementsSectionController(
+                requireContext(), viewModel, cardBodyMeasurements);
+
+        if (btnWeeklyGoToMeasurements != null) {
+            btnWeeklyGoToMeasurements.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                if (scrollAnalytics != null && cardBodyMeasurements != null) {
+                    scrollAnalytics.smoothScrollTo(0, cardBodyMeasurements.getTop());
+                }
+            });
+        }
 
         viewModel.getAnalyticsData().observe(getViewLifecycleOwner(), data -> {
             latestAnalyticsData = data;
             renderAnalyticsData(data);
+        });
+        viewModel.getBodyMeasurements().observe(getViewLifecycleOwner(), measurements -> {
+            latestBodyMeasurements = measurements == null ? new ArrayList<>() : measurements;
+            if (bodyMeasurementsController != null) {
+                bodyMeasurementsController.setRecords(latestBodyMeasurements);
+            }
+            renderWeeklySummaryCard();
+        });
+        viewModel.getFinishedSessions().observe(getViewLifecycleOwner(), sessions -> {
+            latestFinishedSessions = sessions == null ? new ArrayList<>() : sessions;
+            renderWeeklySummaryCard();
         });
         BillingManager billingManager = BillingManager.getInstance(requireContext().getApplicationContext());
         billingManager.getIsProUser().observe(getViewLifecycleOwner(), isPro -> {
@@ -137,7 +177,44 @@ public class AnalyticsFragment extends Fragment {
                 if (latestAnalyticsData != null) {
                     renderAnalyticsData(latestAnalyticsData);
                 }
+                renderWeeklySummaryCard();
             }
+            if (bodyMeasurementsController != null) {
+                bodyMeasurementsController.onUnitsRefreshed();
+            }
+        }
+    }
+
+    private void renderWeeklySummaryCard() {
+        if (!isAdded() || tvWeeklySessionsSummary == null || tvWeeklyWeightSummary == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long cutoff7d = now - (7L * BodyMeasurementAnalytics.DAY_MILLIS);
+        int sessions7d = 0;
+        for (WorkoutSessionEntity s : latestFinishedSessions) {
+            if (s != null && !s.isDeleted && s.isFinished) {
+                long ts = s.startTimestamp != null && s.startTimestamp > 0L
+                        ? s.startTimestamp : s.updatedAt;
+                if (ts >= cutoff7d) {
+                    sessions7d++;
+                }
+            }
+        }
+        tvWeeklySessionsSummary.setText(sessions7d > 0
+                ? getString(R.string.weekly_summary_sessions, sessions7d)
+                : getString(R.string.weekly_summary_no_sessions));
+
+        BodyMeasurementAnalytics.Summary bmSummary =
+                BodyMeasurementAnalytics.computeSummary(latestBodyMeasurements, now);
+        if (bmSummary.latestWeightKg != null && bmSummary.movingAvg7dKg != null) {
+            tvWeeklyWeightSummary.setText(getString(
+                    R.string.weekly_summary_weight_ma7,
+                    UnitConverter.formatWeight(bmSummary.latestWeightKg, currentUnit),
+                    UnitConverter.formatWeight(bmSummary.movingAvg7dKg, currentUnit)
+            ));
+        } else {
+            tvWeeklyWeightSummary.setText(R.string.weekly_summary_no_weight);
         }
     }
 
@@ -149,7 +226,9 @@ public class AnalyticsFragment extends Fragment {
                 getString(periodLabelRes[currentPeriodIndex]),
                 periodAvailable ? "  ↻" : "  🔒"));
         layoutProAnalyticsLock.setVisibility(periodAvailable ? View.GONE : View.VISIBLE);
-        scrollAnalytics.setVisibility(periodAvailable ? View.VISIBLE : View.GONE);
+        if (layoutWorkoutAnalyticsContent != null) {
+            layoutWorkoutAnalyticsContent.setVisibility(periodAvailable ? View.VISIBLE : View.GONE);
+        }
         if (periodAvailable) {
             viewModel.setPeriod(period);
         }

@@ -19,9 +19,10 @@ import java.util.concurrent.Executors;
                 WorkoutSessionEntity.class,
                 SetLogEntity.class,
                 MealLogEntity.class,
-                MealGroupEntity.class
+                MealGroupEntity.class,
+                BodyMeasurementEntity.class
         },
-        version = 10,
+        version = 11,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -41,6 +42,8 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract MealLogDao mealLogDao();
 
     public abstract MealGroupDao mealGroupDao();
+
+    public abstract BodyMeasurementDao bodyMeasurementDao();
 
     public static AppDatabase getInstance(Context context) {
         return getOrCreate(context, DATABASE_NAME);

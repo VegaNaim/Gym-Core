@@ -216,9 +216,9 @@
             android:layout_weight="1"
             android:clipToPadding="false"
             android:fillViewport="true"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="28dp">
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="96dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -310,15 +310,16 @@
                             android:id="@+id/tvSessionDateTimeMeta"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
+                            android:layout_marginTop="4dp"
                             android:fontFamily="sans-serif-medium"
                             android:gravity="center"
+                            android:lineSpacingMultiplier="1.15"
                             android:paddingStart="8dp"
                             android:paddingTop="2dp"
                             android:paddingEnd="8dp"
                             android:paddingBottom="2dp"
                             android:textColor="@color/text_muted"
-                            android:textSize="12sp" />
+                            android:textSize="12.5sp" />
                     </LinearLayout>
 
                     <!-- Temporizador de descanso con ajustes -30, -15, -5, +5, +15, +30 -->
@@ -500,19 +501,21 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/btnAddExercise"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginEnd="5dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1.15"
                             android:ellipsize="end"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:maxLines="1"
                             android:minWidth="0dp"
+                            android:minHeight="42dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
                             android:text="@string/workout_add_exercise"
@@ -528,8 +531,8 @@
                         <Button
                             android:id="@+id/btnFinishWorkout"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginEnd="5dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:backgroundTint="@color/pastel_blue"
                             android:ellipsize="end"
@@ -537,6 +540,7 @@
                             android:insetBottom="0dp"
                             android:maxLines="1"
                             android:minWidth="0dp"
+                            android:minHeight="42dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="8dp"
                             android:text="@string/workout_finish"
@@ -549,13 +553,13 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnDiscardWorkout"
                             android:layout_width="wrap_content"
-                            android:layout_height="40dp"
+                            android:layout_height="wrap_content"
                             android:ellipsize="end"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:maxLines="1"
                             android:minWidth="0dp"
-                            android:minHeight="0dp"
+                            android:minHeight="42dp"
                             android:paddingStart="10dp"
                             android:paddingEnd="10dp"
                             android:text="@string/workout_discard_btn"
