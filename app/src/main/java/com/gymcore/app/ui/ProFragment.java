@@ -156,6 +156,14 @@ public class ProFragment extends Fragment {
             debugSwitch.setChecked(billingManager.isDebugProOverrideEnabled());
             debugSwitch.setOnCheckedChangeListener((buttonView, checked) ->
                     billingManager.setDebugProOverride(checked));
+
+            Button btnDebugNano = view.findViewById(R.id.btnDebugGeminiNanoDiag);
+            if (btnDebugNano != null) {
+                btnDebugNano.setOnClickListener(v -> {
+                    UiHelper.vibrateClick(requireContext());
+                    GeminiNanoDiagnosticDialog.show(requireContext());
+                });
+            }
         }
 
         billingManager.querySubscriptionProducts(this::renderSubscriptionProducts);

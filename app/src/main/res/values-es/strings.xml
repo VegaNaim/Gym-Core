@@ -475,4 +475,11 @@
     <string name="food_scan_uncertain_banner">No estoy seguro de qué platillo es — Búscalo tú mismo</string>
     <string name="guide_legend_active_muscle">Músculo activo</string>
     <string name="guide_legend_motion_path">Dirección del movimiento</string>
+    <string name="debug_nano_open_button">Diagnóstico Gemini Nano (Debug)</string>
+    <string name="debug_nano_dialog_title">Diagnóstico Gemini Nano (Prompt API)</string>
+    <string name="debug_nano_recheck">Volver a comprobar checkStatus()</string>
+    <string name="debug_nano_download">Descargar modelo Gemini Nano</string>
+    <string name="debug_nano_download_confirm_title">Descargar modelo on-device</string>
+    <string name="debug_nano_download_confirm_msg">Esto solicitará a Android AICore descargar los pesos de Gemini Nano en el teléfono (puede ocupar varios cientos de MB). ¿Deseas continuar?</string>
+    <string name="debug_nano_test_inference">Probar inferencia rápida (JSON)</string>
 </resources>

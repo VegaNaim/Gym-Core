@@ -475,4 +475,11 @@
     <string name="food_scan_uncertain_banner">Not sure what dish this is — Search manually</string>
     <string name="guide_legend_active_muscle">Active muscle</string>
     <string name="guide_legend_motion_path">Motion direction</string>
+    <string name="debug_nano_open_button">Gemini Nano Diagnostics (Debug)</string>
+    <string name="debug_nano_dialog_title">Gemini Nano Diagnostics (Prompt API)</string>
+    <string name="debug_nano_recheck">Re-check checkStatus()</string>
+    <string name="debug_nano_download">Download Gemini Nano model</string>
+    <string name="debug_nano_download_confirm_title">Download on-device model</string>
+    <string name="debug_nano_download_confirm_msg">This will ask Android AICore to download Gemini Nano weights on your phone (may take several hundred MB). Continue?</string>
+    <string name="debug_nano_test_inference">Run quick inference test (JSON)</string>
 </resources>

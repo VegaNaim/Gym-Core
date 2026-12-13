@@ -353,6 +353,23 @@
                 android:text="@string/pro_debug_preview"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDebugGeminiNanoDiag"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:text="@string/debug_nano_open_button"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="13sp"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
