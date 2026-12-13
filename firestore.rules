@@ -25,12 +25,23 @@ service cloud.firestore {
         && d.isDeleted is bool
         && (!('notes' in d) || d.notes == null || (d.notes is string && d.notes.size() <= 500))
         && (!('weightKg' in d) || isNullablePositiveNumber(d.weightKg))
+        && (!('neckCm' in d) || isNullablePositiveNumber(d.neckCm))
         && (!('waistCm' in d) || isNullablePositiveNumber(d.waistCm))
         && (!('chestCm' in d) || isNullablePositiveNumber(d.chestCm))
         && (!('hipCm' in d) || isNullablePositiveNumber(d.hipCm))
         && (!('armCm' in d) || isNullablePositiveNumber(d.armCm))
+        && (!('leftArmCm' in d) || isNullablePositiveNumber(d.leftArmCm))
+        && (!('rightArmCm' in d) || isNullablePositiveNumber(d.rightArmCm))
+        && (!('leftForearmCm' in d) || isNullablePositiveNumber(d.leftForearmCm))
+        && (!('rightForearmCm' in d) || isNullablePositiveNumber(d.rightForearmCm))
         && (!('thighCm' in d) || isNullablePositiveNumber(d.thighCm))
-        && (!('bodyFatPercent' in d) || isNullableBodyFat(d.bodyFatPercent));
+        && (!('leftThighCm' in d) || isNullablePositiveNumber(d.leftThighCm))
+        && (!('rightThighCm' in d) || isNullablePositiveNumber(d.rightThighCm))
+        && (!('leftCalfCm' in d) || isNullablePositiveNumber(d.leftCalfCm))
+        && (!('rightCalfCm' in d) || isNullablePositiveNumber(d.rightCalfCm))
+        && (!('bodyFatPercent' in d) || isNullableBodyFat(d.bodyFatPercent))
+        && (!('navyBodyFatPercent' in d) || isNullableBodyFat(d.navyBodyFatPercent))
+        && (!('classicBodyFatPercent' in d) || isNullableBodyFat(d.classicBodyFatPercent));
     }
 
     match /users/{userId}/routines/{documentId} {

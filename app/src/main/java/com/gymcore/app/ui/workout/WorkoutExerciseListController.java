@@ -598,10 +598,59 @@ public final class WorkoutExerciseListController {
 
     private void showEditExerciseNameDialog(@NonNull ExerciseBlockHandle block) {
         String oldName = block.exerciseName[0];
-        WorkoutDialogsHelper.showEditNameDialog(activity,
-                activity.getString(R.string.dialog_edit_exercise_title),
-                oldName,
-                updatedName -> {
+        EditText input = new EditText(activity);
+        input.setSingleLine(true);
+        input.setText(oldName);
+        input.setSelection(input.length());
+        input.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded));
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout containerBox = new LinearLayout(activity);
+        containerBox.setOrientation(LinearLayout.VERTICAL);
+        containerBox.setPadding(dp(24), dp(8), dp(24), dp(4));
+        containerBox.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        MaterialButton btnMuscle = new MaterialButton(activity);
+        btnMuscle.setAllCaps(false);
+        btnMuscle.setText(R.string.custom_muscle_picker_button);
+        btnMuscle.setTextSize(12.5f);
+        btnMuscle.setInsetTop(0);
+        btnMuscle.setInsetBottom(0);
+        btnMuscle.setCornerRadius(dp(10));
+        btnMuscle.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+        btnMuscle.setTextColor(ContextCompat.getColor(activity, R.color.accent_analytics));
+        btnMuscle.setStrokeColorResource(R.color.accent_analytics);
+        btnMuscle.setStrokeWidth(dp(1));
+        LinearLayout.LayoutParams muscleLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        muscleLp.setMargins(0, dp(10), 0, 0);
+        btnMuscle.setLayoutParams(muscleLp);
+        btnMuscle.setOnClickListener(v -> {
+            UiHelper.vibrateClick(activity);
+            String candidate = input.getText().toString().trim();
+            if (candidate.isEmpty()) candidate = oldName;
+            final String targetName = candidate;
+            CustomExerciseMusclePickerDialog.show(activity, targetName, (primary, sec) ->
+                    UiHelper.showToast(activity, activity.getString(
+                            R.string.custom_muscle_picker_saved_toast,
+                            targetName, activity.getString(primary.labelRes))));
+        });
+        containerBox.addView(btnMuscle);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.dialog_edit_exercise_title)
+                .setView(containerBox)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_save, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String updatedName = input.getText().toString().trim();
+                    if (updatedName.isEmpty()) {
+                        input.setError(activity.getString(R.string.error_enter_name));
+                        return;
+                    }
+                    dialog.dismiss();
                     if (updatedName.equals(oldName)) {
                         return;
                     }
@@ -618,7 +667,8 @@ public final class WorkoutExerciseListController {
                         viewModel.renameSessionExercise(host.getSessionId(), oldName, updatedName);
                     }
                     notifyDraftChanged();
-                });
+                }));
+        dialog.show();
     }
 
     // ================= ARRASTRAR Y SOLTAR (LONG PRESS) =================

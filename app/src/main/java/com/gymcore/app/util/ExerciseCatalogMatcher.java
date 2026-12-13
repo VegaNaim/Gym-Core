@@ -3,6 +3,7 @@ package com.gymcore.app.util;
 import android.content.Context;
 
 import com.gymcore.app.models.ExerciseGuide;
+import com.gymcore.app.models.MuscleGroup;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -84,6 +85,18 @@ public final class ExerciseCatalogMatcher {
             JSONObject steps = obj.getJSONObject("steps");
             JSONObject tip = obj.getJSONObject("tip");
 
+            MuscleGroup primaryGroup = MuscleGroup.fromKey(obj.optString("primaryMuscleGroup", ""));
+            List<MuscleGroup> secondaryGroups = new ArrayList<>();
+            JSONArray secGroupsArr = obj.optJSONArray("secondaryMuscleGroups");
+            if (secGroupsArr != null) {
+                for (int s = 0; s < secGroupsArr.length(); s++) {
+                    MuscleGroup mg = MuscleGroup.fromKey(secGroupsArr.optString(s, ""));
+                    if (mg != null && mg != primaryGroup && !secondaryGroups.contains(mg)) {
+                        secondaryGroups.add(mg);
+                    }
+                }
+            }
+
             guides.add(new ExerciseGuide(
                     id,
                     required(name, "es"),
@@ -93,6 +106,8 @@ public final class ExerciseCatalogMatcher {
                     required(primary, "en"),
                     required(secondary, "es"),
                     required(secondary, "en"),
+                    primaryGroup,
+                    secondaryGroups,
                     required(equipment, "es"),
                     required(equipment, "en"),
                     required(obj, "animationAsset"),

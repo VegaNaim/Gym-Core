@@ -42,13 +42,17 @@ import com.gymcore.app.R;
 import com.gymcore.app.billing.BillingManager;
 import com.gymcore.app.billing.EntitlementsManager;
 import com.gymcore.app.data.local.BodyMeasurementEntity;
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.analytics.BodyMeasurementsSectionController;
+import com.gymcore.app.ui.analytics.MuscleAnalysisSectionController;
 import com.gymcore.app.util.BodyMeasurementAnalytics;
+import com.gymcore.app.util.WeeklyCrossSummaryEngine;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -67,13 +71,20 @@ public class AnalyticsFragment extends Fragment {
     private View layoutProAnalyticsLock;
     private View layoutWorkoutAnalyticsContent;
     private NestedScrollView scrollAnalytics;
+    private View cardMuscleAnalysis;
     private View cardBodyMeasurements;
     private TextView tvWeeklySessionsSummary;
     private TextView tvWeeklyWeightSummary;
+    private LinearLayout layoutWeeklyInsightsContainer;
+    private TextView tvWeeklyMissingData;
+    private MuscleAnalysisSectionController muscleAnalysisController;
     private BodyMeasurementsSectionController bodyMeasurementsController;
     private List<BodyMeasurementEntity> latestBodyMeasurements = new ArrayList<>();
     private List<WorkoutSessionEntity> latestFinishedSessions = new ArrayList<>();
+    private List<SetLogEntity> latestAllSetLogs = new ArrayList<>();
+    private List<MealLogEntity> latestRecentMeals = new ArrayList<>();
     private String currentUnit;
+    private String currentLengthUnit;
     private boolean isProUser;
     private AnalyticsData latestAnalyticsData;
 
@@ -99,6 +110,7 @@ public class AnalyticsFragment extends Fragment {
 
         viewModel = new ViewModelProvider(this).get(AnalyticsViewModel.class);
         currentUnit = UnitConverter.getPreferredUnit(requireContext());
+        currentLengthUnit = UnitConverter.getPreferredLengthUnit(requireContext());
 
         tvAnalyticsUnit = view.findViewById(R.id.tvAnalyticsUnit);
         tvSessionVolumeUnit = view.findViewById(R.id.tvSessionVolumeUnit);
@@ -110,17 +122,32 @@ public class AnalyticsFragment extends Fragment {
         layoutProAnalyticsLock = view.findViewById(R.id.layoutProAnalyticsLock);
         layoutWorkoutAnalyticsContent = view.findViewById(R.id.layoutWorkoutAnalyticsContent);
         scrollAnalytics = view.findViewById(R.id.scrollAnalytics);
+        cardMuscleAnalysis = view.findViewById(R.id.cardMuscleAnalysis);
         cardBodyMeasurements = view.findViewById(R.id.cardBodyMeasurements);
         tvWeeklySessionsSummary = view.findViewById(R.id.tvWeeklySessionsSummary);
         tvWeeklyWeightSummary = view.findViewById(R.id.tvWeeklyWeightSummary);
+        layoutWeeklyInsightsContainer = view.findViewById(R.id.layoutWeeklyInsightsContainer);
+        tvWeeklyMissingData = view.findViewById(R.id.tvWeeklyMissingData);
+        MaterialButton btnWeeklyGoToMuscles = view.findViewById(R.id.btnWeeklyGoToMuscles);
         MaterialButton btnWeeklyGoToMeasurements = view.findViewById(R.id.btnWeeklyGoToMeasurements);
         Button btnUnlock = view.findViewById(R.id.btnUnlockAnalytics);
         Button btnShareAnalytics = view.findViewById(R.id.btnShareAnalytics);
-        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock, btnShareAnalytics, btnWeeklyGoToMeasurements);
+        UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock, btnShareAnalytics,
+                btnWeeklyGoToMuscles, btnWeeklyGoToMeasurements);
 
+        muscleAnalysisController = new MuscleAnalysisSectionController(
+                requireContext(), getChildFragmentManager(), cardMuscleAnalysis);
         bodyMeasurementsController = new BodyMeasurementsSectionController(
                 requireContext(), viewModel, cardBodyMeasurements);
 
+        if (btnWeeklyGoToMuscles != null) {
+            btnWeeklyGoToMuscles.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                if (scrollAnalytics != null && cardMuscleAnalysis != null) {
+                    scrollAnalytics.smoothScrollTo(0, cardMuscleAnalysis.getTop());
+                }
+            });
+        }
         if (btnWeeklyGoToMeasurements != null) {
             btnWeeklyGoToMeasurements.setOnClickListener(v -> {
                 UiHelper.vibrateClick(requireContext());
@@ -143,6 +170,20 @@ public class AnalyticsFragment extends Fragment {
         });
         viewModel.getFinishedSessions().observe(getViewLifecycleOwner(), sessions -> {
             latestFinishedSessions = sessions == null ? new ArrayList<>() : sessions;
+            if (muscleAnalysisController != null) {
+                muscleAnalysisController.setData(latestFinishedSessions, latestAllSetLogs);
+            }
+            renderWeeklySummaryCard();
+        });
+        viewModel.getAllSetLogs().observe(getViewLifecycleOwner(), sets -> {
+            latestAllSetLogs = sets == null ? new ArrayList<>() : sets;
+            if (muscleAnalysisController != null) {
+                muscleAnalysisController.setData(latestFinishedSessions, latestAllSetLogs);
+            }
+            renderWeeklySummaryCard();
+        });
+        viewModel.getRecentMeals().observe(getViewLifecycleOwner(), meals -> {
+            latestRecentMeals = meals == null ? new ArrayList<>() : meals;
             renderWeeklySummaryCard();
         });
         BillingManager billingManager = BillingManager.getInstance(requireContext().getApplicationContext());
@@ -171,8 +212,11 @@ public class AnalyticsFragment extends Fragment {
         super.onResume();
         if (getContext() != null && tvAnalyticsUnit != null) {
             String preferred = UnitConverter.getPreferredUnit(requireContext());
-            if (!preferred.equals(currentUnit)) {
+            String preferredLen = UnitConverter.getPreferredLengthUnit(requireContext());
+            boolean unitChanged = !preferred.equals(currentUnit) || !preferredLen.equals(currentLengthUnit);
+            if (unitChanged) {
                 currentUnit = preferred;
+                currentLengthUnit = preferredLen;
                 tvAnalyticsUnit.setText(getString(R.string.analytics_unit_header, currentUnit));
                 if (latestAnalyticsData != null) {
                     renderAnalyticsData(latestAnalyticsData);
@@ -182,6 +226,9 @@ public class AnalyticsFragment extends Fragment {
             if (bodyMeasurementsController != null) {
                 bodyMeasurementsController.onUnitsRefreshed();
             }
+            if (muscleAnalysisController != null) {
+                muscleAnalysisController.refreshCustomMappings();
+            }
         }
     }
 
@@ -189,20 +236,13 @@ public class AnalyticsFragment extends Fragment {
         if (!isAdded() || tvWeeklySessionsSummary == null || tvWeeklyWeightSummary == null) {
             return;
         }
+        Context context = requireContext();
         long now = System.currentTimeMillis();
-        long cutoff7d = now - (7L * BodyMeasurementAnalytics.DAY_MILLIS);
-        int sessions7d = 0;
-        for (WorkoutSessionEntity s : latestFinishedSessions) {
-            if (s != null && !s.isDeleted && s.isFinished) {
-                long ts = s.startTimestamp != null && s.startTimestamp > 0L
-                        ? s.startTimestamp : s.updatedAt;
-                if (ts >= cutoff7d) {
-                    sessions7d++;
-                }
-            }
-        }
-        tvWeeklySessionsSummary.setText(sessions7d > 0
-                ? getString(R.string.weekly_summary_sessions, sessions7d)
+        WeeklyCrossSummaryEngine.WeeklyCrossReport report = WeeklyCrossSummaryEngine.evaluate(
+                latestFinishedSessions, latestAllSetLogs, latestBodyMeasurements, latestRecentMeals, now);
+
+        tvWeeklySessionsSummary.setText(report.currentSessionsCount > 0
+                ? getString(R.string.weekly_summary_sessions, report.currentSessionsCount)
                 : getString(R.string.weekly_summary_no_sessions));
 
         BodyMeasurementAnalytics.Summary bmSummary =
@@ -215,6 +255,130 @@ public class AnalyticsFragment extends Fragment {
             ));
         } else {
             tvWeeklyWeightSummary.setText(R.string.weekly_summary_no_weight);
+        }
+
+        if (layoutWeeklyInsightsContainer != null) {
+            layoutWeeklyInsightsContainer.removeAllViews();
+            if (report.insights.isEmpty()) {
+                layoutWeeklyInsightsContainer.setVisibility(View.GONE);
+            } else {
+                layoutWeeklyInsightsContainer.setVisibility(View.VISIBLE);
+                for (WeeklyCrossSummaryEngine.CrossInsight insight : report.insights) {
+                    String line = formatWeeklyInsight(insight);
+                    if (line == null || line.isEmpty()) continue;
+                    TextView tv = new TextView(context);
+                    tv.setText("• " + line);
+                    tv.setTextColor(ContextCompat.getColor(context, colorForInsight(insight.kind)));
+                    tv.setTextSize(13f);
+                    tv.setLineSpacing(0f, 1.15f);
+                    tv.setPadding(0, dp(3), 0, dp(3));
+                    layoutWeeklyInsightsContainer.addView(tv);
+                }
+            }
+        }
+
+        if (tvWeeklyMissingData != null) {
+            if (report.missingDomains.isEmpty()) {
+                tvWeeklyMissingData.setVisibility(View.GONE);
+            } else {
+                List<String> labels = new ArrayList<>(report.missingDomains.size());
+                for (WeeklyCrossSummaryEngine.MissingDomain domain : report.missingDomains) {
+                    labels.add(getString(missingDomainLabelRes(domain)));
+                }
+                tvWeeklyMissingData.setText(getString(
+                        R.string.weekly_cross_missing_prefix, String.join(", ", labels)));
+                tvWeeklyMissingData.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    @Nullable
+    private String formatWeeklyInsight(@NonNull WeeklyCrossSummaryEngine.CrossInsight insight) {
+        String lenUnit = UnitConverter.getPreferredLengthUnit(requireContext());
+        String wSuffix = UnitConverter.UNIT_LB.equals(currentUnit) ? "lb" : "kg";
+        switch (insight.kind) {
+            case RECOMP_WAIST_DOWN_STRENGTH_UP:
+                return getString(R.string.weekly_insight_recomp,
+                        UnitConverter.formatLength(insight.primaryValue, lenUnit),
+                        insight.exerciseName != null ? insight.exerciseName : "",
+                        UnitConverter.formatWeight(insight.secondaryValue, currentUnit));
+            case LEAN_GAIN_WEIGHT_UP_STRENGTH_UP:
+                return getString(R.string.weekly_insight_lean_gain,
+                        UnitConverter.formatWeight(insight.primaryValue, currentUnit),
+                        insight.exerciseName != null ? insight.exerciseName : "",
+                        UnitConverter.formatWeight(insight.secondaryValue, currentUnit));
+            case CUT_WEIGHT_DOWN_CALORIES_TRACKED:
+                return getString(R.string.weekly_insight_cut_tracked,
+                        UnitConverter.formatWeight(insight.primaryValue, currentUnit),
+                        Math.round(insight.secondaryValue));
+            case STRENGTH_PROGRESSION:
+                return getString(R.string.weekly_insight_strength_up,
+                        insight.exerciseName != null ? insight.exerciseName : "",
+                        UnitConverter.formatWeight(insight.primaryValue, currentUnit));
+            case STRENGTH_DROP:
+                return getString(R.string.weekly_insight_strength_down,
+                        insight.exerciseName != null ? insight.exerciseName : "",
+                        UnitConverter.formatWeight(insight.primaryValue, currentUnit));
+            case VOLUME_UP:
+                return getString(R.string.weekly_insight_volume_up,
+                        Math.round(insight.primaryValue),
+                        String.format(Locale.US, "%.0f %s",
+                                UnitConverter.fromStorageKg(insight.secondaryValue, currentUnit), wSuffix));
+            case VOLUME_DOWN:
+                return getString(R.string.weekly_insight_volume_down,
+                        Math.round(insight.primaryValue),
+                        String.format(Locale.US, "%.0f %s",
+                                UnitConverter.fromStorageKg(insight.secondaryValue, currentUnit), wSuffix));
+            case WAIST_DOWN:
+                return getString(R.string.weekly_insight_waist_down,
+                        UnitConverter.formatLength(insight.primaryValue, lenUnit));
+            case WAIST_UP:
+                return getString(R.string.weekly_insight_waist_up,
+                        UnitConverter.formatLength(insight.primaryValue, lenUnit));
+            case WEIGHT_TREND:
+                String sign = insight.primaryValue >= 0 ? "+" : "-";
+                return getString(R.string.weekly_insight_weight_trend,
+                        sign + UnitConverter.formatWeight(Math.abs(insight.primaryValue), currentUnit));
+            case NUTRITION_SUMMARY:
+                return getString(R.string.weekly_insight_nutrition_avg,
+                        Math.round(insight.primaryValue),
+                        Math.round(insight.secondaryValue));
+            default:
+                return null;
+        }
+    }
+
+    private static int colorForInsight(@NonNull WeeklyCrossSummaryEngine.InsightKind kind) {
+        switch (kind) {
+            case RECOMP_WAIST_DOWN_STRENGTH_UP:
+            case LEAN_GAIN_WEIGHT_UP_STRENGTH_UP:
+            case STRENGTH_PROGRESSION:
+            case VOLUME_UP:
+            case WAIST_DOWN:
+                return R.color.positive_gain;
+            case STRENGTH_DROP:
+            case WAIST_UP:
+                return R.color.accent_pro;
+            default:
+                return R.color.text_primary;
+        }
+    }
+
+    private static int missingDomainLabelRes(@NonNull WeeklyCrossSummaryEngine.MissingDomain domain) {
+        switch (domain) {
+            case TRAINING_CURRENT_WEEK:
+                return R.string.weekly_missing_training_current;
+            case TRAINING_PREVIOUS_WEEK:
+                return R.string.weekly_missing_training_previous;
+            case STRENGTH_COMPARISON:
+                return R.string.weekly_missing_strength_overlap;
+            case BODY_WEIGHT:
+                return R.string.weekly_missing_weight;
+            case WAIST:
+                return R.string.weekly_missing_waist;
+            case NUTRITION:
+            default:
+                return R.string.weekly_missing_nutrition;
         }
     }
 

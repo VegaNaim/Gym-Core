@@ -350,11 +350,20 @@ public class GymRepository {
     public static String bodyMeasurementSignature(BodyMeasurementEntity entity) {
         return entity.dateEpochMillis
                 + "|" + roundedTenth(entity.weightKg)
+                + "|" + roundedTenth(entity.neckCm)
                 + "|" + roundedTenth(entity.waistCm)
                 + "|" + roundedTenth(entity.chestCm)
                 + "|" + roundedTenth(entity.hipCm)
                 + "|" + roundedTenth(entity.armCm)
+                + "|" + roundedTenth(entity.leftArmCm)
+                + "|" + roundedTenth(entity.rightArmCm)
+                + "|" + roundedTenth(entity.leftForearmCm)
+                + "|" + roundedTenth(entity.rightForearmCm)
                 + "|" + roundedTenth(entity.thighCm)
+                + "|" + roundedTenth(entity.leftThighCm)
+                + "|" + roundedTenth(entity.rightThighCm)
+                + "|" + roundedTenth(entity.leftCalfCm)
+                + "|" + roundedTenth(entity.rightCalfCm)
                 + "|" + roundedTenth(entity.bodyFatPercent);
     }
 
@@ -409,28 +418,61 @@ public class GymRepository {
         return bodyMeasurementDao.observeActiveAll();
     }
 
-    public void addBodyMeasurement(long dateEpochMillis,
-                                   Double weightKg,
-                                   Double waistCm,
-                                   Double chestCm,
-                                   Double hipCm,
-                                   Double armCm,
-                                   Double thighCm,
-                                   Double bodyFatPercent,
-                                   String notes) {
+    public LiveData<List<SetLogEntity>> observeAllSetLogs() {
+        return setLogDao.observeAll();
+    }
+
+    public LiveData<List<MealLogEntity>> observeMealsSince(long sinceEpochMillis) {
+        return mealLogDao.observeActiveSince(sinceEpochMillis);
+    }
+
+    public static final class BodyMeasurementInput {
+        public long dateEpochMillis;
+        public Double weightKg;
+        public Double neckCm;
+        public Double waistCm;
+        public Double chestCm;
+        public Double hipCm;
+        public Double leftArmCm;
+        public Double rightArmCm;
+        public Double leftForearmCm;
+        public Double rightForearmCm;
+        public Double leftThighCm;
+        public Double rightThighCm;
+        public Double leftCalfCm;
+        public Double rightCalfCm;
+        public Double bodyFatPercent;
+        public Double navyBodyFatPercent;
+        public Double classicBodyFatPercent;
+        public String notes;
+    }
+
+    public void addBodyMeasurement(BodyMeasurementInput input) {
         BodyMeasurementEntity entity = new BodyMeasurementEntity();
-        entity.dateEpochMillis = dateEpochMillis > 0L ? dateEpochMillis : System.currentTimeMillis();
-        entity.weightKg = sanitizePositive(weightKg);
-        entity.waistCm = sanitizePositive(waistCm);
-        entity.chestCm = sanitizePositive(chestCm);
-        entity.hipCm = sanitizePositive(hipCm);
-        entity.armCm = sanitizePositive(armCm);
-        entity.thighCm = sanitizePositive(thighCm);
-        entity.bodyFatPercent = sanitizeBodyFat(bodyFatPercent);
+        entity.dateEpochMillis = input.dateEpochMillis > 0L
+                ? input.dateEpochMillis : System.currentTimeMillis();
+        entity.weightKg = sanitizePositive(input.weightKg);
+        entity.neckCm = sanitizePositive(input.neckCm);
+        entity.waistCm = sanitizePositive(input.waistCm);
+        entity.chestCm = sanitizePositive(input.chestCm);
+        entity.hipCm = sanitizePositive(input.hipCm);
+        entity.leftArmCm = sanitizePositive(input.leftArmCm);
+        entity.rightArmCm = sanitizePositive(input.rightArmCm);
+        entity.armCm = averageOrSingle(entity.leftArmCm, entity.rightArmCm);
+        entity.leftForearmCm = sanitizePositive(input.leftForearmCm);
+        entity.rightForearmCm = sanitizePositive(input.rightForearmCm);
+        entity.leftThighCm = sanitizePositive(input.leftThighCm);
+        entity.rightThighCm = sanitizePositive(input.rightThighCm);
+        entity.thighCm = averageOrSingle(entity.leftThighCm, entity.rightThighCm);
+        entity.leftCalfCm = sanitizePositive(input.leftCalfCm);
+        entity.rightCalfCm = sanitizePositive(input.rightCalfCm);
+        entity.bodyFatPercent = sanitizeBodyFat(input.bodyFatPercent);
+        entity.navyBodyFatPercent = sanitizeBodyFat(input.navyBodyFatPercent);
+        entity.classicBodyFatPercent = sanitizeBodyFat(input.classicBodyFatPercent);
         if (!entity.hasAnyMeasurement()) {
             throw new IllegalArgumentException("At least one valid measurement is required.");
         }
-        entity.notes = notes == null ? "" : notes.trim();
+        entity.notes = input.notes == null ? "" : input.notes.trim();
         entity.updatedAt = System.currentTimeMillis();
         entity.isSynced = false;
         entity.isDeleted = false;
@@ -440,35 +482,50 @@ public class GymRepository {
         });
     }
 
-    public void updateBodyMeasurement(long id,
-                                      long dateEpochMillis,
-                                      Double weightKg,
-                                      Double waistCm,
-                                      Double chestCm,
-                                      Double hipCm,
-                                      Double armCm,
-                                      Double thighCm,
-                                      Double bodyFatPercent,
-                                      String notes) {
-        Double w = sanitizePositive(weightKg);
-        Double waist = sanitizePositive(waistCm);
-        Double chest = sanitizePositive(chestCm);
-        Double hip = sanitizePositive(hipCm);
-        Double arm = sanitizePositive(armCm);
-        Double thigh = sanitizePositive(thighCm);
-        Double bf = sanitizeBodyFat(bodyFatPercent);
-        if (w == null && waist == null && chest == null && hip == null
-                && arm == null && thigh == null && bf == null) {
+    public void updateBodyMeasurement(long id, BodyMeasurementInput input) {
+        Double weight = sanitizePositive(input.weightKg);
+        Double neck = sanitizePositive(input.neckCm);
+        Double waist = sanitizePositive(input.waistCm);
+        Double chest = sanitizePositive(input.chestCm);
+        Double hip = sanitizePositive(input.hipCm);
+        Double leftArm = sanitizePositive(input.leftArmCm);
+        Double rightArm = sanitizePositive(input.rightArmCm);
+        Double avgArm = averageOrSingle(leftArm, rightArm);
+        Double leftForearm = sanitizePositive(input.leftForearmCm);
+        Double rightForearm = sanitizePositive(input.rightForearmCm);
+        Double leftThigh = sanitizePositive(input.leftThighCm);
+        Double rightThigh = sanitizePositive(input.rightThighCm);
+        Double avgThigh = averageOrSingle(leftThigh, rightThigh);
+        Double leftCalf = sanitizePositive(input.leftCalfCm);
+        Double rightCalf = sanitizePositive(input.rightCalfCm);
+        Double bf = sanitizeBodyFat(input.bodyFatPercent);
+        Double navyBf = sanitizeBodyFat(input.navyBodyFatPercent);
+        Double classicBf = sanitizeBodyFat(input.classicBodyFatPercent);
+
+        if (weight == null && neck == null && waist == null && chest == null && hip == null
+                && leftArm == null && rightArm == null && leftForearm == null && rightForearm == null
+                && leftThigh == null && rightThigh == null && leftCalf == null && rightCalf == null
+                && bf == null && navyBf == null && classicBf == null) {
             throw new IllegalArgumentException("At least one valid measurement is required.");
         }
-        long safeDate = dateEpochMillis > 0L ? dateEpochMillis : System.currentTimeMillis();
-        String cleanNotes = notes == null ? "" : notes.trim();
+        long safeDate = input.dateEpochMillis > 0L
+                ? input.dateEpochMillis : System.currentTimeMillis();
+        String cleanNotes = input.notes == null ? "" : input.notes.trim();
         writeExecutor.execute(() -> {
             bodyMeasurementDao.updateFields(
-                    id, safeDate, w, waist, chest, hip, arm, thigh, bf,
-                    cleanNotes, System.currentTimeMillis());
+                    id, safeDate, weight, neck, waist, chest, hip,
+                    avgArm, leftArm, rightArm, leftForearm, rightForearm,
+                    avgThigh, leftThigh, rightThigh, leftCalf, rightCalf,
+                    bf, navyBf, classicBf, cleanNotes, System.currentTimeMillis());
             syncManager.syncAll(null);
         });
+    }
+
+    private static Double averageOrSingle(Double left, Double right) {
+        if (left != null && right != null) {
+            return (left + right) / 2.0;
+        }
+        return left != null ? left : right;
     }
 
     public void deleteBodyMeasurement(long id) {

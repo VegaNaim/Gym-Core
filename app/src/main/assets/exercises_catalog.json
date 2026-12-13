@@ -1,5 +1,5 @@
 {
-    "version":  4,
+    "version":  5,
     "exercises":  [
                       {
                           "id":  "bench_press",
@@ -48,7 +48,12 @@
                           "tip":  {
                                       "es":  "Evita abrir los codos a 90° ni rebotar la barra sobre el esternón para proteger el manguito rotador.",
                                       "en":  "Avoid flaring elbows to 90° or bouncing the bar off your sternum to protect your rotator cuff."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "TRICEPS",
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "dumbbell_bench_press",
@@ -94,7 +99,12 @@
                           "tip":  {
                                       "es":  "No dejes caer los codos por debajo de tu movilidad cómoda de hombro; frena cuando los antebrazos sigan verticales.",
                                       "en":  "Keep forearms vertical and stop the descent within comfortable shoulder mobility."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "TRICEPS",
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "floor_press",
@@ -139,7 +149,12 @@
                           "tip":  {
                                       "es":  "Evita golpear los codos contra el suelo; controla los últimos centímetros de bajada.",
                                       "en":  "Never slam your elbows onto the floor—control the final inches of every eccentric."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "TRICEPS",
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "machine_chest_press",
@@ -185,7 +200,12 @@
                           "tip":  {
                                       "es":  "Mantén las muñecas alineadas con los antebrazos y no bloquees agresivamente los codos.",
                                       "en":  "Keep wrists straight in line with your forearms and avoid snapping your elbows into hard lockout."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "TRICEPS",
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "incline_press",
@@ -231,7 +251,12 @@
                           "tip":  {
                                       "es":  "Si el banco supera los 45°, el estímulo pasa principalmente al deltoides anterior en lugar del pecho superior.",
                                       "en":  "Avoid setting the bench steeper than 45°, which shifts tension away from the upper pecs to the front delts."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "FRONT_DELTS",
+                                                        "TRICEPS"
+                                                    ]
                       },
                       {
                           "id":  "incline_barbell_press",
@@ -276,7 +301,12 @@
                           "tip":  {
                                       "es":  "Mantén las muñecas neutras y evita despegar la cadera del asiento al empujar.",
                                       "en":  "Keep neutral wrists and keep your glutes glued to the seat throughout every rep."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "FRONT_DELTS",
+                                                        "TRICEPS"
+                                                    ]
                       },
                       {
                           "id":  "cable_fly",
@@ -325,7 +355,11 @@
                           "tip":  {
                                       "es":  "No dejes que los codos pasen muy atrás de los hombros para proteger la cápsula anterior.",
                                       "en":  "Stop the opening arc at torso level so the cable never pulls your shoulders into excessive extension."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "dumbbell_fly",
@@ -374,7 +408,11 @@
                           "tip":  {
                                       "es":  "Evita bajar las mancuernas más allá de la línea de los hombros para proteger la cápsula articular.",
                                       "en":  "Stop the stretch near shoulder level so the weight never over-extends your anterior shoulder capsule."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "pec_deck",
@@ -420,7 +458,11 @@
                           "tip":  {
                                       "es":  "Enfócate en acercar los bíceps entre sí en lugar de empujar con las manos.",
                                       "en":  "Focus on bringing your elbows/biceps together rather than pressing with your hands."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "dips",
@@ -469,7 +511,12 @@
                           "tip":  {
                                       "es":  "Respeta tu rango cómodo de hombro al bajar; forzar demasiada profundidad sobrecarga el hombro anterior.",
                                       "en":  "Only descend to comfortable shoulder depth to avoid anterior shoulder irritation."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "TRICEPS",
+                                                        "FRONT_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "push_up",
@@ -519,7 +566,13 @@
                           "tip":  {
                                       "es":  "Mantén la mirada ligeramente al frente en el suelo para conservar la columna cervical neutra.",
                                       "en":  "Gaze slightly ahead on the floor to keep your neck aligned with your spine."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CHEST",
+                          "secondaryMuscleGroups":  [
+                                                        "TRICEPS",
+                                                        "FRONT_DELTS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "lateral_raise",
@@ -567,7 +620,11 @@
                           "tip":  {
                                       "es":  "Evita balancear la cadera o subir las manos más arriba que los hombros para no sobrecargar el trapecio.",
                                       "en":  "Avoid swinging your torso or shrugging above shoulder height so tension stays on the lateral delts."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "SIDE_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK_LATS"
+                                                    ]
                       },
                       {
                           "id":  "cable_lateral_raise",
@@ -612,7 +669,11 @@
                           "tip":  {
                                       "es":  "La polea ofrece tensión desde el inicio; usa peso moderado y evita girar el tronco.",
                                       "en":  "Cables load the stretched position immediately—use controlled weight without twisting your torso."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "SIDE_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK_LATS"
+                                                    ]
                       },
                       {
                           "id":  "overhead_press",
@@ -661,7 +722,13 @@
                           "tip":  {
                                       "es":  "Si necesitas arquear la espalda baja para completar la subida, reduce ligeramente el peso.",
                                       "en":  "If you have to hyperextend your lower back to lock out, lighten the weight."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "FRONT_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "SIDE_DELTS",
+                                                        "TRICEPS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "dumbbell_shoulder_press",
@@ -711,7 +778,12 @@
                           "tip":  {
                                       "es":  "Evita abrir los codos completamente hacia atrás en línea recta para reducir estrés articular.",
                                       "en":  "Keep elbows slightly forward rather than flared straight out to protect the shoulder joint."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "FRONT_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "SIDE_DELTS",
+                                                        "TRICEPS"
+                                                    ]
                       },
                       {
                           "id":  "arnold_press",
@@ -756,7 +828,12 @@
                           "tip":  {
                                       "es":  "Realiza la rotación de forma continua y sin tirones bruscos usando cargas controladas.",
                                       "en":  "Keep the rotation smooth and fluid with moderate weight rather than jerking overhead."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "FRONT_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "SIDE_DELTS",
+                                                        "TRICEPS"
+                                                    ]
                       },
                       {
                           "id":  "face_pull",
@@ -801,7 +878,11 @@
                           "tip":  {
                                       "es":  "Prioriza la rotación externa final (puños alineados o detrás de los codos) con carga ligera.",
                                       "en":  "Use light weight and finish with wrists aligned with or behind your elbows for rotator cuff health."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "REAR_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK_LATS"
+                                                    ]
                       },
                       {
                           "id":  "rear_delt_fly",
@@ -849,7 +930,11 @@
                           "tip":  {
                                       "es":  "Evita juntar en exceso las escápulas con impulso; piensa en empujar las manos hacia las paredes laterales.",
                                       "en":  "Think about pushing your hands outward toward the walls rather than jerking with your upper traps."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "REAR_DELTS",
+                          "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK_LATS"
+                                                    ]
                       },
                       {
                           "id":  "pull_up_lat_pulldown",
@@ -899,7 +984,13 @@
                           "tip":  {
                                       "es":  "Evita estirar el cuello para cruzar la barbilla; enfócate en acercar el pecho a la barra.",
                                       "en":  "Drive your chest toward the bar instead of craning your chin upward."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "BICEPS",
+                                                        "FOREARMS",
+                                                        "REAR_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "weighted_pull_up",
@@ -944,7 +1035,13 @@
                           "tip":  {
                                       "es":  "No te dejes caer de golpe al fondo con carga extra; frena el último tramo con los dorsales.",
                                       "en":  "Never drop abruptly into the bottom with added weight—control the stretch with your lats."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "BICEPS",
+                                                        "FOREARMS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "lat_pulldown",
@@ -992,7 +1089,12 @@
                           "tip":  {
                                       "es":  "Evita jalar la barra detrás de la nuca; traccionar al frente protege tus hombros y activa mejor el dorsal.",
                                       "en":  "Always pull to the front of your upper chest rather than behind the neck to protect your shoulders."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "BICEPS",
+                                                        "REAR_DELTS"
+                                                    ]
                       },
                       {
                           "id":  "barbell_row",
@@ -1038,7 +1140,13 @@
                           "tip":  {
                                       "es":  "Piensa en tus manos como ganchos y lidera con los codos para que trabaje la espalda y no solo los bíceps.",
                                       "en":  "Treat your hands like hooks and lead with your elbows so your back drives the movement."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "REAR_DELTS",
+                                                        "BICEPS",
+                                                        "LOWER_BACK"
+                                                    ]
                       },
                       {
                           "id":  "dumbbell_bent_row",
@@ -1085,7 +1193,13 @@
                           "tip":  {
                                       "es":  "Evita impulsarte con la espalda baja; controla 2 segundos en la bajada para aislar los dorsales.",
                                       "en":  "Avoid jerking with your lower back—use a controlled 2-second eccentric to load the lats."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "REAR_DELTS",
+                                                        "BICEPS",
+                                                        "LOWER_BACK"
+                                                    ]
                       },
                       {
                           "id":  "pendlay_row",
@@ -1130,7 +1244,13 @@
                           "tip":  {
                                       "es":  "Mantén la espalda lumbar neutra en cada despegue desde el suelo.",
                                       "en":  "Reset your core brace and flat back before every pull off the floor."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "REAR_DELTS",
+                                                        "BICEPS",
+                                                        "LOWER_BACK"
+                                                    ]
                       },
                       {
                           "id":  "single_arm_dumbbell_row",
@@ -1178,7 +1298,13 @@
                           "tip":  {
                                       "es":  "Dirige la mancuerna hacia el bolsillo de la cadera en lugar de subirla recta hacia el hombro.",
                                       "en":  "Sweep the dumbbell toward your hip pocket rather than straight up to your shoulder."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "REAR_DELTS",
+                                                        "BICEPS",
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "chest_supported_row",
@@ -1226,7 +1352,12 @@
                           "tip":  {
                                       "es":  "Excelente opción para aislar la espalda sin acumular fatiga lumbar.",
                                       "en":  "Keep your sternum glued to the bench to isolate the back with zero lower-back momentum."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "REAR_DELTS",
+                                                        "BICEPS"
+                                                    ]
                       },
                       {
                           "id":  "seated_cable_row",
@@ -1276,7 +1407,13 @@
                           "tip":  {
                                       "es":  "Evita columpiar el torso hacia atrás al jalar; el movimiento nace de las escápulas y los codos.",
                                       "en":  "Avoid swinging your torso backward to pull the stack—initiate from your shoulder blades and elbows."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "secondaryMuscleGroups":  [
+                                                        "REAR_DELTS",
+                                                        "BICEPS",
+                                                        "LOWER_BACK"
+                                                    ]
                       },
                       {
                           "id":  "bicep_curl",
@@ -1326,7 +1463,11 @@
                           "tip":  {
                                       "es":  "Si notas que tu espalda se inclina atrás para subir la barra, baja el peso y controla el recorrido.",
                                       "en":  "If your torso swings backward to lift the bar, lighten the load and keep elbows anchored."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "BICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "dumbbell_bicep_curl",
@@ -1375,7 +1516,11 @@
                           "tip":  {
                                       "es":  "Mantén los hombros inmóviles para maximizar la tensión sobre el bíceps.",
                                       "en":  "Keep shoulders still and relaxed down to isolate the biceps completely."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "BICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "incline_dumbbell_curl",
@@ -1420,7 +1565,11 @@
                           "tip":  {
                                       "es":  "Usa cargas ligeramente menores al curl de pie; la posición estirada es mucho más exigente.",
                                       "en":  "Use slightly lighter dumbbells than standing curls because the stretched position is far more demanding."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "BICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "hammer_curl",
@@ -1467,7 +1616,11 @@
                           "tip":  {
                                       "es":  "Mantén el agarre neutro durante todo el recorrido para maximizar el trabajo del braquial y antebrazo.",
                                       "en":  "Maintain a strict neutral grip throughout every rep to emphasize the brachialis and forearms."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "BICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "preacher_curl",
@@ -1516,7 +1669,11 @@
                           "tip":  {
                                       "es":  "Nunca dejes caer la barra en la parte baja del banco Scott para proteger el tendón distal del bíceps.",
                                       "en":  "Never drop the weight abruptly into the bottom of a preacher curl to protect the distal bicep tendon."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "BICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "tricep_pushdown",
@@ -1566,7 +1723,11 @@
                           "tip":  {
                                       "es":  "Evita inclinar el peso de tu cuerpo sobre la cuerda; solo debe moverse la articulación del codo.",
                                       "en":  "Avoid leaning your bodyweight over the cable—strictly hinge through the elbow joint."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "TRICEPS",
+                          "secondaryMuscleGroups":  [
+
+                                                    ]
                       },
                       {
                           "id":  "overhead_tricep_extension",
@@ -1614,7 +1775,11 @@
                           "tip":  {
                                       "es":  "Mantén las costillas abajo para no arquear la zona lumbar cuando el peso baja detrás de la cabeza.",
                                       "en":  "Brace your abs to keep your ribs down and avoid overarching your lower back."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "TRICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "skullcrusher",
@@ -1662,7 +1827,11 @@
                           "tip":  {
                                       "es":  "Inclinar el húmero unos 15° atrás mantiene tensión continua y alivia presión en el codo.",
                                       "en":  "Angling your upper arms ~15° back keeps constant tension and eases elbow joint stress."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "TRICEPS",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "back_squat",
@@ -1710,7 +1879,15 @@
                           "tip":  {
                                       "es":  "Nunca dejes que las rodillas colapsen hacia adentro ni levantes los talones durante la subida.",
                                       "en":  "Keep knees tracking outward over your toes and heels planted firmly throughout every rep."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "ADDUCTORS",
+                                                        "HAMSTRINGS",
+                                                        "LOWER_BACK",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "front_squat",
@@ -1758,7 +1935,13 @@
                           "tip":  {
                                       "es":  "Mantén los codos altos en sentadilla frontal para evitar que la barra ruede hacia adelante.",
                                       "en":  "Keep elbows high during front squats so your upper back never rounds forward."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "ABS_CORE",
+                                                        "UPPER_BACK_LATS"
+                                                    ]
                       },
                       {
                           "id":  "goblet_squat",
@@ -1804,7 +1987,13 @@
                           "tip":  {
                                       "es":  "No dejes que el peso se separe del pecho; mantenerlo pegado evita tensión en la espalda baja.",
                                       "en":  "Keep the dumbbell pinned tight to your chest to avoid lower-back strain."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "ADDUCTORS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "leg_press",
@@ -1852,7 +2041,13 @@
                           "tip":  {
                                       "es":  "Nunca hiperextiendas las rodillas con cargas altas ni despegues el glúteo del respaldo al bajar.",
                                       "en":  "Never lock your knees forcefully under heavy load, and keep your pelvis anchored into the pad."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "ADDUCTORS",
+                                                        "HAMSTRINGS"
+                                                    ]
                       },
                       {
                           "id":  "lunges_bulgarian",
@@ -1899,7 +2094,13 @@
                           "tip":  {
                                       "es":  "Concentra el 80-90 % de tu peso en la pierna delantera; el banco trasero solo aporta estabilidad.",
                                       "en":  "Keep 80–90% of your weight on the front leg—the rear foot is for balance only."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "ADDUCTORS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "walking_lunges",
@@ -1949,7 +2150,13 @@
                           "tip":  {
                                       "es":  "Evita golpear la rodilla trasera contra el suelo; frena a un par de centímetros del piso.",
                                       "en":  "Control the descent and stop your back knee just above the floor instead of tapping hard."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "HAMSTRINGS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "leg_extension",
@@ -1995,7 +2202,11 @@
                           "tip":  {
                                       "es":  "Evita dar patadas explosivas al inicio para cuidar el tendón rotuliano.",
                                       "en":  "Initiate smoothly instead of kicking violently out of the bottom to protect your patellar tendon."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "QUADS",
+                          "secondaryMuscleGroups":  [
+
+                                                    ]
                       },
                       {
                           "id":  "romanian_deadlift",
@@ -2042,7 +2253,13 @@
                           "tip":  {
                                       "es":  "La profundidad la marca tu bisagra de cadera, nunca doblar la espalda para tocar el suelo.",
                                       "en":  "End range is defined by your hip hinge—never round your lower back to chase floor depth."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "HAMSTRINGS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "LOWER_BACK",
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "dumbbell_romanian_deadlift",
@@ -2088,7 +2305,14 @@
                           "tip":  {
                                       "es":  "Mantén las mancuernas rozando los muslos y espinillas; si se alejan al frente, la carga pasa a la espalda baja.",
                                       "en":  "Keep the dumbbells close to your thighs and shins—letting them drift forward overloads the lumbar spine."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "HAMSTRINGS",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES",
+                                                        "LOWER_BACK",
+                                                        "ADDUCTORS",
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "deadlift",
@@ -2133,7 +2357,15 @@
                           "tip":  {
                                       "es":  "Si notas que tu espalda baja se redondea al despegar, detén la serie y ajusta la carga.",
                                       "en":  "Never pull through a rounded lower back—reset or reduce load if spinal neutrality breaks."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "LOWER_BACK",
+                          "secondaryMuscleGroups":  [
+                                                        "HAMSTRINGS",
+                                                        "GLUTES",
+                                                        "QUADS",
+                                                        "UPPER_BACK_LATS",
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "sumo_deadlift",
@@ -2177,7 +2409,14 @@
                           "tip":  {
                                       "es":  "Mantén las espinillas lo más verticales posible en el despegue abriendo bien las rodillas.",
                                       "en":  "Keep shins near vertical off the floor by actively opening your knees over your toes."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "GLUTES",
+                          "secondaryMuscleGroups":  [
+                                                        "ADDUCTORS",
+                                                        "HAMSTRINGS",
+                                                        "QUADS",
+                                                        "LOWER_BACK"
+                                                    ]
                       },
                       {
                           "id":  "lying_leg_curl",
@@ -2224,7 +2463,11 @@
                           "tip":  {
                                       "es":  "No despegues la cadera del banco al flexionar; eso desvía tensión hacia la zona lumbar.",
                                       "en":  "Never let your hips lift off the pad during flexion—that shifts tension into your lower back."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "HAMSTRINGS",
+                          "secondaryMuscleGroups":  [
+                                                        "CALVES"
+                                                    ]
                       },
                       {
                           "id":  "seated_leg_curl",
@@ -2269,7 +2512,11 @@
                           "tip":  {
                                       "es":  "La flexión de cadera sentado estira más el isquiotibial; aprovecha un retorno lento y completo.",
                                       "en":  "Seated hip flexion pre-stretches the hamstrings—use a full, controlled eccentric on every rep."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "HAMSTRINGS",
+                          "secondaryMuscleGroups":  [
+                                                        "CALVES"
+                                                    ]
                       },
                       {
                           "id":  "hip_thrust",
@@ -2315,7 +2562,13 @@
                           "tip":  {
                                       "es":  "Realiza una ligera retroversión pélvica arriba en lugar de arquear la espalda baja.",
                                       "en":  "Tuck your pelvis slightly at the top instead of hyperextending your lumbar spine."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "GLUTES",
+                          "secondaryMuscleGroups":  [
+                                                        "HAMSTRINGS",
+                                                        "QUADS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "glute_bridge",
@@ -2360,7 +2613,12 @@
                           "tip":  {
                                       "es":  "Evita empujar con la zona lumbar; si sientes tensión atrás, acerca un poco más los pies.",
                                       "en":  "If you feel lower back strain, tuck your pelvis and keep ribs down at the top."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "GLUTES",
+                          "secondaryMuscleGroups":  [
+                                                        "HAMSTRINGS",
+                                                        "ABS_CORE"
+                                                    ]
                       },
                       {
                           "id":  "calf_raise",
@@ -2408,7 +2666,11 @@
                           "tip":  {
                                       "es":  "La pausa abajo elimina el rebote elástico del tendón de Aquiles y multiplica el estímulo real.",
                                       "en":  "Pausing at the bottom removes Achilles bounce and forces genuine calf hypertrophy."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CALVES",
+                          "secondaryMuscleGroups":  [
+
+                                                    ]
                       },
                       {
                           "id":  "seated_calf_raise",
@@ -2453,7 +2715,11 @@
                           "tip":  {
                                       "es":  "Flexionar la rodilla enfoca la carga en el sóleo; trabaja con rango completo y ritmo pausado.",
                                       "en":  "Bent knees emphasize the soleus—use full range of motion and a controlled tempo."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "CALVES",
+                          "secondaryMuscleGroups":  [
+
+                                                    ]
                       },
                       {
                           "id":  "core_plank",
@@ -2501,7 +2767,11 @@
                           "tip":  {
                                       "es":  "Detén la plancha en cuanto la zona lumbar empiece a hundirse o arquease.",
                                       "en":  "End the set as soon as your lower back begins to sag or lose neutral alignment."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "ABS_CORE",
+                          "secondaryMuscleGroups":  [
+                                                        "GLUTES"
+                                                    ]
                       },
                       {
                           "id":  "cable_crunch",
@@ -2547,7 +2817,11 @@
                           "tip":  {
                                       "es":  "El movimiento es una flexión de columna, no una bisagra de cadera; mantén glúteos quietos.",
                                       "en":  "Flex through your spine rather than hinging at your hips—keep your glutes stationary."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "ABS_CORE",
+                          "secondaryMuscleGroups":  [
+
+                                                    ]
                       },
                       {
                           "id":  "hanging_leg_raises",
@@ -2595,7 +2869,11 @@
                           "tip":  {
                                       "es":  "Enrollar la pelvis arriba es la clave para activar el recto abdominal y no solo los flexores de cadera.",
                                       "en":  "Curling your pelvis upward at the top shifts the work from hip flexors squarely into your abs."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "ABS_CORE",
+                          "secondaryMuscleGroups":  [
+                                                        "FOREARMS"
+                                                    ]
                       },
                       {
                           "id":  "ab_crunch",
@@ -2645,7 +2923,11 @@
                           "tip":  {
                                       "es":  "Evita jalar la cabeza con las manos; dirige la mirada hacia el techo en diagonal.",
                                       "en":  "Never pull on your neck—keep your gaze angled slightly upward toward the ceiling."
-                                  }
+                                  },
+                          "primaryMuscleGroup":  "ABS_CORE",
+                          "secondaryMuscleGroups":  [
+
+                                                    ]
                       }
                   ]
 }

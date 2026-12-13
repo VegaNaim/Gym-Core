@@ -31,18 +31,27 @@ public final class BodyMeasurementAnalytics {
 
     public enum Metric {
         WEIGHT,
+        NECK,
         WAIST,
         CHEST,
         HIP,
         ARM,
+        FOREARM,
         THIGH,
+        CALF,
         BODY_FAT;
+
+        public boolean isBilateral() {
+            return this == ARM || this == FOREARM || this == THIGH || this == CALF;
+        }
 
         @Nullable
         public Double extractCanonicalValue(@NonNull BodyMeasurementEntity entity) {
             switch (this) {
                 case WEIGHT:
                     return validPositive(entity.weightKg);
+                case NECK:
+                    return validPositive(entity.neckCm);
                 case WAIST:
                     return validPositive(entity.waistCm);
                 case CHEST:
@@ -50,14 +59,84 @@ public final class BodyMeasurementAnalytics {
                 case HIP:
                     return validPositive(entity.hipCm);
                 case ARM:
-                    return validPositive(entity.armCm);
+                    return averagePairOrFallback(entity.leftArmCm, entity.rightArmCm, entity.armCm);
+                case FOREARM:
+                    return averagePairOrFallback(entity.leftForearmCm, entity.rightForearmCm, null);
                 case THIGH:
-                    return validPositive(entity.thighCm);
+                    return averagePairOrFallback(entity.leftThighCm, entity.rightThighCm, entity.thighCm);
+                case CALF:
+                    return averagePairOrFallback(entity.leftCalfCm, entity.rightCalfCm, null);
                 case BODY_FAT:
-                    return validPercent(entity.bodyFatPercent);
+                    return validPercent(entity.effectiveBodyFatPercent());
                 default:
                     return null;
             }
+        }
+
+        @Nullable
+        public Double extractLeftCm(@NonNull BodyMeasurementEntity entity) {
+            switch (this) {
+                case ARM:
+                    return validPositive(entity.leftArmCm != null ? entity.leftArmCm : entity.armCm);
+                case FOREARM:
+                    return validPositive(entity.leftForearmCm);
+                case THIGH:
+                    return validPositive(entity.leftThighCm != null ? entity.leftThighCm : entity.thighCm);
+                case CALF:
+                    return validPositive(entity.leftCalfCm);
+                default:
+                    return null;
+            }
+        }
+
+        @Nullable
+        public Double extractRightCm(@NonNull BodyMeasurementEntity entity) {
+            switch (this) {
+                case ARM:
+                    return validPositive(entity.rightArmCm != null ? entity.rightArmCm : entity.armCm);
+                case FOREARM:
+                    return validPositive(entity.rightForearmCm);
+                case THIGH:
+                    return validPositive(entity.rightThighCm != null ? entity.rightThighCm : entity.thighCm);
+                case CALF:
+                    return validPositive(entity.rightCalfCm);
+                default:
+                    return null;
+            }
+        }
+    }
+
+    public static final class BilateralPoint {
+        public final long dateEpochMillis;
+        @Nullable
+        public final Double leftCm;
+        @Nullable
+        public final Double rightCm;
+
+        public BilateralPoint(long dateEpochMillis, @Nullable Double leftCm, @Nullable Double rightCm) {
+            this.dateEpochMillis = dateEpochMillis;
+            this.leftCm = leftCm;
+            this.rightCm = rightCm;
+        }
+    }
+
+    public static final class BodyFatSeriesPoint {
+        public final long dateEpochMillis;
+        @Nullable
+        public final Double manualPercent;
+        @Nullable
+        public final Double navyPercent;
+        @Nullable
+        public final Double classicPercent;
+
+        public BodyFatSeriesPoint(long dateEpochMillis,
+                                  @Nullable Double manualPercent,
+                                  @Nullable Double navyPercent,
+                                  @Nullable Double classicPercent) {
+            this.dateEpochMillis = dateEpochMillis;
+            this.manualPercent = manualPercent;
+            this.navyPercent = navyPercent;
+            this.classicPercent = classicPercent;
         }
     }
 
@@ -339,5 +418,75 @@ public final class BodyMeasurementAnalytics {
             return null;
         }
         return value;
+    }
+
+    @Nullable
+    private static Double averagePairOrFallback(@Nullable Double left,
+                                                @Nullable Double right,
+                                                @Nullable Double legacyFallback) {
+        Double l = validPositive(left);
+        Double r = validPositive(right);
+        if (l != null && r != null) {
+            return (l + r) / 2.0;
+        }
+        if (l != null) return l;
+        if (r != null) return r;
+        return validPositive(legacyFallback);
+    }
+
+    @NonNull
+    public static List<BilateralPoint> computeBilateralSeries(@Nullable List<BodyMeasurementEntity> records,
+                                                              @NonNull Metric metric,
+                                                              @NonNull TimeRange range,
+                                                              long nowEpochMillis) {
+        if (records == null || records.isEmpty() || !metric.isBilateral()) {
+            return Collections.emptyList();
+        }
+        long cutoff = range.cutoffEpochMillis(nowEpochMillis);
+        List<BodyMeasurementEntity> sorted = new ArrayList<>();
+        for (BodyMeasurementEntity e : records) {
+            if (e != null && !e.isDeleted && e.dateEpochMillis >= cutoff) {
+                if (metric.extractLeftCm(e) != null || metric.extractRightCm(e) != null) {
+                    sorted.add(e);
+                }
+            }
+        }
+        sorted.sort(Comparator.comparingLong(e -> e.dateEpochMillis));
+        List<BilateralPoint> points = new ArrayList<>(sorted.size());
+        for (BodyMeasurementEntity e : sorted) {
+            points.add(new BilateralPoint(
+                    e.dateEpochMillis, metric.extractLeftCm(e), metric.extractRightCm(e)));
+        }
+        return points;
+    }
+
+    @NonNull
+    public static List<BodyFatSeriesPoint> computeBodyFatSeries(@Nullable List<BodyMeasurementEntity> records,
+                                                                @NonNull TimeRange range,
+                                                                long nowEpochMillis) {
+        if (records == null || records.isEmpty()) {
+            return Collections.emptyList();
+        }
+        long cutoff = range.cutoffEpochMillis(nowEpochMillis);
+        List<BodyMeasurementEntity> sorted = new ArrayList<>();
+        for (BodyMeasurementEntity e : records) {
+            if (e == null || e.isDeleted || e.dateEpochMillis < cutoff) continue;
+            if (validPercent(e.bodyFatPercent) != null
+                    || validPercent(e.navyBodyFatPercent) != null
+                    || validPercent(e.classicBodyFatPercent) != null) {
+                sorted.add(e);
+            }
+        }
+        sorted.sort(Comparator.comparingLong(e -> e.dateEpochMillis));
+        List<BodyFatSeriesPoint> out = new ArrayList<>(sorted.size());
+        for (BodyMeasurementEntity e : sorted) {
+            out.add(new BodyFatSeriesPoint(
+                    e.dateEpochMillis,
+                    validPercent(e.bodyFatPercent),
+                    validPercent(e.navyBodyFatPercent),
+                    validPercent(e.classicBodyFatPercent)
+            ));
+        }
+        return out;
     }
 }

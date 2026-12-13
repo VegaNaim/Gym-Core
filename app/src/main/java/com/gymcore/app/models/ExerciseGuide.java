@@ -1,5 +1,7 @@
 package com.gymcore.app.models;
 
+import androidx.annotation.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -13,6 +15,9 @@ public final class ExerciseGuide {
     public final String primaryMuscleEn;
     public final String secondaryMusclesEs;
     public final String secondaryMusclesEn;
+    @Nullable
+    public final MuscleGroup primaryMuscleGroup;
+    public final List<MuscleGroup> secondaryMuscleGroups;
     public final String equipmentEs;
     public final String equipmentEn;
     public final String animationAsset;
@@ -29,6 +34,21 @@ public final class ExerciseGuide {
                          String animationAsset, String motionType,
                          List<String> stepsEs, List<String> stepsEn,
                          String tipEs, String tipEn) {
+        this(id, nameEs, nameEn, aliases, primaryMuscleEs, primaryMuscleEn,
+                secondaryMusclesEs, secondaryMusclesEn, null, Collections.emptyList(),
+                equipmentEs, equipmentEn, animationAsset, motionType,
+                stepsEs, stepsEn, tipEs, tipEn);
+    }
+
+    public ExerciseGuide(String id, String nameEs, String nameEn, List<String> aliases,
+                         String primaryMuscleEs, String primaryMuscleEn,
+                         String secondaryMusclesEs, String secondaryMusclesEn,
+                         @Nullable MuscleGroup primaryMuscleGroup,
+                         List<MuscleGroup> secondaryMuscleGroups,
+                         String equipmentEs, String equipmentEn,
+                         String animationAsset, String motionType,
+                         List<String> stepsEs, List<String> stepsEn,
+                         String tipEs, String tipEn) {
         this.id = id;
         this.nameEs = nameEs;
         this.nameEn = nameEn;
@@ -37,6 +57,9 @@ public final class ExerciseGuide {
         this.primaryMuscleEn = primaryMuscleEn;
         this.secondaryMusclesEs = secondaryMusclesEs;
         this.secondaryMusclesEn = secondaryMusclesEn;
+        this.primaryMuscleGroup = primaryMuscleGroup;
+        this.secondaryMuscleGroups = Collections.unmodifiableList(new ArrayList<>(
+                secondaryMuscleGroups == null ? Collections.emptyList() : secondaryMuscleGroups));
         this.equipmentEs = equipmentEs;
         this.equipmentEn = equipmentEn;
         this.animationAsset = animationAsset;

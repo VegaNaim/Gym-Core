@@ -145,6 +145,24 @@ public final class Migrations {
         }
     };
 
+    public static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            // Additive-only: bilateral limbs, neck & computed Navy/Classic body fat (zero DROP TABLE)
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN neckCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN leftArmCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN rightArmCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN leftForearmCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN rightForearmCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN leftThighCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN rightThighCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN leftCalfCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN rightCalfCm REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN navyBodyFatPercent REAL");
+            database.execSQL("ALTER TABLE body_measurements ADD COLUMN classicBodyFatPercent REAL");
+        }
+    };
+
     public static final Migration[] ALL_MIGRATIONS = new Migration[]{
             MIGRATION_3_4,
             MIGRATION_4_5,
@@ -153,7 +171,8 @@ public final class Migrations {
             MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
-            MIGRATION_10_11
+            MIGRATION_10_11,
+            MIGRATION_11_12
     };
 
     public static void seedDefaultMealGroups(@NonNull SupportSQLiteDatabase database) {

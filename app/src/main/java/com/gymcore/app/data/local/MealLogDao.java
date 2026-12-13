@@ -16,6 +16,11 @@ public interface MealLogDao {
             "ORDER BY dateEpochMillis ASC, id ASC")
     LiveData<List<MealLogEntity>> observeForDay(long startOfDay, long startOfNextDay);
 
+    @Query("SELECT * FROM meal_logs WHERE isDeleted = 0 " +
+            "AND dateEpochMillis >= :sinceEpochMillis " +
+            "ORDER BY dateEpochMillis ASC, id ASC")
+    LiveData<List<MealLogEntity>> observeActiveSince(long sinceEpochMillis);
+
     @Query("SELECT COALESCE(SUM(calories), 0) AS calories, " +
             "COALESCE(SUM(proteinGrams), 0) AS proteinGrams, " +
             "COALESCE(SUM(carbsGrams), 0) AS carbsGrams, " +

@@ -9,6 +9,8 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 
 import com.gymcore.app.data.local.BodyMeasurementEntity;
+import com.gymcore.app.data.local.MealLogEntity;
+import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.models.AnalyticsData;
@@ -16,11 +18,15 @@ import com.gymcore.app.models.AnalyticsData;
 import java.util.List;
 
 public class AnalyticsViewModel extends AndroidViewModel {
+    private static final long TWO_WEEKS_MILLIS = 15L * 24L * 60L * 60L * 1000L;
+
     private final GymRepository repository;
     private final MutableLiveData<String> period = new MutableLiveData<>("DAY");
     private final LiveData<AnalyticsData> analyticsData;
     private final LiveData<List<BodyMeasurementEntity>> bodyMeasurements;
     private final LiveData<List<WorkoutSessionEntity>> finishedSessions;
+    private final LiveData<List<SetLogEntity>> allSetLogs;
+    private final LiveData<List<MealLogEntity>> recentMeals;
 
     public AnalyticsViewModel(@NonNull Application application) {
         super(application);
@@ -28,6 +34,8 @@ public class AnalyticsViewModel extends AndroidViewModel {
         analyticsData = Transformations.switchMap(period, repository::observeAnalyticsData);
         bodyMeasurements = repository.observeBodyMeasurements();
         finishedSessions = repository.observeFinishedSessions();
+        allSetLogs = repository.observeAllSetLogs();
+        recentMeals = repository.observeMealsSince(System.currentTimeMillis() - TWO_WEEKS_MILLIS);
     }
 
     public LiveData<AnalyticsData> getAnalyticsData() {
@@ -40,6 +48,14 @@ public class AnalyticsViewModel extends AndroidViewModel {
 
     public LiveData<List<WorkoutSessionEntity>> getFinishedSessions() {
         return finishedSessions;
+    }
+
+    public LiveData<List<SetLogEntity>> getAllSetLogs() {
+        return allSetLogs;
+    }
+
+    public LiveData<List<MealLogEntity>> getRecentMeals() {
+        return recentMeals;
     }
 
     public void setPeriod(String value) {
@@ -58,31 +74,12 @@ public class AnalyticsViewModel extends AndroidViewModel {
         repository.deleteExerciseRecords(exerciseName);
     }
 
-    public void addBodyMeasurement(long dateEpochMillis,
-                                   Double weightKg,
-                                   Double waistCm,
-                                   Double chestCm,
-                                   Double hipCm,
-                                   Double armCm,
-                                   Double thighCm,
-                                   Double bodyFatPercent,
-                                   String notes) {
-        repository.addBodyMeasurement(dateEpochMillis, weightKg, waistCm, chestCm, hipCm,
-                armCm, thighCm, bodyFatPercent, notes);
+    public void addBodyMeasurement(@NonNull GymRepository.BodyMeasurementInput input) {
+        repository.addBodyMeasurement(input);
     }
 
-    public void updateBodyMeasurement(long id,
-                                      long dateEpochMillis,
-                                      Double weightKg,
-                                      Double waistCm,
-                                      Double chestCm,
-                                      Double hipCm,
-                                      Double armCm,
-                                      Double thighCm,
-                                      Double bodyFatPercent,
-                                      String notes) {
-        repository.updateBodyMeasurement(id, dateEpochMillis, weightKg, waistCm, chestCm, hipCm,
-                armCm, thighCm, bodyFatPercent, notes);
+    public void updateBodyMeasurement(long id, @NonNull GymRepository.BodyMeasurementInput input) {
+        repository.updateBodyMeasurement(id, input);
     }
 
     public void deleteBodyMeasurement(long id) {

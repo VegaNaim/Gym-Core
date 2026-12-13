@@ -21,10 +21,12 @@ import com.github.mikephil.charting.data.Entry;
 import com.github.mikephil.charting.data.LineData;
 import com.github.mikephil.charting.data.LineDataSet;
 import com.github.mikephil.charting.formatter.ValueFormatter;
+import com.github.mikephil.charting.interfaces.datasets.ILineDataSet;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.AnalyticsViewModel;
 import com.gymcore.app.R;
 import com.gymcore.app.data.local.BodyMeasurementEntity;
+import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.util.BodyMeasurementAnalytics;
 import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -39,10 +41,13 @@ import java.util.Locale;
 
 /**
  * Self-contained UI controller managing the Body Measurements card inside AnalyticsFragment:
- * - Unit-aware KPI summary (current weight, 7-day moving average, waist, body fat %)
- * - Interactive range chips (7D, 30D, 3M, 1Y, All) and metric chips
- * - MPAndroidChart LineChart with dual series for Weight (daily actual + smoothed 7-day moving average)
- * - Recent history cards with tap-to-edit and delete with confirmation
+ * - Unit-aware KPI summary (current weight, 7-day moving average, waist / % body fat)
+ * - Interactive range chips (7D, 30D, 3M, 1Y, All) and 10 metric chips including bilateral limbs & neck
+ * - MPAndroidChart LineChart supporting:
+ *     * Weight: daily actual + 7-day calendar moving average
+ *     * Bilateral limbs (Arm, Forearm, Thigh, Calf): dual Left vs Right lines + Δ symmetry badge
+ *     * Body Fat %: Manual + U.S. Navy SEAL + Classical Deurenberg series
+ * - Recent history cards with bilateral pairs, both body-fat formulas, tap-to-edit, and delete
  */
 public final class BodyMeasurementsSectionController {
 
@@ -55,6 +60,8 @@ public final class BodyMeasurementsSectionController {
     private final LinearLayout layoutKpiStrip;
     private final LinearLayout layoutRangeChips;
     private final LinearLayout layoutMetricChips;
+    @Nullable
+    private final TextView tvChartMetaBanner;
     private final LineChart chartBodyMeasurement;
     private final TextView tvChartEmptyHint;
     private final TextView tvEmptyMeasurements;
@@ -82,6 +89,7 @@ public final class BodyMeasurementsSectionController {
         layoutKpiStrip = sectionRoot.findViewById(R.id.layoutBodyKpiStrip);
         layoutRangeChips = sectionRoot.findViewById(R.id.layoutBodyRangeChips);
         layoutMetricChips = sectionRoot.findViewById(R.id.layoutBodyMetricChips);
+        tvChartMetaBanner = sectionRoot.findViewById(R.id.tvBodyChartMetaBanner);
         chartBodyMeasurement = sectionRoot.findViewById(R.id.chartBodyMeasurement);
         tvChartEmptyHint = sectionRoot.findViewById(R.id.tvBodyChartEmptyHint);
         tvEmptyMeasurements = sectionRoot.findViewById(R.id.tvBodyMeasurementsEmpty);
@@ -178,17 +186,17 @@ public final class BodyMeasurementsSectionController {
                 ma7Text,
                 R.color.accent_analytics,
                 true));
-        if (summary.latestWaistCm != null || summary.latestBodyFatPercent == null) {
-            layoutKpiStrip.addView(createKpiCard(
-                    context.getString(R.string.body_measurements_kpi_waist),
-                    waistText,
-                    R.color.accent_nutrition,
-                    false));
-        } else {
+        if (summary.latestBodyFatPercent != null && summary.latestWaistCm == null) {
             layoutKpiStrip.addView(createKpiCard(
                     context.getString(R.string.body_measurements_kpi_body_fat),
                     String.format(Locale.US, "%.1f %%", summary.latestBodyFatPercent),
                     R.color.accent_pro,
+                    false));
+        } else {
+            layoutKpiStrip.addView(createKpiCard(
+                    context.getString(R.string.body_measurements_kpi_waist),
+                    waistText,
+                    R.color.accent_nutrition,
                     false));
         }
     }
@@ -230,8 +238,7 @@ public final class BodyMeasurementsSectionController {
 
     private void renderRangeChips() {
         layoutRangeChips.removeAllViews();
-        BodyMeasurementAnalytics.TimeRange[] ranges = BodyMeasurementAnalytics.TimeRange.values();
-        for (BodyMeasurementAnalytics.TimeRange range : ranges) {
+        for (BodyMeasurementAnalytics.TimeRange range : BodyMeasurementAnalytics.TimeRange.values()) {
             boolean active = range == selectedRange;
             MaterialButton chip = createChip(context.getString(rangeLabelRes(range)), active);
             chip.setOnClickListener(v -> {
@@ -260,9 +267,224 @@ public final class BodyMeasurementsSectionController {
     }
 
     private void renderChart() {
-        List<BodyMeasurementAnalytics.SeriesPoint> series = BodyMeasurementAnalytics.computeSeries(
-                allRecords, selectedMetric, selectedRange, System.currentTimeMillis());
+        configureBaseChartAppearance();
+        long now = System.currentTimeMillis();
 
+        if (selectedMetric.isBilateral()) {
+            renderBilateralChart(now);
+            return;
+        }
+        if (selectedMetric == BodyMeasurementAnalytics.Metric.BODY_FAT) {
+            renderBodyFatChart(now);
+            return;
+        }
+
+        hideMetaBanner();
+        List<BodyMeasurementAnalytics.SeriesPoint> series = BodyMeasurementAnalytics.computeSeries(
+                allRecords, selectedMetric, selectedRange, now);
+        if (series.size() < 2) {
+            showEmptyChartState();
+            return;
+        }
+        showChartVisible();
+
+        SimpleDateFormat dateFmt = new SimpleDateFormat("dd/MM", Locale.getDefault());
+        List<String> xLabels = new ArrayList<>(series.size());
+        List<Entry> dailyEntries = new ArrayList<>(series.size());
+        List<Entry> ma7Entries = new ArrayList<>(series.size());
+
+        for (int i = 0; i < series.size(); i++) {
+            BodyMeasurementAnalytics.SeriesPoint pt = series.get(i);
+            xLabels.add(dateFmt.format(new Date(pt.dateEpochMillis)));
+            dailyEntries.add(new Entry(i, (float) toDisplayValue(pt.value, selectedMetric)));
+            if (selectedMetric == BodyMeasurementAnalytics.Metric.WEIGHT && pt.movingAverage7d != null) {
+                ma7Entries.add(new Entry(i, (float) toDisplayValue(pt.movingAverage7d, selectedMetric)));
+            }
+        }
+        bindXAxisLabels(xLabels);
+
+        String unitSuffix = displayUnitSuffix(selectedMetric);
+        if (selectedMetric == BodyMeasurementAnalytics.Metric.WEIGHT && ma7Entries.size() >= 2) {
+            int rawColor = ColorUtils.setAlphaComponent(
+                    ContextCompat.getColor(context, R.color.accent_workout), 170);
+            int ma7Color = ContextCompat.getColor(context, R.color.accent_analytics);
+
+            LineDataSet rawSet = new LineDataSet(dailyEntries,
+                    context.getString(R.string.body_measurements_legend_daily, unitSuffix));
+            rawSet.setColor(rawColor);
+            rawSet.setLineWidth(1.5f);
+            rawSet.enableDashedLine(10f, 6f, 0f);
+            rawSet.setDrawCircles(true);
+            rawSet.setCircleRadius(3.5f);
+            rawSet.setCircleColor(ContextCompat.getColor(context, R.color.accent_workout));
+            rawSet.setDrawCircleHole(false);
+            rawSet.setDrawValues(false);
+
+            LineDataSet ma7Set = new LineDataSet(ma7Entries,
+                    context.getString(R.string.body_measurements_legend_ma7, unitSuffix));
+            ma7Set.setColor(ma7Color);
+            ma7Set.setLineWidth(2.8f);
+            ma7Set.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+            ma7Set.setCubicIntensity(0.18f);
+            ma7Set.setDrawCircles(false);
+            ma7Set.setDrawValues(false);
+
+            chartBodyMeasurement.setData(new LineData(rawSet, ma7Set));
+        } else {
+            int lineColor = ContextCompat.getColor(context, R.color.accent_nutrition);
+            LineDataSet metricSet = createStyledLine(dailyEntries,
+                    context.getString(metricLabelRes(selectedMetric)) + " (" + unitSuffix + ")",
+                    lineColor, false);
+            chartBodyMeasurement.setData(new LineData(metricSet));
+        }
+
+        chartBodyMeasurement.animateX(500, Easing.EaseInOutCubic);
+        chartBodyMeasurement.invalidate();
+    }
+
+    private void renderBilateralChart(long now) {
+        List<BodyMeasurementAnalytics.BilateralPoint> points =
+                BodyMeasurementAnalytics.computeBilateralSeries(allRecords, selectedMetric, selectedRange, now);
+
+        // Show latest Left vs Right comparison badge even if there is only 1 record!
+        if (!points.isEmpty()) {
+            BodyMeasurementAnalytics.BilateralPoint latest = points.get(points.size() - 1);
+            if (latest.leftCm != null && latest.rightCm != null) {
+                double diffCm = Math.abs(latest.leftCm - latest.rightCm);
+                showMetaBanner(context.getString(
+                        R.string.body_measurements_bilateral_delta_banner,
+                        UnitConverter.formatLength(latest.leftCm, lengthUnit),
+                        UnitConverter.formatLength(latest.rightCm, lengthUnit),
+                        UnitConverter.formatLength(diffCm, lengthUnit)));
+            } else {
+                hideMetaBanner();
+            }
+        } else {
+            hideMetaBanner();
+        }
+
+        if (points.size() < 2) {
+            showEmptyChartState();
+            return;
+        }
+        showChartVisible();
+
+        SimpleDateFormat dateFmt = new SimpleDateFormat("dd/MM", Locale.getDefault());
+        List<String> xLabels = new ArrayList<>(points.size());
+        List<Entry> leftEntries = new ArrayList<>();
+        List<Entry> rightEntries = new ArrayList<>();
+
+        for (int i = 0; i < points.size(); i++) {
+            BodyMeasurementAnalytics.BilateralPoint pt = points.get(i);
+            xLabels.add(dateFmt.format(new Date(pt.dateEpochMillis)));
+            if (pt.leftCm != null) {
+                leftEntries.add(new Entry(i, (float) UnitConverter.fromStorageCm(pt.leftCm, lengthUnit)));
+            }
+            if (pt.rightCm != null) {
+                rightEntries.add(new Entry(i, (float) UnitConverter.fromStorageCm(pt.rightCm, lengthUnit)));
+            }
+        }
+        bindXAxisLabels(xLabels);
+
+        String unitSuffix = displayUnitSuffix(selectedMetric);
+        List<ILineDataSet> dataSets = new ArrayList<>();
+        if (!leftEntries.isEmpty()) {
+            dataSets.add(createStyledLine(leftEntries,
+                    context.getString(R.string.body_measurements_legend_left, unitSuffix),
+                    ContextCompat.getColor(context, R.color.accent_analytics), false));
+        }
+        if (!rightEntries.isEmpty()) {
+            dataSets.add(createStyledLine(rightEntries,
+                    context.getString(R.string.body_measurements_legend_right, unitSuffix),
+                    ContextCompat.getColor(context, R.color.accent_nutrition), true));
+        }
+        if (dataSets.isEmpty()) {
+            showEmptyChartState();
+            return;
+        }
+        chartBodyMeasurement.setData(new LineData(dataSets));
+        chartBodyMeasurement.animateX(500, Easing.EaseInOutCubic);
+        chartBodyMeasurement.invalidate();
+    }
+
+    private void renderBodyFatChart(long now) {
+        List<BodyMeasurementAnalytics.BodyFatSeriesPoint> points =
+                BodyMeasurementAnalytics.computeBodyFatSeries(allRecords, selectedRange, now);
+
+        if (!points.isEmpty()) {
+            BodyMeasurementAnalytics.BodyFatSeriesPoint latest = points.get(points.size() - 1);
+            List<String> badges = new ArrayList<>();
+            if (latest.navyPercent != null) {
+                badges.add(context.getString(R.string.body_fat_short_navy, latest.navyPercent));
+            }
+            if (latest.classicPercent != null) {
+                badges.add(context.getString(R.string.body_fat_short_classic, latest.classicPercent));
+            }
+            if (latest.manualPercent != null) {
+                badges.add(context.getString(R.string.body_fat_short_manual, latest.manualPercent));
+            }
+            if (!badges.isEmpty()) {
+                showMetaBanner(String.join("  ·  ", badges));
+            } else {
+                hideMetaBanner();
+            }
+        } else {
+            hideMetaBanner();
+        }
+
+        if (points.size() < 2) {
+            showEmptyChartState();
+            return;
+        }
+        showChartVisible();
+
+        SimpleDateFormat dateFmt = new SimpleDateFormat("dd/MM", Locale.getDefault());
+        List<String> xLabels = new ArrayList<>(points.size());
+        List<Entry> manualEntries = new ArrayList<>();
+        List<Entry> navyEntries = new ArrayList<>();
+        List<Entry> classicEntries = new ArrayList<>();
+
+        for (int i = 0; i < points.size(); i++) {
+            BodyMeasurementAnalytics.BodyFatSeriesPoint pt = points.get(i);
+            xLabels.add(dateFmt.format(new Date(pt.dateEpochMillis)));
+            if (pt.manualPercent != null) {
+                manualEntries.add(new Entry(i, pt.manualPercent.floatValue()));
+            }
+            if (pt.navyPercent != null) {
+                navyEntries.add(new Entry(i, pt.navyPercent.floatValue()));
+            }
+            if (pt.classicPercent != null) {
+                classicEntries.add(new Entry(i, pt.classicPercent.floatValue()));
+            }
+        }
+        bindXAxisLabels(xLabels);
+
+        List<ILineDataSet> dataSets = new ArrayList<>();
+        if (navyEntries.size() >= 2) {
+            dataSets.add(createStyledLine(navyEntries,
+                    context.getString(R.string.body_fat_legend_navy),
+                    ContextCompat.getColor(context, R.color.accent_analytics), false));
+        }
+        if (classicEntries.size() >= 2) {
+            dataSets.add(createStyledLine(classicEntries,
+                    context.getString(R.string.body_fat_legend_classic),
+                    ContextCompat.getColor(context, R.color.accent_nutrition), true));
+        }
+        if (manualEntries.size() >= 2) {
+            dataSets.add(createStyledLine(manualEntries,
+                    context.getString(R.string.body_fat_legend_manual),
+                    ContextCompat.getColor(context, R.color.accent_pro), false));
+        }
+        if (dataSets.isEmpty()) {
+            showEmptyChartState();
+            return;
+        }
+        chartBodyMeasurement.setData(new LineData(dataSets));
+        chartBodyMeasurement.animateX(500, Easing.EaseInOutCubic);
+        chartBodyMeasurement.invalidate();
+    }
+
+    private void configureBaseChartAppearance() {
         int labelColor = ContextCompat.getColor(context, R.color.text_secondary);
         chartBodyMeasurement.setDescription(null);
         chartBodyMeasurement.setDrawGridBackground(false);
@@ -299,31 +521,10 @@ public final class BodyMeasurementsSectionController {
         legend.setTextSize(10.5f);
         legend.setForm(Legend.LegendForm.CIRCLE);
         chartBodyMeasurement.setExtraOffsets(8f, 6f, 10f, 10f);
+    }
 
-        if (series.size() < 2) {
-            chartBodyMeasurement.clear();
-            chartBodyMeasurement.setVisibility(View.GONE);
-            tvChartEmptyHint.setVisibility(allRecords.isEmpty() ? View.GONE : View.VISIBLE);
-            return;
-        }
-
-        chartBodyMeasurement.setVisibility(View.VISIBLE);
-        tvChartEmptyHint.setVisibility(View.GONE);
-
-        SimpleDateFormat dateFmt = new SimpleDateFormat("dd/MM", Locale.getDefault());
-        List<String> xLabels = new ArrayList<>(series.size());
-        List<Entry> dailyEntries = new ArrayList<>(series.size());
-        List<Entry> ma7Entries = new ArrayList<>(series.size());
-
-        for (int i = 0; i < series.size(); i++) {
-            BodyMeasurementAnalytics.SeriesPoint pt = series.get(i);
-            xLabels.add(dateFmt.format(new Date(pt.dateEpochMillis)));
-            dailyEntries.add(new Entry(i, (float) toDisplayValue(pt.value, selectedMetric)));
-            if (selectedMetric == BodyMeasurementAnalytics.Metric.WEIGHT && pt.movingAverage7d != null) {
-                ma7Entries.add(new Entry(i, (float) toDisplayValue(pt.movingAverage7d, selectedMetric)));
-            }
-        }
-
+    private void bindXAxisLabels(@NonNull List<String> xLabels) {
+        XAxis xAxis = chartBodyMeasurement.getXAxis();
         xAxis.setLabelCount(Math.max(2, Math.min(xLabels.size(), 5)), false);
         xAxis.setValueFormatter(new ValueFormatter() {
             @Override
@@ -332,55 +533,49 @@ public final class BodyMeasurementsSectionController {
                 return idx >= 0 && idx < xLabels.size() ? xLabels.get(idx) : "";
             }
         });
+    }
 
-        String unitSuffix = displayUnitSuffix(selectedMetric);
-        if (selectedMetric == BodyMeasurementAnalytics.Metric.WEIGHT && ma7Entries.size() >= 2) {
-            int rawColor = ColorUtils.setAlphaComponent(
-                    ContextCompat.getColor(context, R.color.accent_workout), 170);
-            int ma7Color = ContextCompat.getColor(context, R.color.accent_analytics);
-
-            LineDataSet rawSet = new LineDataSet(dailyEntries,
-                    context.getString(R.string.body_measurements_legend_daily, unitSuffix));
-            rawSet.setColor(rawColor);
-            rawSet.setLineWidth(1.5f);
-            rawSet.enableDashedLine(10f, 6f, 0f);
-            rawSet.setDrawCircles(true);
-            rawSet.setCircleRadius(3.5f);
-            rawSet.setCircleColor(ContextCompat.getColor(context, R.color.accent_workout));
-            rawSet.setDrawCircleHole(false);
-            rawSet.setDrawValues(false);
-
-            LineDataSet ma7Set = new LineDataSet(ma7Entries,
-                    context.getString(R.string.body_measurements_legend_ma7, unitSuffix));
-            ma7Set.setColor(ma7Color);
-            ma7Set.setLineWidth(2.8f);
-            ma7Set.setMode(LineDataSet.Mode.CUBIC_BEZIER);
-            ma7Set.setCubicIntensity(0.18f);
-            ma7Set.setDrawCircles(false);
-            ma7Set.setDrawValues(false);
-
-            chartBodyMeasurement.setData(new LineData(rawSet, ma7Set));
+    private LineDataSet createStyledLine(@NonNull List<Entry> entries, @NonNull String label,
+                                         int color, boolean dashed) {
+        LineDataSet ds = new LineDataSet(entries, label);
+        ds.setColor(color);
+        ds.setLineWidth(2.3f);
+        if (dashed) {
+            ds.enableDashedLine(10f, 5f, 0f);
         } else {
-            int lineColor = selectedMetric == BodyMeasurementAnalytics.Metric.BODY_FAT
-                    ? ContextCompat.getColor(context, R.color.accent_pro)
-                    : ContextCompat.getColor(context, R.color.accent_nutrition);
-            LineDataSet metricSet = new LineDataSet(dailyEntries,
-                    context.getString(metricLabelRes(selectedMetric)) + " (" + unitSuffix + ")");
-            metricSet.setColor(lineColor);
-            metricSet.setLineWidth(2.4f);
-            metricSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
-            metricSet.setCubicIntensity(0.18f);
-            metricSet.setDrawCircles(true);
-            metricSet.setCircleRadius(3.8f);
-            metricSet.setCircleColor(lineColor);
-            metricSet.setDrawCircleHole(false);
-            metricSet.setDrawValues(false);
-
-            chartBodyMeasurement.setData(new LineData(metricSet));
+            ds.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+            ds.setCubicIntensity(0.18f);
         }
+        ds.setDrawCircles(true);
+        ds.setCircleRadius(3.6f);
+        ds.setCircleColor(color);
+        ds.setDrawCircleHole(false);
+        ds.setDrawValues(false);
+        return ds;
+    }
 
-        chartBodyMeasurement.animateX(550, Easing.EaseInOutCubic);
-        chartBodyMeasurement.invalidate();
+    private void showEmptyChartState() {
+        chartBodyMeasurement.clear();
+        chartBodyMeasurement.setVisibility(View.GONE);
+        tvChartEmptyHint.setVisibility(allRecords.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void showChartVisible() {
+        chartBodyMeasurement.setVisibility(View.VISIBLE);
+        tvChartEmptyHint.setVisibility(View.GONE);
+    }
+
+    private void showMetaBanner(@NonNull String text) {
+        if (tvChartMetaBanner != null) {
+            tvChartMetaBanner.setText(text);
+            tvChartMetaBanner.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void hideMetaBanner() {
+        if (tvChartMetaBanner != null) {
+            tvChartMetaBanner.setVisibility(View.GONE);
+        }
     }
 
     private void renderHistory() {
@@ -397,8 +592,7 @@ public final class BodyMeasurementsSectionController {
                 : Math.min(allRecords.size(), COLLAPSED_HISTORY_LIMIT);
 
         for (int i = 0; i < limit; i++) {
-            BodyMeasurementEntity entry = allRecords.get(i);
-            layoutHistoryContainer.addView(createHistoryRowCard(entry));
+            layoutHistoryContainer.addView(createHistoryRowCard(allRecords.get(i)));
         }
 
         if (allRecords.size() > COLLAPSED_HISTORY_LIMIT) {
@@ -453,6 +647,10 @@ public final class BodyMeasurementsSectionController {
             parts.add(context.getString(R.string.body_measurements_metric_weight)
                     + ": " + UnitConverter.formatWeight(entry.weightKg, weightUnit));
         }
+        if (entry.neckCm != null) {
+            parts.add(context.getString(R.string.body_measurements_metric_neck)
+                    + ": " + UnitConverter.formatLength(entry.neckCm, lengthUnit));
+        }
         if (entry.waistCm != null) {
             parts.add(context.getString(R.string.body_measurements_metric_waist)
                     + ": " + UnitConverter.formatLength(entry.waistCm, lengthUnit));
@@ -465,17 +663,23 @@ public final class BodyMeasurementsSectionController {
             parts.add(context.getString(R.string.body_measurements_metric_hip)
                     + ": " + UnitConverter.formatLength(entry.hipCm, lengthUnit));
         }
-        if (entry.armCm != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_arm)
-                    + ": " + UnitConverter.formatLength(entry.armCm, lengthUnit));
+        appendBilateralPart(parts, R.string.body_measurements_metric_arm,
+                entry.leftArmCm, entry.rightArmCm, entry.armCm);
+        appendBilateralPart(parts, R.string.body_measurements_metric_forearm,
+                entry.leftForearmCm, entry.rightForearmCm, null);
+        appendBilateralPart(parts, R.string.body_measurements_metric_thigh,
+                entry.leftThighCm, entry.rightThighCm, entry.thighCm);
+        appendBilateralPart(parts, R.string.body_measurements_metric_calf,
+                entry.leftCalfCm, entry.rightCalfCm, null);
+
+        if (entry.navyBodyFatPercent != null) {
+            parts.add(context.getString(R.string.body_fat_short_navy, entry.navyBodyFatPercent));
         }
-        if (entry.thighCm != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_thigh)
-                    + ": " + UnitConverter.formatLength(entry.thighCm, lengthUnit));
+        if (entry.classicBodyFatPercent != null) {
+            parts.add(context.getString(R.string.body_fat_short_classic, entry.classicBodyFatPercent));
         }
         if (entry.bodyFatPercent != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_body_fat)
-                    + ": " + String.format(Locale.US, "%.1f %%", entry.bodyFatPercent));
+            parts.add(context.getString(R.string.body_fat_short_manual, entry.bodyFatPercent));
         }
 
         TextView tvMetrics = new TextView(context);
@@ -499,6 +703,26 @@ public final class BodyMeasurementsSectionController {
         return row;
     }
 
+    private void appendBilateralPart(@NonNull List<String> parts, int labelRes,
+                                     @Nullable Double leftCm, @Nullable Double rightCm,
+                                     @Nullable Double legacyCm) {
+        String label = context.getString(labelRes);
+        if (leftCm != null && rightCm != null) {
+            String leftLbl = context.getString(R.string.body_measurements_abbr_left);
+            String rightLbl = context.getString(R.string.body_measurements_abbr_right);
+            parts.add(label + ": " + leftLbl + " " + UnitConverter.formatLength(leftCm, lengthUnit)
+                    + " / " + rightLbl + " " + UnitConverter.formatLength(rightCm, lengthUnit));
+        } else if (leftCm != null) {
+            parts.add(label + " (" + context.getString(R.string.body_measurements_abbr_left) + "): "
+                    + UnitConverter.formatLength(leftCm, lengthUnit));
+        } else if (rightCm != null) {
+            parts.add(label + " (" + context.getString(R.string.body_measurements_abbr_right) + "): "
+                    + UnitConverter.formatLength(rightCm, lengthUnit));
+        } else if (legacyCm != null) {
+            parts.add(label + ": " + UnitConverter.formatLength(legacyCm, lengthUnit));
+        }
+    }
+
     private void openEditorDialog(@Nullable BodyMeasurementEntity existing) {
         BodyMeasurementEditorDialog.show(
                 context,
@@ -512,22 +736,12 @@ public final class BodyMeasurementsSectionController {
                 },
                 new BodyMeasurementEditorDialog.Callback() {
                     @Override
-                    public void onSave(long dateEpochMillis,
-                                       @Nullable Double weightKg,
-                                       @Nullable Double waistCm,
-                                       @Nullable Double chestCm,
-                                       @Nullable Double hipCm,
-                                       @Nullable Double armCm,
-                                       @Nullable Double thighCm,
-                                       @Nullable Double bodyFatPercent,
-                                       @NonNull String notes) {
+                    public void onSave(@NonNull GymRepository.BodyMeasurementInput input) {
                         if (existing == null) {
-                            viewModel.addBodyMeasurement(dateEpochMillis, weightKg, waistCm,
-                                    chestCm, hipCm, armCm, thighCm, bodyFatPercent, notes);
+                            viewModel.addBodyMeasurement(input);
                             UiHelper.showToast(context, context.getString(R.string.body_measurements_saved_toast));
                         } else {
-                            viewModel.updateBodyMeasurement(existing.id, dateEpochMillis, weightKg,
-                                    waistCm, chestCm, hipCm, armCm, thighCm, bodyFatPercent, notes);
+                            viewModel.updateBodyMeasurement(existing.id, input);
                             UiHelper.showToast(context, context.getString(R.string.body_measurements_updated_toast));
                         }
                     }
@@ -613,6 +827,8 @@ public final class BodyMeasurementsSectionController {
         switch (metric) {
             case WEIGHT:
                 return R.string.body_measurements_metric_weight;
+            case NECK:
+                return R.string.body_measurements_metric_neck;
             case WAIST:
                 return R.string.body_measurements_metric_waist;
             case CHEST:
@@ -621,8 +837,12 @@ public final class BodyMeasurementsSectionController {
                 return R.string.body_measurements_metric_hip;
             case ARM:
                 return R.string.body_measurements_metric_arm;
+            case FOREARM:
+                return R.string.body_measurements_metric_forearm;
             case THIGH:
                 return R.string.body_measurements_metric_thigh;
+            case CALF:
+                return R.string.body_measurements_metric_calf;
             case BODY_FAT:
             default:
                 return R.string.body_measurements_metric_body_fat;

@@ -35,12 +35,23 @@ public interface BodyMeasurementDao {
     @Query("UPDATE body_measurements SET " +
             "dateEpochMillis = :dateEpochMillis, " +
             "weightKg = :weightKg, " +
+            "neckCm = :neckCm, " +
             "waistCm = :waistCm, " +
             "chestCm = :chestCm, " +
             "hipCm = :hipCm, " +
             "armCm = :armCm, " +
+            "leftArmCm = :leftArmCm, " +
+            "rightArmCm = :rightArmCm, " +
+            "leftForearmCm = :leftForearmCm, " +
+            "rightForearmCm = :rightForearmCm, " +
             "thighCm = :thighCm, " +
+            "leftThighCm = :leftThighCm, " +
+            "rightThighCm = :rightThighCm, " +
+            "leftCalfCm = :leftCalfCm, " +
+            "rightCalfCm = :rightCalfCm, " +
             "bodyFatPercent = :bodyFatPercent, " +
+            "navyBodyFatPercent = :navyBodyFatPercent, " +
+            "classicBodyFatPercent = :classicBodyFatPercent, " +
             "notes = :notes, " +
             "updatedAt = :updatedAt, " +
             "isSynced = 0 " +
@@ -48,12 +59,23 @@ public interface BodyMeasurementDao {
     void updateFields(long id,
                       long dateEpochMillis,
                       Double weightKg,
+                      Double neckCm,
                       Double waistCm,
                       Double chestCm,
                       Double hipCm,
                       Double armCm,
+                      Double leftArmCm,
+                      Double rightArmCm,
+                      Double leftForearmCm,
+                      Double rightForearmCm,
                       Double thighCm,
+                      Double leftThighCm,
+                      Double rightThighCm,
+                      Double leftCalfCm,
+                      Double rightCalfCm,
                       Double bodyFatPercent,
+                      Double navyBodyFatPercent,
+                      Double classicBodyFatPercent,
                       String notes,
                       long updatedAt);
 

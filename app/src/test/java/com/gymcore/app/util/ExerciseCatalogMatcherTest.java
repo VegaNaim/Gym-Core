@@ -102,6 +102,14 @@ public class ExerciseCatalogMatcherTest {
             assertFalse(guide.getLocalizedTip(false).isEmpty());
             assertFalse(guide.getLocalizedTip(true).isEmpty());
 
+            // v5 normalized canonical muscle group verification
+            assertNotNull("Missing normalized primaryMuscleGroup on " + guide.id,
+                    guide.primaryMuscleGroup);
+            assertNotNull("secondaryMuscleGroups must not be null on " + guide.id,
+                    guide.secondaryMuscleGroups);
+            assertFalse("secondaryMuscleGroups must not duplicate primary on " + guide.id,
+                    guide.secondaryMuscleGroups.contains(guide.primaryMuscleGroup));
+
             MovementType parsedMotion = MovementType.fromMotionType(guide.motionType);
             assertNotNull("Invalid motionType '" + guide.motionType + "' on " + guide.id, parsedMotion);
             assertTrue("Exercise must not use GENERIC_DUMBBELL fallback: " + guide.id,

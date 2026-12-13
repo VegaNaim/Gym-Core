@@ -21,12 +21,15 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.gymcore.app.R;
 import com.gymcore.app.models.ExerciseGuide;
+import com.gymcore.app.models.MuscleGroup;
 import com.gymcore.app.ui.view.ExerciseVectorMotionView;
 import com.gymcore.app.util.ExerciseCatalogMatcher;
+import com.gymcore.app.util.ExerciseMuscleResolver;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -128,10 +131,27 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
                     ? getString(R.string.guide_generic_title) : queryName);
             tvSubtitle.setText(R.string.guide_generic_subtitle);
             tvSubtitle.setVisibility(View.VISIBLE);
-            tvPrimary.setText(getString(R.string.guide_primary_muscle,
-                    getString(R.string.guide_generic_primary)));
-            tvSecondary.setText(getString(R.string.guide_secondary_muscles,
-                    getString(R.string.guide_generic_secondary)));
+            ExerciseMuscleResolver.ResolvedMuscles customMuscles =
+                    ExerciseMuscleResolver.resolve(context, queryName);
+            if (customMuscles != null) {
+                tvPrimary.setText(getString(R.string.guide_primary_muscle,
+                        getString(customMuscles.primary.labelRes)));
+                if (customMuscles.secondary.isEmpty()) {
+                    tvSecondary.setText(getString(R.string.guide_secondary_muscles, "—"));
+                } else {
+                    List<String> secLabels = new ArrayList<>();
+                    for (MuscleGroup g : customMuscles.secondary) {
+                        secLabels.add(getString(g.labelRes));
+                    }
+                    tvSecondary.setText(getString(R.string.guide_secondary_muscles,
+                            String.join(", ", secLabels)));
+                }
+            } else {
+                tvPrimary.setText(getString(R.string.guide_primary_muscle,
+                        getString(R.string.guide_generic_primary)));
+                tvSecondary.setText(getString(R.string.guide_secondary_muscles,
+                        getString(R.string.guide_generic_secondary)));
+            }
             tvEquipment.setText(getString(R.string.guide_equipment,
                     getString(R.string.guide_generic_equipment)));
             animAsset = FALLBACK_ANIMATION;

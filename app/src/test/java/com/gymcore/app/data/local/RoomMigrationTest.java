@@ -35,7 +35,7 @@ import java.util.Set;
 public class RoomMigrationTest {
 
     @Test
-    public void migratesCompleteChainFromVersion3ToVersion11WithoutDataLossOrDropTable() throws Exception {
+    public void migratesCompleteChainFromVersion3ToVersion12WithoutDataLossOrDropTable() throws Exception {
         try (Connection conn = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             List<String> executedSqlLog = new ArrayList<>();
             SupportSQLiteDatabase db = createSqliteProxy(conn, executedSqlLog);
@@ -92,6 +92,13 @@ public class RoomMigrationTest {
             // 4c. Execute v10 -> v11 (body_measurements additive table)
             Migrations.MIGRATION_10_11.migrate(db);
 
+            // Seed pre-existing v11 body measurement (with armCm & thighCm) before migrating to v12
+            exec(conn, "INSERT INTO body_measurements (uuid, dateEpochMillis, weightKg, waistCm, armCm, thighCm, updatedAt) " +
+                    "VALUES ('bm-v11-legacy', 1735500000000, 78.2, 83.5, 38.5, 59.0, 1735500001000)");
+
+            // 4d. Execute v11 -> v12 (bilateral limbs, neck & Navy/Classic body fat additive columns)
+            Migrations.MIGRATION_11_12.migrate(db);
+
             // 5. Verify ZERO DROP TABLE statements anywhere in the migration chain
             assertFalse("Expected migration SQL statements to be recorded", executedSqlLog.isEmpty());
             for (String sql : executedSqlLog) {
@@ -100,15 +107,15 @@ public class RoomMigrationTest {
                         upper.contains("DROP TABLE"));
             }
 
-            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> 5 -> 6 -> 7 -> 8 -> 9 -> 10 -> 11)
-            assertEquals(8, Migrations.ALL_MIGRATIONS.length);
+            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 11 -> 12)
+            assertEquals(9, Migrations.ALL_MIGRATIONS.length);
             int expectedVersion = 3;
             for (Migration m : Migrations.ALL_MIGRATIONS) {
                 assertEquals(expectedVersion, m.startVersion);
                 assertEquals(expectedVersion + 1, m.endVersion);
                 expectedVersion++;
             }
-            assertEquals(11, expectedVersion);
+            assertEquals(12, expectedVersion);
 
             // 7. Verify 100% data preservation of v3 routines -> v9
             String routineUuid;
@@ -205,7 +212,10 @@ public class RoomMigrationTest {
                     "id", "uuid", "name", "sortOrder", "updatedAt", "isDeleted", "isSynced"));
             assertColumnsPresent(conn, "body_measurements", Arrays.asList(
                     "id", "uuid", "dateEpochMillis", "weightKg", "waistCm", "chestCm",
-                    "hipCm", "armCm", "thighCm", "bodyFatPercent", "notes", "updatedAt",
+                    "hipCm", "armCm", "thighCm", "neckCm", "leftArmCm", "rightArmCm",
+                    "leftForearmCm", "rightForearmCm", "leftThighCm", "rightThighCm",
+                    "leftCalfCm", "rightCalfCm", "bodyFatPercent", "navyBodyFatPercent",
+                    "classicBodyFatPercent", "notes", "updatedAt",
                     "serverUpdatedAt", "isSynced", "isDeleted"));
 
             // 12b. Verify exact types, NOT NULL flags, and Room default values on v9-v11 columns
@@ -230,7 +240,18 @@ public class RoomMigrationTest {
             assertColumnSpec(conn, "body_measurements", "hipCm", "REAL", false, null);
             assertColumnSpec(conn, "body_measurements", "armCm", "REAL", false, null);
             assertColumnSpec(conn, "body_measurements", "thighCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "neckCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "leftArmCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "rightArmCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "leftForearmCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "rightForearmCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "leftThighCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "rightThighCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "leftCalfCm", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "rightCalfCm", "REAL", false, null);
             assertColumnSpec(conn, "body_measurements", "bodyFatPercent", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "navyBodyFatPercent", "REAL", false, null);
+            assertColumnSpec(conn, "body_measurements", "classicBodyFatPercent", "REAL", false, null);
             assertColumnSpec(conn, "body_measurements", "notes", "TEXT", true, "''");
             assertColumnSpec(conn, "body_measurements", "updatedAt", "INTEGER", true, null);
             assertColumnSpec(conn, "body_measurements", "serverUpdatedAt", "INTEGER", true, "0");
@@ -246,13 +267,26 @@ public class RoomMigrationTest {
             assertUniqueIndexPresent(conn, "body_measurements", "index_body_measurements_uuid");
             assertIndexPresent(conn, "body_measurements", "index_body_measurements_date");
 
-            // 14. Verify inserting a partial body_measurement row succeeds with defaults
-            exec(conn, "INSERT INTO body_measurements (uuid, dateEpochMillis, weightKg, updatedAt) " +
-                    "VALUES ('bm-mig-1', 1736000000000, 77.4, 1736000001000)");
+            // 14. Verify v11 body_measurement row preserved intact AND v12 bilateral + Navy/Classic writes succeed
             try (Statement st = conn.createStatement();
-                 ResultSet rs = st.executeQuery("SELECT * FROM body_measurements WHERE uuid = 'bm-mig-1'")) {
+                 ResultSet rs = st.executeQuery("SELECT * FROM body_measurements WHERE uuid = 'bm-v11-legacy'")) {
+                assertTrue("Pre-existing v11 body measurement lost!", rs.next());
+                assertEquals(78.2, rs.getDouble("weightKg"), 0.001);
+                assertEquals(38.5, rs.getDouble("armCm"), 0.001);
+                assertEquals(59.0, rs.getDouble("thighCm"), 0.001);
+            }
+            exec(conn, "INSERT INTO body_measurements (uuid, dateEpochMillis, weightKg, neckCm, " +
+                    "leftArmCm, rightArmCm, navyBodyFatPercent, classicBodyFatPercent, updatedAt) " +
+                    "VALUES ('bm-mig-v12', 1736000000000, 77.4, 39.2, 38.1, 38.5, 15.8, 17.4, 1736000001000)");
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT * FROM body_measurements WHERE uuid = 'bm-mig-v12'")) {
                 assertTrue(rs.next());
                 assertEquals(77.4, rs.getDouble("weightKg"), 0.001);
+                assertEquals(39.2, rs.getDouble("neckCm"), 0.001);
+                assertEquals(38.1, rs.getDouble("leftArmCm"), 0.001);
+                assertEquals(38.5, rs.getDouble("rightArmCm"), 0.001);
+                assertEquals(15.8, rs.getDouble("navyBodyFatPercent"), 0.001);
+                assertEquals(17.4, rs.getDouble("classicBodyFatPercent"), 0.001);
                 assertEquals("", rs.getString("notes"));
                 assertEquals(0L, rs.getLong("serverUpdatedAt"));
                 assertEquals(0, rs.getInt("isSynced"));

@@ -40,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class BackupManager {
-    public static final int SCHEMA_VERSION = 4;
+    public static final int SCHEMA_VERSION = 5;
     private static final String CSV_HEADER =
             "fecha,rutina,ejercicio,serie,tipo_serie,peso_kg,repeticiones,volumen_kg,notas";
     private static final String MEALS_CSV_HEADER =
@@ -60,10 +60,12 @@ public final class BackupManager {
         EXECUTOR.execute(() -> {
             try {
                 GymRepository.BackupSnapshot snapshot = repository.getBackupSnapshot();
+                Map<String, CustomExerciseMuscleStore.MuscleAssignment> customMuscles =
+                        CustomExerciseMuscleStore.loadAll(application);
                 try (OutputStream stream = openOutput(destination);
                      BufferedWriter writer = new BufferedWriter(
                              new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
-                    writer.write(serializeJson(snapshot));
+                    writer.write(serializeJson(snapshot, customMuscles));
                 }
                 postResult(listener, new Summary(
                         snapshot.routines.size(), snapshot.sessions.size(),
@@ -105,6 +107,8 @@ public final class BackupManager {
                 }
                 GymRepository.BackupSnapshot backup = parseJson(json.toString());
                 repository.importBackup(backup);
+                CustomExerciseMuscleStore.mergeAll(
+                        application, parseCustomExerciseMuscles(json.toString()));
                 postResult(listener, new Summary(
                         backup.routines.size(), backup.sessions.size(),
                         backup.meals.size(), backup.bodyMeasurements.size()), null);
@@ -115,6 +119,13 @@ public final class BackupManager {
     }
 
     public static String serializeJson(GymRepository.BackupSnapshot snapshot) throws JSONException {
+        return serializeJson(snapshot, null);
+    }
+
+    public static String serializeJson(
+            GymRepository.BackupSnapshot snapshot,
+            Map<String, CustomExerciseMuscleStore.MuscleAssignment> customExerciseMuscles
+    ) throws JSONException {
         JSONObject root = new JSONObject();
         root.put("schemaVersion", SCHEMA_VERSION);
         root.put("exportedAt", System.currentTimeMillis());
@@ -217,12 +228,23 @@ public final class BackupManager {
                 item.put("uuid", bm.uuid);
                 item.put("dateEpochMillis", bm.dateEpochMillis);
                 item.put("weightKg", nullable(bm.weightKg));
+                item.put("neckCm", nullable(bm.neckCm));
                 item.put("waistCm", nullable(bm.waistCm));
                 item.put("chestCm", nullable(bm.chestCm));
                 item.put("hipCm", nullable(bm.hipCm));
                 item.put("armCm", nullable(bm.armCm));
+                item.put("leftArmCm", nullable(bm.leftArmCm));
+                item.put("rightArmCm", nullable(bm.rightArmCm));
+                item.put("leftForearmCm", nullable(bm.leftForearmCm));
+                item.put("rightForearmCm", nullable(bm.rightForearmCm));
                 item.put("thighCm", nullable(bm.thighCm));
+                item.put("leftThighCm", nullable(bm.leftThighCm));
+                item.put("rightThighCm", nullable(bm.rightThighCm));
+                item.put("leftCalfCm", nullable(bm.leftCalfCm));
+                item.put("rightCalfCm", nullable(bm.rightCalfCm));
                 item.put("bodyFatPercent", nullable(bm.bodyFatPercent));
+                item.put("navyBodyFatPercent", nullable(bm.navyBodyFatPercent));
+                item.put("classicBodyFatPercent", nullable(bm.classicBodyFatPercent));
                 item.put("notes", text(bm.notes));
                 item.put("updatedAt", bm.updatedAt);
                 item.put("isDeleted", bm.isDeleted);
@@ -230,6 +252,10 @@ public final class BackupManager {
             }
         }
         root.put("bodyMeasurements", bodyMeasurements);
+        if (customExerciseMuscles != null && !customExerciseMuscles.isEmpty()) {
+            root.put("customExerciseMuscles",
+                    new JSONObject(CustomExerciseMuscleStore.toJson(customExerciseMuscles)));
+        }
         return root.toString(2);
     }
 
@@ -346,12 +372,23 @@ public final class BackupManager {
                 bm.uuid = requiredString(item, "uuid");
                 bm.dateEpochMillis = item.getLong("dateEpochMillis");
                 bm.weightKg = nullablePositiveDouble(item, "weightKg");
+                bm.neckCm = nullablePositiveDouble(item, "neckCm");
                 bm.waistCm = nullablePositiveDouble(item, "waistCm");
                 bm.chestCm = nullablePositiveDouble(item, "chestCm");
                 bm.hipCm = nullablePositiveDouble(item, "hipCm");
                 bm.armCm = nullablePositiveDouble(item, "armCm");
+                bm.leftArmCm = nullablePositiveDouble(item, "leftArmCm");
+                bm.rightArmCm = nullablePositiveDouble(item, "rightArmCm");
+                bm.leftForearmCm = nullablePositiveDouble(item, "leftForearmCm");
+                bm.rightForearmCm = nullablePositiveDouble(item, "rightForearmCm");
                 bm.thighCm = nullablePositiveDouble(item, "thighCm");
+                bm.leftThighCm = nullablePositiveDouble(item, "leftThighCm");
+                bm.rightThighCm = nullablePositiveDouble(item, "rightThighCm");
+                bm.leftCalfCm = nullablePositiveDouble(item, "leftCalfCm");
+                bm.rightCalfCm = nullablePositiveDouble(item, "rightCalfCm");
                 bm.bodyFatPercent = nullableBodyFatDouble(item, "bodyFatPercent");
+                bm.navyBodyFatPercent = nullableBodyFatDouble(item, "navyBodyFatPercent");
+                bm.classicBodyFatPercent = nullableBodyFatDouble(item, "classicBodyFatPercent");
                 bm.notes = item.optString("notes", "");
                 bm.updatedAt = item.optLong("updatedAt", bm.dateEpochMillis);
                 bm.isDeleted = item.optBoolean("isDeleted", false);
@@ -362,6 +399,20 @@ public final class BackupManager {
         }
         return new GymRepository.BackupSnapshot(
                 routines, sessions, sets, meals, mealGroups, bodyMeasurements);
+    }
+
+    public static Map<String, CustomExerciseMuscleStore.MuscleAssignment> parseCustomExerciseMuscles(
+            String json) {
+        try {
+            JSONObject root = new JSONObject(json);
+            JSONObject mapObj = root.optJSONObject("customExerciseMuscles");
+            if (mapObj == null) {
+                return java.util.Collections.emptyMap();
+            }
+            return CustomExerciseMuscleStore.parseJson(mapObj.toString());
+        } catch (JSONException ignored) {
+            return java.util.Collections.emptyMap();
+        }
     }
 
     public static String serializeCsv(GymRepository.BackupSnapshot snapshot) {

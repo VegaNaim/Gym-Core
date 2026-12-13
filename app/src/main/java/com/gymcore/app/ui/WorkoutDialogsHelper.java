@@ -31,10 +31,16 @@ import androidx.core.content.ContextCompat;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
 import com.gymcore.app.data.local.SetType;
+import com.gymcore.app.models.MuscleGroup;
+import com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog;
+import com.gymcore.app.util.CustomExerciseMuscleStore;
+import com.gymcore.app.util.ExerciseMuscleResolver;
 import com.gymcore.app.util.PlateCalculator;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -326,8 +332,82 @@ public final class WorkoutDialogsHelper {
         restInputRow.addView(etRest);
         restInputRow.addView(btnPickRest);
 
+        // Normalized muscle group assignment row (auto-detects catalog match or lets user pick for custom exercises)
+        final MuscleGroup[] chosenPrimary = {null};
+        final List<MuscleGroup> chosenSecondary = new ArrayList<>();
+
+        TextView tvMuscleStatus = new TextView(activity);
+        tvMuscleStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_secondary));
+        tvMuscleStatus.setTextSize(12f);
+        tvMuscleStatus.setLineSpacing(0f, 1.15f);
+        tvMuscleStatus.setPadding(dp(activity, 2), dp(activity, 10), dp(activity, 2), dp(activity, 4));
+        tvMuscleStatus.setText(R.string.custom_muscle_picker_auto_hint);
+
+        MaterialButton btnPickMuscles = new MaterialButton(activity);
+        btnPickMuscles.setAllCaps(false);
+        btnPickMuscles.setText(R.string.custom_muscle_picker_button);
+        btnPickMuscles.setTextSize(12.5f);
+        btnPickMuscles.setInsetTop(0);
+        btnPickMuscles.setInsetBottom(0);
+        btnPickMuscles.setCornerRadius(dp(activity, 10));
+        btnPickMuscles.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+        btnPickMuscles.setTextColor(ContextCompat.getColor(activity, R.color.accent_analytics));
+        btnPickMuscles.setStrokeColorResource(R.color.accent_analytics);
+        btnPickMuscles.setStrokeWidth(dp(activity, 1));
+        btnPickMuscles.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 38)));
+
+        Runnable refreshMuscleLabel = () -> {
+            String candidate = etExercise.getText() == null ? "" : etExercise.getText().toString().trim();
+            if (chosenPrimary[0] != null) {
+                tvMuscleStatus.setText(formatMuscleSummary(activity, chosenPrimary[0], chosenSecondary));
+                return;
+            }
+            if (candidate.isEmpty()) {
+                tvMuscleStatus.setText(R.string.custom_muscle_picker_auto_hint);
+                return;
+            }
+            ExerciseMuscleResolver.ResolvedMuscles resolved =
+                    ExerciseMuscleResolver.resolve(activity, candidate);
+            if (resolved != null) {
+                tvMuscleStatus.setText(formatMuscleSummary(activity, resolved.primary, resolved.secondary));
+            } else {
+                tvMuscleStatus.setText(R.string.custom_muscle_picker_unmapped_hint);
+            }
+        };
+
+        etExercise.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshMuscleLabel.run();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+
+        btnPickMuscles.setOnClickListener(v -> {
+            UiHelper.vibrateClick(activity);
+            String candidate = etExercise.getText() == null ? "" : etExercise.getText().toString().trim();
+            String labelForPicker = candidate.isEmpty()
+                    ? activity.getString(R.string.dialog_new_exercise_title) : candidate;
+            CustomExerciseMusclePickerDialog.show(activity, labelForPicker, (primary, secondary) -> {
+                chosenPrimary[0] = primary;
+                chosenSecondary.clear();
+                chosenSecondary.addAll(secondary);
+                refreshMuscleLabel.run();
+            });
+        });
+
         container.addView(etExercise);
         container.addView(restInputRow);
+        container.addView(tvMuscleStatus);
+        container.addView(btnPickMuscles);
         builder.setView(container);
 
         builder.setPositiveButton(R.string.common_add, (dialog, which) -> {
@@ -336,11 +416,33 @@ public final class WorkoutDialogsHelper {
             int sec = WorkoutTimerController.parseRestToSeconds(etRest.getText().toString(), 90);
             String formattedRest = WorkoutTimerController.formatRestSecondsMmSs(sec);
             if (!name.isEmpty()) {
+                if (chosenPrimary[0] != null) {
+                    CustomExerciseMuscleStore.save(
+                            activity, name, chosenPrimary[0], chosenSecondary);
+                }
                 onAdded.accept(name, formattedRest);
             }
         });
         builder.setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(activity));
         builder.show();
+    }
+
+    @NonNull
+    private static String formatMuscleSummary(@NonNull Context context,
+                                              @NonNull MuscleGroup primary,
+                                              @NonNull List<MuscleGroup> secondary) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(context.getString(R.string.custom_muscle_picker_selected_prefix))
+                .append(" ")
+                .append(context.getString(primary.labelRes));
+        if (!secondary.isEmpty()) {
+            List<String> secLabels = new ArrayList<>(secondary.size());
+            for (MuscleGroup g : secondary) {
+                secLabels.add(context.getString(g.labelRes));
+            }
+            sb.append("  ·  ").append(String.join(", ", secLabels));
+        }
+        return sb.toString();
     }
 
     public static void showEditNameDialog(@NonNull Activity activity,

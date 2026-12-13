@@ -10,12 +10,14 @@ import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.repository.GymRepository;
+import com.gymcore.app.models.MuscleGroup;
 
 import org.json.JSONObject;
 import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -26,9 +28,16 @@ public class BackupManagerTest {
     public void jsonExportAndImportPreserveTrainingRecordsMealsAndStableIdentities() throws Exception {
         GymRepository.BackupSnapshot original = snapshotWithMeals();
 
-        String json = BackupManager.serializeJson(original);
+        Map<String, CustomExerciseMuscleStore.MuscleAssignment> customMuscles = Collections.singletonMap(
+                "mi press custom",
+                new CustomExerciseMuscleStore.MuscleAssignment(
+                        "mi press custom", "Mi Press Custom",
+                        MuscleGroup.CHEST, Collections.singletonList(MuscleGroup.TRICEPS)));
+        String json = BackupManager.serializeJson(original, customMuscles);
         GymRepository.BackupSnapshot imported = BackupManager.parseJson(json);
         GymRepository.BackupSnapshot importedAgain = BackupManager.parseJson(json);
+        Map<String, CustomExerciseMuscleStore.MuscleAssignment> importedCustomMuscles =
+                BackupManager.parseCustomExerciseMuscles(json);
 
         RoutineEntity routineWithNewUuid = new RoutineEntity();
         routineWithNewUuid.name = imported.routines.get(0).name;
@@ -87,16 +96,43 @@ public class BackupManagerTest {
         BodyMeasurementEntity importedBm = imported.bodyMeasurements.get(0);
         assertEquals("bm-uuid", importedBm.uuid);
         assertEquals(79.5, importedBm.weightKg, 0.001);
+        assertEquals(39.0, importedBm.neckCm, 0.001);
         assertEquals(83.0, importedBm.waistCm, 0.001);
+        assertEquals(38.2, importedBm.leftArmCm, 0.001);
+        assertEquals(38.6, importedBm.rightArmCm, 0.001);
+        assertEquals(30.1, importedBm.leftForearmCm, 0.001);
+        assertEquals(30.4, importedBm.rightForearmCm, 0.001);
+        assertEquals(58.0, importedBm.leftThighCm, 0.001);
+        assertEquals(58.5, importedBm.rightThighCm, 0.001);
+        assertEquals(37.5, importedBm.leftCalfCm, 0.001);
+        assertEquals(37.8, importedBm.rightCalfCm, 0.001);
         assertEquals(15.2, importedBm.bodyFatPercent, 0.001);
+        assertEquals(15.9, importedBm.navyBodyFatPercent, 0.001);
+        assertEquals(17.1, importedBm.classicBodyFatPercent, 0.001);
         assertEquals("En ayunas", importedBm.notes);
+        assertEquals(5, new JSONObject(json).getInt("schemaVersion"));
+        assertTrue(importedCustomMuscles.containsKey("mi press custom"));
+        assertEquals(MuscleGroup.CHEST, importedCustomMuscles.get("mi press custom").primary);
+        assertEquals(Collections.singletonList(MuscleGroup.TRICEPS),
+                importedCustomMuscles.get("mi press custom").secondary);
 
         BodyMeasurementEntity bmWithNewUuid = new BodyMeasurementEntity();
         bmWithNewUuid.uuid = "restored-bm-uuid";
         bmWithNewUuid.dateEpochMillis = importedBm.dateEpochMillis;
         bmWithNewUuid.weightKg = importedBm.weightKg;
+        bmWithNewUuid.neckCm = importedBm.neckCm;
         bmWithNewUuid.waistCm = importedBm.waistCm;
+        bmWithNewUuid.leftArmCm = importedBm.leftArmCm;
+        bmWithNewUuid.rightArmCm = importedBm.rightArmCm;
+        bmWithNewUuid.leftForearmCm = importedBm.leftForearmCm;
+        bmWithNewUuid.rightForearmCm = importedBm.rightForearmCm;
+        bmWithNewUuid.leftThighCm = importedBm.leftThighCm;
+        bmWithNewUuid.rightThighCm = importedBm.rightThighCm;
+        bmWithNewUuid.leftCalfCm = importedBm.leftCalfCm;
+        bmWithNewUuid.rightCalfCm = importedBm.rightCalfCm;
         bmWithNewUuid.bodyFatPercent = importedBm.bodyFatPercent;
+        bmWithNewUuid.navyBodyFatPercent = importedBm.navyBodyFatPercent;
+        bmWithNewUuid.classicBodyFatPercent = importedBm.classicBodyFatPercent;
 
         assertTrue(BackupManager.sameBodyMeasurementSignature(
                 importedBm, importedAgain.bodyMeasurements.get(0)));
@@ -217,8 +253,19 @@ public class BackupManagerTest {
         bm.uuid = "bm-uuid";
         bm.dateEpochMillis = 1_700_000_800_000L;
         bm.weightKg = 79.5;
+        bm.neckCm = 39.0;
         bm.waistCm = 83.0;
+        bm.leftArmCm = 38.2;
+        bm.rightArmCm = 38.6;
+        bm.leftForearmCm = 30.1;
+        bm.rightForearmCm = 30.4;
+        bm.leftThighCm = 58.0;
+        bm.rightThighCm = 58.5;
+        bm.leftCalfCm = 37.5;
+        bm.rightCalfCm = 37.8;
         bm.bodyFatPercent = 15.2;
+        bm.navyBodyFatPercent = 15.9;
+        bm.classicBodyFatPercent = 17.1;
         bm.notes = "En ayunas";
         bm.updatedAt = 6789L;
         bm.isDeleted = false;

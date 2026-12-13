@@ -70,7 +70,7 @@
                 android:textSize="12.5sp" />
         </LinearLayout>
 
-        <!-- Resumen rápido de últimos 7 días con acceso directo a Medidas Corporales -->
+        <!-- Resumen semanal cruzado (determinista, sin IA, 100 % honesto con datos faltantes) -->
         <LinearLayout
             android:id="@+id/cardWeeklySummary"
             android:layout_width="match_parent"
@@ -87,7 +87,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/weekly_summary_title"
                 android:textColor="@color/accent_analytics"
-                android:textSize="15sp"
+                android:textSize="15.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -108,25 +108,194 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnWeeklyGoToMeasurements"
+            <!-- Observaciones deterministas cruzadas -->
+            <LinearLayout
+                android:id="@+id/layoutWeeklyInsightsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
+            <!-- Aviso honesto de variables sin datos suficientes -->
+            <TextView
+                android:id="@+id/tvWeeklyMissingData"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input_rounded"
+                android:lineSpacingMultiplier="1.15"
+                android:padding="11dp"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="42dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="@string/weekly_summary_open_measurements"
-                android:textAllCaps="false"
-                android:textColor="@color/accent_analytics"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnWeeklyGoToMuscles"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="42dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/weekly_summary_open_muscles"
+                    android:textAllCaps="false"
+                    android:textColor="@color/btn_secondary_text"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/btn_secondary_bg"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/btn_secondary_stroke"
+                    app:strokeWidth="1dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnWeeklyGoToMeasurements"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="42dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/weekly_summary_open_measurements"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent_analytics"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/btn_secondary_bg"
+                    app:cornerRadius="12dp"
+                    app:strokeColor="@color/accent_analytics"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Sección de Músculos Trabajados, Mapa Anatómico y Series Efectivas (siempre accesible) -->
+        <LinearLayout
+            android:id="@+id/cardMuscleAnalysis"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_card_rounded"
+            android:elevation="2dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/muscle_analysis_title"
+                android:textColor="@color/text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:lineSpacingMultiplier="1.15"
+                android:text="@string/muscle_analysis_rule_note"
+                android:textColor="@color/text_secondary"
+                android:textSize="12.5sp" />
+
+            <!-- Rango temporal (7D, 30D, 3M, Todo) -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:clipToPadding="false"
+                android:paddingEnd="18dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layoutMuscleRangeChips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Mapa anatómico interactivo Frente y Espalda -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="290dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_input_rounded"
+                android:padding="6dp">
+
+                <com.gymcore.app.ui.view.BodyMuscleMapView
+                    android:id="@+id/viewBodyMuscleMap"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+
+            <!-- Estado vacío útil -->
+            <TextView
+                android:id="@+id/tvMuscleAnalysisEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_input_rounded"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.15"
+                android:padding="14dp"
+                android:text="@string/muscle_analysis_empty"
+                android:textColor="@color/text_secondary"
                 android:textSize="13sp"
-                android:textStyle="bold"
-                app:backgroundTint="@color/btn_secondary_bg"
-                app:cornerRadius="12dp"
-                app:strokeColor="@color/accent_analytics"
-                app:strokeWidth="1dp" />
+                android:visibility="gone" />
+
+            <!-- Gráfica de series efectivas por grupo muscular -->
+            <com.github.mikephil.charting.charts.HorizontalBarChart
+                android:id="@+id/chartMuscleEffectiveSets"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="12dp"
+                android:visibility="gone" />
+
+            <!-- Ejercicios personalizados sin grupo asignado -->
+            <LinearLayout
+                android:id="@+id/layoutMuscleUnmappedBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_input_rounded"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingMultiplier="1.15"
+                    android:text="@string/muscle_analysis_unmapped_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:clipToPadding="false"
+                    android:paddingEnd="12dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/layoutMuscleUnmappedChips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Sección de Progreso de Entrenamiento -->
@@ -400,6 +569,24 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+
+            <!-- Banner de comparativa Izquierda/Derecha (Δ) o fórmulas Navy/Clásica -->
+            <TextView
+                android:id="@+id/tvBodyChartMetaBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input_rounded"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.15"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="8dp"
+                android:textColor="@color/text_primary"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <!-- Gráfica interactiva con promedio móvil de 7 días para Peso -->
             <com.github.mikephil.charting.charts.LineChart

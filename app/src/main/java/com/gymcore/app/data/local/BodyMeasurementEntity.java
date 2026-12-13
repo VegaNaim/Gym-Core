@@ -11,8 +11,9 @@ import java.util.UUID;
 
 /**
  * Canonical body measurement record stored always in metric units (kg and cm).
- * Individual measurement fields are nullable so users can log only weight, only waist,
- * or a full set of measurements at any timestamp.
+ * Individual measurement fields are nullable so users can log any subset of metrics.
+ * Preserves v11 {@code armCm} / {@code thighCm} alongside v12 bilateral &amp; neck columns
+ * and computed U.S. Navy / Classic (Deurenberg) body fat estimates.
  */
 @Entity(
         tableName = "body_measurements",
@@ -48,17 +49,66 @@ public class BodyMeasurementEntity {
     @ColumnInfo(name = "hipCm")
     public Double hipCm;
 
+    /** Legacy v11 arm average (kept synced when bilateral arms are recorded). */
     @Nullable
     @ColumnInfo(name = "armCm")
     public Double armCm;
 
+    /** Legacy v11 thigh average (kept synced when bilateral thighs are recorded). */
     @Nullable
     @ColumnInfo(name = "thighCm")
     public Double thighCm;
 
+    /** Optional user-entered manual body fat %. */
     @Nullable
     @ColumnInfo(name = "bodyFatPercent")
     public Double bodyFatPercent;
+
+    // --- Additive v12 bilateral, neck and computed body fat columns ---
+
+    @Nullable
+    @ColumnInfo(name = "neckCm")
+    public Double neckCm;
+
+    @Nullable
+    @ColumnInfo(name = "leftArmCm")
+    public Double leftArmCm;
+
+    @Nullable
+    @ColumnInfo(name = "rightArmCm")
+    public Double rightArmCm;
+
+    @Nullable
+    @ColumnInfo(name = "leftForearmCm")
+    public Double leftForearmCm;
+
+    @Nullable
+    @ColumnInfo(name = "rightForearmCm")
+    public Double rightForearmCm;
+
+    @Nullable
+    @ColumnInfo(name = "leftThighCm")
+    public Double leftThighCm;
+
+    @Nullable
+    @ColumnInfo(name = "rightThighCm")
+    public Double rightThighCm;
+
+    @Nullable
+    @ColumnInfo(name = "leftCalfCm")
+    public Double leftCalfCm;
+
+    @Nullable
+    @ColumnInfo(name = "rightCalfCm")
+    public Double rightCalfCm;
+
+    @Nullable
+    @ColumnInfo(name = "navyBodyFatPercent")
+    public Double navyBodyFatPercent;
+
+    @Nullable
+    @ColumnInfo(name = "classicBodyFatPercent")
+    public Double classicBodyFatPercent;
 
     @NonNull
     @ColumnInfo(name = "notes", defaultValue = "''")
@@ -83,6 +133,24 @@ public class BodyMeasurementEntity {
                 || hipCm != null
                 || armCm != null
                 || thighCm != null
-                || bodyFatPercent != null;
+                || neckCm != null
+                || leftArmCm != null
+                || rightArmCm != null
+                || leftForearmCm != null
+                || rightForearmCm != null
+                || leftThighCm != null
+                || rightThighCm != null
+                || leftCalfCm != null
+                || rightCalfCm != null
+                || bodyFatPercent != null
+                || navyBodyFatPercent != null
+                || classicBodyFatPercent != null;
+    }
+
+    @Nullable
+    public Double effectiveBodyFatPercent() {
+        if (bodyFatPercent != null) return bodyFatPercent;
+        if (navyBodyFatPercent != null) return navyBodyFatPercent;
+        return classicBodyFatPercent;
     }
 }

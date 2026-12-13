@@ -522,6 +522,21 @@ public class WorkoutFragment extends Fragment {
             etExercise.setLayoutParams(inputParams);
             exerciseInputs.add(etExercise);
 
+            MaterialButton btnMuscle = createSmallIconButton("💪", R.color.btn_secondary_bg, R.color.accent_analytics);
+            btnMuscle.setContentDescription(getString(R.string.custom_muscle_picker_button));
+            btnMuscle.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                String name = etExercise.getText().toString().trim();
+                if (name.isEmpty()) {
+                    etExercise.setError(getString(R.string.error_enter_exercise));
+                    return;
+                }
+                com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog.show(
+                        context, name, (primary, sec) -> UiHelper.showToast(context, getString(
+                                R.string.custom_muscle_picker_saved_toast,
+                                name, getString(primary.labelRes))));
+            });
+
             MaterialButton btnUp = createSmallIconButton("↑", R.color.btn_secondary_bg, R.color.btn_secondary_text);
             btnUp.setTag("btn_up");
             btnUp.setOnClickListener(v -> {
@@ -562,6 +577,7 @@ public class WorkoutFragment extends Fragment {
             });
 
             row.addView(etExercise);
+            row.addView(btnMuscle);
             row.addView(btnUp);
             row.addView(btnDown);
             row.addView(btnRemove);
