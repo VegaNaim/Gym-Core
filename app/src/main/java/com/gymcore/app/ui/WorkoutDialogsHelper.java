@@ -14,10 +14,12 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.text.method.DigitsKeyListener;
+import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -36,6 +38,7 @@ import com.gymcore.app.utils.UnitConverter;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * Dedicated helper encapsulating all WorkoutActivity modal dialogs without altering UI styling.
@@ -49,6 +52,138 @@ public final class WorkoutDialogsHelper {
     }
 
     private WorkoutDialogsHelper() {
+    }
+
+    public static void showDiscardWorkoutConfirmation(@NonNull Activity activity,
+                                                      @NonNull Runnable onDiscard) {
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.workout_discard_confirm_title)
+                .setMessage(R.string.workout_discard_confirm_msg)
+                .setPositiveButton(R.string.workout_discard_btn, (d, w) -> {
+                    UiHelper.vibrateSuccess(activity);
+                    onDiscard.run();
+                })
+                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(activity))
+                .show();
+    }
+
+    public static void showRestDurationPickerDialog(@NonNull Activity activity,
+                                                    int initialSeconds,
+                                                    @NonNull IntConsumer onPicked) {
+        int clamped = Math.max(5, Math.min(600, initialSeconds));
+        int initMins = clamped / 60;
+        int initSecs = clamped % 60;
+
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 8));
+
+        LinearLayout pickersRow = new LinearLayout(activity);
+        pickersRow.setOrientation(LinearLayout.HORIZONTAL);
+        pickersRow.setGravity(Gravity.CENTER);
+
+        LinearLayout minCol = new LinearLayout(activity);
+        minCol.setOrientation(LinearLayout.VERTICAL);
+        minCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView lblMin = new TextView(activity);
+        lblMin.setText(R.string.workout_rest_picker_minutes);
+        lblMin.setTextSize(12f);
+        lblMin.setTextColor(ContextCompat.getColor(activity, R.color.text_secondary));
+        NumberPicker npMin = new NumberPicker(activity);
+        npMin.setMinValue(0);
+        npMin.setMaxValue(10);
+        npMin.setValue(initMins);
+        npMin.setWrapSelectorWheel(false);
+        minCol.addView(lblMin);
+        minCol.addView(npMin);
+
+        TextView tvColon = new TextView(activity);
+        tvColon.setText(":");
+        tvColon.setTextSize(24f);
+        tvColon.setTypeface(tvColon.getTypeface(), Typeface.BOLD);
+        tvColon.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
+        tvColon.setPadding(dp(activity, 12), dp(activity, 16), dp(activity, 12), 0);
+
+        LinearLayout secCol = new LinearLayout(activity);
+        secCol.setOrientation(LinearLayout.VERTICAL);
+        secCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView lblSec = new TextView(activity);
+        lblSec.setText(R.string.workout_rest_picker_seconds);
+        lblSec.setTextSize(12f);
+        lblSec.setTextColor(ContextCompat.getColor(activity, R.color.text_secondary));
+        NumberPicker npSec = new NumberPicker(activity);
+        npSec.setMinValue(0);
+        npSec.setMaxValue(59);
+        npSec.setValue(initSecs);
+        npSec.setFormatter(val -> String.format(Locale.US, "%02d", val));
+        npSec.setWrapSelectorWheel(true);
+        secCol.addView(lblSec);
+        secCol.addView(npSec);
+
+        npMin.setOnValueChangedListener((picker, oldVal, newVal) -> {
+            if (newVal == 10 && npSec.getValue() > 0) {
+                npSec.setValue(0);
+            }
+        });
+        npSec.setOnValueChangedListener((picker, oldVal, newVal) -> {
+            if (npMin.getValue() == 10 && newVal > 0) {
+                npSec.setValue(0);
+            }
+        });
+
+        pickersRow.addView(minCol);
+        pickersRow.addView(tvColon);
+        pickersRow.addView(secCol);
+        root.addView(pickersRow);
+
+        // Quick preset pills for effortless 1-tap selection
+        LinearLayout presetsRow = new LinearLayout(activity);
+        presetsRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetsRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams presetsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        presetsParams.setMargins(0, dp(activity, 12), 0, 0);
+        presetsRow.setLayoutParams(presetsParams);
+
+        for (int presetSec : new int[]{45, 60, 90, 120, 180}) {
+            MaterialButton chip = new MaterialButton(activity);
+            chip.setAllCaps(false);
+            chip.setText(WorkoutTimerController.formatRestSecondsMmSs(presetSec));
+            chip.setTextSize(11.5f);
+            chip.setSingleLine(true);
+            chip.setInsetTop(0);
+            chip.setInsetBottom(0);
+            chip.setMinWidth(0);
+            chip.setMinHeight(0);
+            chip.setPadding(dp(activity, 4), 0, dp(activity, 4), 0);
+            chip.setCornerRadius(dp(activity, 10));
+            chip.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+            chip.setTextColor(ContextCompat.getColor(activity, R.color.btn_secondary_text));
+            chip.setStrokeColorResource(R.color.btn_secondary_stroke);
+            chip.setStrokeWidth(dp(activity, 1));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(activity, 34), 1f);
+            cp.setMargins(dp(activity, 2), 0, dp(activity, 2), 0);
+            chip.setLayoutParams(cp);
+            chip.setOnClickListener(v -> {
+                UiHelper.vibrateClick(activity);
+                npMin.setValue(presetSec / 60);
+                npSec.setValue(presetSec % 60);
+            });
+            presetsRow.addView(chip);
+        }
+        root.addView(presetsRow);
+
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.workout_rest_picker_title)
+                .setView(root)
+                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(activity))
+                .setPositiveButton(R.string.common_save, (d, w) -> {
+                    int total = Math.max(5, Math.min(600, npMin.getValue() * 60 + npSec.getValue()));
+                    UiHelper.vibrateSuccess(activity);
+                    onPicked.accept(total);
+                })
+                .show();
     }
 
     public static void showExitConfirmation(@NonNull Activity activity,
@@ -140,33 +275,68 @@ public final class WorkoutDialogsHelper {
         etExercise.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
         etExercise.setOnClickListener(v -> UiHelper.vibrateClick(activity));
 
+        LinearLayout restInputRow = new LinearLayout(activity);
+        restInputRow.setOrientation(LinearLayout.HORIZONTAL);
+        restInputRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams restRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        restRowParams.setMargins(0, dp(activity, 10), 0, 0);
+        restInputRow.setLayoutParams(restRowParams);
+
         final EditText etRest = new EditText(activity);
         etRest.setHint(R.string.hint_rest_seconds);
-        etRest.setText("90");
-        etRest.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etRest.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
-        etRest.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+        etRest.setText("1:30");
+        etRest.setSingleLine(true);
+        etRest.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+        etRest.setKeyListener(DigitsKeyListener.getInstance("0123456789:"));
+        etRest.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
         etRest.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
         etRest.setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted));
         etRest.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded));
         etRest.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
         LinearLayout.LayoutParams restParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        restParams.setMargins(0, dp(activity, 10), 0, 0);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        restParams.setMargins(0, 0, dp(activity, 8), 0);
         etRest.setLayoutParams(restParams);
         etRest.setOnClickListener(v -> UiHelper.vibrateClick(activity));
 
+        MaterialButton btnPickRest = new MaterialButton(activity);
+        btnPickRest.setAllCaps(false);
+        btnPickRest.setText("⏱");
+        btnPickRest.setTextSize(16f);
+        btnPickRest.setInsetTop(0);
+        btnPickRest.setInsetBottom(0);
+        btnPickRest.setMinWidth(0);
+        btnPickRest.setMinHeight(0);
+        btnPickRest.setPadding(0, 0, 0, 0);
+        btnPickRest.setCornerRadius(dp(activity, 12));
+        btnPickRest.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+        btnPickRest.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
+        btnPickRest.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnPickRest.setStrokeWidth(dp(activity, 1));
+        btnPickRest.setContentDescription(activity.getString(R.string.workout_rest_picker_cd));
+        btnPickRest.setLayoutParams(new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
+        btnPickRest.setOnClickListener(v -> {
+            UiHelper.vibrateClick(activity);
+            int curSec = WorkoutTimerController.parseRestToSeconds(etRest.getText().toString(), 90);
+            showRestDurationPickerDialog(activity, curSec, pickedSec ->
+                    etRest.setText(WorkoutTimerController.formatRestSecondsMmSs(pickedSec)));
+        });
+
+        restInputRow.addView(etRest);
+        restInputRow.addView(btnPickRest);
+
         container.addView(etExercise);
-        container.addView(etRest);
+        container.addView(restInputRow);
         builder.setView(container);
 
         builder.setPositiveButton(R.string.common_add, (dialog, which) -> {
             UiHelper.vibrateSuccess(activity);
             String name = etExercise.getText().toString().trim();
-            String restVal = etRest.getText().toString().replaceAll("[^0-9]", "").trim();
-            if (restVal.isEmpty()) restVal = "90";
+            int sec = WorkoutTimerController.parseRestToSeconds(etRest.getText().toString(), 90);
+            String formattedRest = WorkoutTimerController.formatRestSecondsMmSs(sec);
             if (!name.isEmpty()) {
-                onAdded.accept(name, restVal);
+                onAdded.accept(name, formattedRest);
             }
         });
         builder.setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(activity));

@@ -4,32 +4,40 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Rect;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.NestedScrollView;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.airbnb.lottie.LottieAnimationView;
+import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.ui.WorkoutDialogsHelper;
 import com.gymcore.app.ui.WorkoutTimerController;
+import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
+import com.gymcore.app.ui.workout.LiveRoutineEditorDialog;
 import com.gymcore.app.ui.workout.WorkoutExerciseListController;
 import com.gymcore.app.ui.workout.WorkoutSessionMetadataDialog;
 import com.gymcore.app.util.DateTimeFormatHelper;
@@ -55,6 +63,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private static final String STATE_EXERCISE_RESTS = "state_exercise_rests";
     private static final String STATE_SESSION_CATEGORY = "state_session_category";
     private static final String STATE_SESSION_START_TS = "state_session_start_ts";
+    private static final long DRAFT_SAVE_DEBOUNCE_MS = 250L;
 
     private WorkoutViewModel viewModel;
     private WorkoutTimerController timerController;
@@ -68,16 +77,25 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private String sessionCategory = "";
     private long sessionStartTimestamp = System.currentTimeMillis();
     private boolean userModifiedRoutineStructure = false;
-    private TextView tvSessionTitle;
-    private TextView tvSessionDateTimeMeta;
-    private ActivityResultLauncher<Intent> ringTonePicker;
 
+    private TextView tvSessionTitle;
+    private TextView tvCompactTitle;
+    private TextView tvCompactChronometer;
+    private TextView tvSessionDateTimeMeta;
+    private MaterialButton btnPauseResumeSession;
+    private View layoutExpandedHeader;
+    private View layoutExpandedTopBar;
+    private View layoutCollapsedTopBar;
+    private View dividerCompactBar;
+    private NestedScrollView scrollExercises;
+    private boolean isImeVisible = false;
+    private float lastCollapseProgress = 0f;
+
+    private ActivityResultLauncher<Intent> ringTonePicker;
     private TextView tvPrBanner;
     private LottieAnimationView lottiePrCelebration;
     private LinearLayout layoutExercisesContainer;
     private Button btnWorkoutUnit;
-    private LinearLayout layoutRestTimerBar;
-    private boolean isKeyboardVisible = false;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final List<SetLog> completedSetsToday = new ArrayList<>();
@@ -88,6 +106,8 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             tvPrBanner.setVisibility(View.GONE);
         }
     };
+
+    private final Runnable debouncedDraftSaveRunnable = () -> saveDraftNow(false);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -124,13 +144,21 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         currentUnit = UnitConverter.getPreferredUnit(this);
 
         tvSessionTitle = findViewById(R.id.tvSessionTitle);
+        tvCompactTitle = findViewById(R.id.tvCompactTitle);
+        tvCompactChronometer = findViewById(R.id.tvCompactChronometer);
         tvSessionDateTimeMeta = findViewById(R.id.tvSessionDateTimeMeta);
+        btnPauseResumeSession = findViewById(R.id.btnPauseResumeSession);
+        layoutExpandedHeader = findViewById(R.id.layoutExpandedHeader);
+        layoutExpandedTopBar = findViewById(R.id.layoutExpandedTopBar);
+        layoutCollapsedTopBar = findViewById(R.id.layoutCollapsedTopBar);
+        dividerCompactBar = findViewById(R.id.dividerCompactBar);
+        scrollExercises = findViewById(R.id.scrollExercises);
+
         TextView tvChronometer = findViewById(R.id.tvChronometer);
         layoutExercisesContainer = findViewById(R.id.layoutExercisesContainer);
         UiHelper.enableSmoothLayoutTransitions(layoutExercisesContainer);
         exerciseListController = new WorkoutExerciseListController(
                 this, viewModel, layoutExercisesContainer, this);
-        layoutRestTimerBar = findViewById(R.id.layoutRestTimerBar);
         tvPrBanner = findViewById(R.id.tvPrBanner);
         lottiePrCelebration = findViewById(R.id.lottiePrCelebration);
         if (lottiePrCelebration != null) {
@@ -148,9 +176,13 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         Button btnRestToggle = findViewById(R.id.btnRestToggle);
 
         timerController = new WorkoutTimerController(this, tvChronometer, tvRestTimer, btnRestToggle);
+        timerController.setSecondaryChronometerView(tvCompactChronometer);
 
         Button btnBack = findViewById(R.id.btnBack);
+        MaterialButton btnEditRoutineLive = findViewById(R.id.btnEditRoutineLive);
+        MaterialButton btnCompactFinish = findViewById(R.id.btnCompactFinish);
         Button btnFinishWorkout = findViewById(R.id.btnFinishWorkout);
+        MaterialButton btnDiscardWorkout = findViewById(R.id.btnDiscardWorkout);
         Button btnAddExercise = findViewById(R.id.btnAddExercise);
         Button btnRestMinus30 = findViewById(R.id.btnRestMinus30);
         Button btnRestMinus = findViewById(R.id.btnRestMinus);
@@ -162,10 +194,11 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         Button btnPlateCalculator = findViewById(R.id.btnPlateCalculator);
         Button btnTimerSound = findViewById(R.id.btnTimerSound);
 
-        UiHelper.attachPressAnimation(btnBack, btnFinishWorkout, btnAddExercise, btnRestToggle,
-                btnWorkoutUnit, btnPlateCalculator, btnTimerSound);
+        UiHelper.attachPressAnimation(btnBack, btnEditRoutineLive, btnCompactFinish,
+                btnFinishWorkout, btnDiscardWorkout, btnAddExercise, btnPauseResumeSession,
+                btnRestToggle, btnWorkoutUnit, btnPlateCalculator, btnTimerSound);
 
-        setupKeyboardAutoHideTimer(rootView);
+        setupCollapsibleHeaderAndImeGuard(rootView);
         timerController.setupRestTimerControls(
                 btnRestMinus30, btnRestMinus, btnRestMinus5,
                 btnRestPlus5, btnRestPlus, btnRestPlus30
@@ -186,6 +219,23 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             });
         }
         renderSessionMetaHeader();
+
+        btnPauseResumeSession.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            if (timerController.isSessionPaused()) {
+                timerController.resumeSessionChronometer();
+            } else {
+                timerController.pauseSessionChronometer();
+            }
+            updateSessionPauseUi();
+            saveDraftNow(true);
+        });
+
+        btnEditRoutineLive.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            openLiveRoutineEditor();
+        });
+
         btnTimerSound.setOnClickListener(v ->
                 WorkoutDialogsHelper.showTimerSoundOptionsDialog(
                         this, getTimerPreferences(), ringTonePicker));
@@ -195,20 +245,21 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         });
         btnWorkoutUnit.setOnClickListener(v -> toggleWorkoutUnit());
 
+        // Back (button + hardware/gesture) minimizes active workout without ending or discarding
         btnBack.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
-            WorkoutDialogsHelper.showExitConfirmation(
-                    this,
-                    this::handleFinishWorkoutRequested,
-                    () -> {
-                        timerController.stopSessionChronometer();
-                        timerController.stopRestTimer();
-                        if (sessionId > 0) {
-                            viewModel.discardWorkoutSession(sessionId);
-                        }
-                        finish();
-                    }
-            );
+            minimizeWorkout();
+        });
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                minimizeWorkout();
+            }
+        });
+
+        btnDiscardWorkout.setOnClickListener(v -> {
+            UiHelper.vibrateClick(this);
+            WorkoutDialogsHelper.showDiscardWorkoutConfirmation(this, this::discardAndCloseSession);
         });
 
         btnAddExercise.setOnClickListener(v -> {
@@ -216,21 +267,163 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             WorkoutDialogsHelper.showAddExerciseDialog(this, (name, restVal) -> {
                 userModifiedRoutineStructure = true;
                 loadExerciseBlock(name, restVal, Collections.emptyList());
+                saveDraftNow(false);
             });
         });
 
-        btnFinishWorkout.setOnClickListener(v -> {
+        View.OnClickListener finishListener = v -> {
             UiHelper.vibrateSuccess(this);
             handleFinishWorkoutRequested();
-        });
+        };
+        btnFinishWorkout.setOnClickListener(finishListener);
+        btnCompactFinish.setOnClickListener(finishListener);
 
         initializeOrRestoreSession(savedInstanceState);
         timerController.startSessionChronometer();
+        updateSessionPauseUi();
+    }
+
+    private void setupCollapsibleHeaderAndImeGuard(@NonNull View rootView) {
+        // Observe IME visibility without overriding UiHelper.applyNotchSafePadding's insets listener
+        rootView.addOnLayoutChangeListener((v, left, top, right, bottom,
+                                            oldLeft, oldTop, oldRight, oldBottom) -> {
+            WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(v);
+            boolean imeNow = rootInsets != null
+                    && rootInsets.isVisible(WindowInsetsCompat.Type.ime());
+            boolean imeJustClosed = isImeVisible && !imeNow;
+            isImeVisible = imeNow;
+            if (imeJustClosed && scrollExercises != null) {
+                v.post(() -> applyHeaderCollapseForScrollY(scrollExercises.getScrollY(), true));
+            }
+        });
+
+        if (scrollExercises != null) {
+            scrollExercises.setOnScrollChangeListener(
+                    (NestedScrollView.OnScrollChangeListener) (v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+                        WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(rootView);
+                        boolean imeNow = rootInsets != null
+                                && rootInsets.isVisible(WindowInsetsCompat.Type.ime());
+                        isImeVisible = imeNow;
+                        if (imeNow) {
+                            return;
+                        }
+                        applyHeaderCollapseForScrollY(scrollY, false);
+                    });
+        }
+    }
+
+    private void applyHeaderCollapseForScrollY(int scrollY, boolean force) {
+        if (layoutExpandedHeader == null || layoutExpandedTopBar == null || layoutCollapsedTopBar == null) {
+            return;
+        }
+        int headerHeight = layoutExpandedHeader.getHeight();
+        int collapseRange = headerHeight > dp(60) ? Math.max(dp(72), headerHeight - dp(44)) : dp(120);
+        float progress = Math.max(0f, Math.min(1f, scrollY / (float) collapseRange));
+        if (!force && Math.abs(progress - lastCollapseProgress) < 0.005f) {
+            return;
+        }
+        lastCollapseProgress = progress;
+
+        float expandedAlpha = Math.max(0f, Math.min(1f, 1f - progress * 2.0f));
+        float collapsedAlpha = Math.max(0f, Math.min(1f, (progress - 0.35f) / 0.65f));
+
+        layoutExpandedTopBar.setAlpha(expandedAlpha);
+        layoutExpandedTopBar.setVisibility(expandedAlpha > 0.03f ? View.VISIBLE : View.INVISIBLE);
+
+        layoutCollapsedTopBar.setAlpha(collapsedAlpha);
+        layoutCollapsedTopBar.setTranslationY((1f - collapsedAlpha) * dp(6));
+        layoutCollapsedTopBar.setVisibility(collapsedAlpha > 0.03f ? View.VISIBLE : View.INVISIBLE);
+
+        if (dividerCompactBar != null) {
+            dividerCompactBar.setAlpha(collapsedAlpha);
+        }
+    }
+
+    private void setSessionTitleText(@NonNull String title) {
+        if (tvSessionTitle != null) {
+            tvSessionTitle.setText(title);
+        }
+        if (tvCompactTitle != null) {
+            tvCompactTitle.setText(title);
+        }
+    }
+
+    private void updateSessionPauseUi() {
+        if (timerController == null) {
+            return;
+        }
+        boolean paused = timerController.isSessionPaused();
+        if (btnPauseResumeSession != null) {
+            btnPauseResumeSession.setText(paused ? R.string.minibar_resume : R.string.minibar_pause);
+            btnPauseResumeSession.setTextColor(ContextCompat.getColor(this,
+                    paused ? R.color.accent_workout : R.color.btn_secondary_text));
+        }
+        if (tvCompactChronometer != null) {
+            tvCompactChronometer.setTextColor(ContextCompat.getColor(this,
+                    paused ? R.color.text_muted : R.color.accent_workout));
+        }
+    }
+
+    private void openLiveRoutineEditor() {
+        List<ActiveWorkoutDraftStore.ExerciseDraft> current = exerciseListController.exportExerciseDrafts();
+        String currentName = tvSessionTitle != null
+                ? tvSessionTitle.getText().toString().trim()
+                : getString(R.string.workout_default_session);
+        LiveRoutineEditorDialog.show(this, currentName, current, (updatedSessionName, items) -> {
+            boolean nameChanged = !updatedSessionName.equals(currentName);
+            if (nameChanged) {
+                setSessionTitleText(updatedSessionName);
+                userModifiedRoutineStructure = true;
+                if (sessionId > 0L) {
+                    viewModel.updateWorkoutSessionName(sessionId, updatedSessionName);
+                } else {
+                    pendingSessionName = updatedSessionName;
+                }
+            }
+            boolean exercisesChanged = exerciseListController.applyLiveEdits(items);
+            if (nameChanged || exercisesChanged) {
+                userModifiedRoutineStructure = true;
+                saveDraftNow(true);
+                UiHelper.showToast(this, getString(R.string.workout_live_edit_saved_toast));
+            }
+        });
+    }
+
+    private void minimizeWorkout() {
+        saveDraftNow(true);
+        UiHelper.showToast(this, getString(R.string.workout_minimized_toast));
+        finish();
+    }
+
+    private void discardAndCloseSession() {
+        if (isFinishingSession) {
+            return;
+        }
+        isFinishingSession = true;
+        uiHandler.removeCallbacks(debouncedDraftSaveRunnable);
+        timerController.stopSessionChronometer();
+        timerController.stopRestTimer();
+        ActiveWorkoutDraftStore.clear(this);
+        if (sessionId > 0L) {
+            viewModel.discardWorkoutSession(sessionId);
+        }
+        finish();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (timerController != null) {
+            timerController.refreshSessionChronometerNow();
+            updateSessionPauseUi();
+        }
     }
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
+        saveDraftNow(true);
         outState.putLong(EXTRA_SESSION_ID, sessionId);
         outState.putLong(STATE_ROUTINE_ID, routineId);
         if (tvSessionTitle != null) {
@@ -259,7 +452,23 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         boolean launchedFromNotification = intentSessionName == null
                 && intentRoutineId <= 0 && intentExercises == null;
 
-        // 1. Restauración exacta tras rotación de pantalla o recreación del proceso
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft storedDraft = ActiveWorkoutDraftStore.load(this);
+
+        // 1. Restauración prioritaria desde ActiveWorkoutDraftStore (rotación, minibarra,
+        //    notificación de descanso, proceso cerrado por Android o reinicio del teléfono)
+        if (storedDraft != null) {
+            long savedSessionId = savedInstanceState != null
+                    ? savedInstanceState.getLong(EXTRA_SESSION_ID, -1L) : -1L;
+            boolean matchesDraft = (intentSessionId > 0L && intentSessionId == storedDraft.sessionId)
+                    || (savedSessionId > 0L && savedSessionId == storedDraft.sessionId)
+                    || launchedFromNotification;
+            if (matchesDraft) {
+                restoreSessionFromDraft(storedDraft);
+                return;
+            }
+        }
+
+        // 2. Fallback de rotación si aún no existía borrador persistido
         if (savedInstanceState != null) {
             long restoredSessionId = savedInstanceState.getLong(EXTRA_SESSION_ID, -1L);
             routineId = savedInstanceState.getLong(STATE_ROUTINE_ID, intentRoutineId);
@@ -271,7 +480,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             if (restoredName == null || restoredName.trim().isEmpty()) {
                 restoredName = getString(R.string.workout_default_session);
             }
-            tvSessionTitle.setText(restoredName);
+            setSessionTitleText(restoredName);
 
             long restoredStart = savedInstanceState.getLong(STATE_SESSION_START_ELAPSED, 0L);
             long restoredPaused = savedInstanceState.getLong(STATE_ACCUMULATED_PAUSED_MS, 0L);
@@ -289,19 +498,19 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             return;
         }
 
-        // 2. Reanudación explícita mediante EXTRA_SESSION_ID
+        // 3. Reanudación explícita mediante EXTRA_SESSION_ID
         if (intentSessionId > 0) {
             routineId = intentRoutineId;
             resumeSessionFromRoom(intentSessionId, intentExercises, null, true);
             return;
         }
 
-        // 3. Revisa si existe una sesión abierta sin finalizar en Room para evitar crear una vacía
+        // 4. Revisa si existe una sesión abierta sin finalizar en Room para evitar duplicados
         routineId = intentRoutineId;
         String fallbackName = (intentSessionName == null || intentSessionName.trim().isEmpty())
                 ? getString(R.string.workout_default_session)
                 : intentSessionName;
-        tvSessionTitle.setText(fallbackName);
+        setSessionTitleText(fallbackName);
 
         viewModel.findActiveUnfinishedSession(
                 routineId > 0 ? routineId : null,
@@ -317,6 +526,59 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
                     }
                 }
         );
+    }
+
+    private void restoreSessionFromDraft(@NonNull ActiveWorkoutDraftStore.ActiveWorkoutDraft rawDraft) {
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft =
+                ActiveWorkoutDraftStore.reanchorIfRebooted(
+                        rawDraft, SystemClock.elapsedRealtime(), System.currentTimeMillis());
+
+        sessionId = draft.sessionId;
+        routineId = draft.routineId;
+        sessionCategory = draft.category;
+        sessionStartTimestamp = draft.sessionStartTimestamp > 0L
+                ? draft.sessionStartTimestamp : System.currentTimeMillis();
+        userModifiedRoutineStructure = draft.modifiedRoutine;
+
+        String title = draft.sessionName.isEmpty()
+                ? getString(R.string.workout_default_session)
+                : draft.sessionName;
+        setSessionTitleText(title);
+        renderSessionMetaHeader();
+
+        timerController.restoreSessionClock(
+                draft.timerStartElapsedRealtimeMs,
+                draft.timerStartWallClockMs,
+                draft.accumulatedPausedMs,
+                draft.paused,
+                draft.pausedAtElapsedRealtimeMs,
+                draft.pausedAtWallClockMs
+        );
+        updateSessionPauseUi();
+
+        viewModel.loadWorkoutSessionWithSets(draft.sessionId, snapshot -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (snapshot != null && snapshot.session != null
+                    && !snapshot.session.isDeleted && !snapshot.session.isFinished) {
+                isSessionReady = true;
+                observeSessionSetsLive();
+                exerciseListController.restoreFromDraft(
+                        draft.exercises,
+                        snapshot.sets == null ? Collections.emptyList() : snapshot.sets,
+                        draft.weightUnit
+                );
+                saveDraftNow(false);
+                if (finishPending) {
+                    saveAndCloseSession();
+                }
+            } else {
+                // La sesión en Room ya no existe o fue finalizada: limpia borrador obsoleto
+                ActiveWorkoutDraftStore.clear(this);
+                startFreshSession(title, draft.getExerciseNames());
+            }
+        });
     }
 
     private void resumeSessionFromRoom(long existingSessionId,
@@ -349,7 +611,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             routineId = snapshot.session.routineId;
         }
         if (snapshot.session.sessionName != null && !snapshot.session.sessionName.trim().isEmpty()) {
-            tvSessionTitle.setText(snapshot.session.sessionName);
+            setSessionTitleText(snapshot.session.sessionName);
         }
         if (snapshot.session.category != null) {
             sessionCategory = RoutineCategory.fromRaw(snapshot.session.category).getStorageValue();
@@ -364,6 +626,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
 
         observeSessionSetsLive();
         exerciseListController.restoreExerciseBlocks(snapshot.sets, fallbackExercises, fallbackRests);
+        saveDraftNow(false);
 
         if (finishPending) {
             saveAndCloseSession();
@@ -373,7 +636,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private void startFreshSession(@NonNull String initialSessionName,
                                    @Nullable List<String> initialExercises) {
         List<String> safeExercises = initialExercises == null ? new ArrayList<>() : initialExercises;
-        tvSessionTitle.setText(initialSessionName);
+        setSessionTitleText(initialSessionName);
         renderSessionMetaHeader();
         viewModel.startWorkoutSession(
                 routineId > 0 ? routineId : null,
@@ -381,22 +644,23 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
                 sessionCategory,
                 sessionStartTimestamp,
                 id -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-            sessionId = id;
-            isSessionReady = true;
-            if (pendingSessionName != null && routineId <= 0) {
-                viewModel.updateWorkoutSessionName(sessionId, pendingSessionName);
-            }
-            observeSessionSetsLive();
-            for (String exercise : safeExercises) {
-                loadExerciseBlock(exercise, "90", Collections.emptyList());
-            }
-            if (finishPending) {
-                saveAndCloseSession();
-            }
-        });
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    sessionId = id;
+                    isSessionReady = true;
+                    if (pendingSessionName != null && routineId <= 0) {
+                        viewModel.updateWorkoutSessionName(sessionId, pendingSessionName);
+                    }
+                    observeSessionSetsLive();
+                    for (String exercise : safeExercises) {
+                        loadExerciseBlock(exercise, "1:30", Collections.emptyList());
+                    }
+                    saveDraftNow(true);
+                    if (finishPending) {
+                        saveAndCloseSession();
+                    }
+                });
     }
 
     private void observeSessionSetsLive() {
@@ -414,6 +678,49 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         });
     }
 
+    private void scheduleDraftSave() {
+        if (isFinishingSession || !isSessionReady || sessionId <= 0L) {
+            return;
+        }
+        uiHandler.removeCallbacks(debouncedDraftSaveRunnable);
+        uiHandler.postDelayed(debouncedDraftSaveRunnable, DRAFT_SAVE_DEBOUNCE_MS);
+    }
+
+    private void saveDraftNow(boolean immediate) {
+        if (isFinishingSession || !isSessionReady || sessionId <= 0L
+                || timerController == null || exerciseListController == null) {
+            return;
+        }
+        uiHandler.removeCallbacks(debouncedDraftSaveRunnable);
+        String name = tvSessionTitle != null ? tvSessionTitle.getText().toString().trim() : "";
+        if (name.isEmpty()) {
+            name = getString(R.string.workout_default_session);
+        }
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft =
+                new ActiveWorkoutDraftStore.ActiveWorkoutDraft(
+                        sessionId,
+                        routineId,
+                        name,
+                        sessionCategory,
+                        sessionStartTimestamp,
+                        timerController.getSessionStartWallClockMillis(),
+                        timerController.getSessionStartElapsedRealtime(),
+                        SystemClock.elapsedRealtime(),
+                        timerController.getRawAccumulatedPausedMillis(),
+                        timerController.isSessionPaused(),
+                        timerController.getPausedAtElapsedRealtime(),
+                        timerController.getPausedAtWallClockMillis(),
+                        userModifiedRoutineStructure,
+                        currentUnit,
+                        exerciseListController.exportExerciseDrafts()
+                );
+        if (immediate) {
+            ActiveWorkoutDraftStore.saveImmediate(this, draft);
+        } else {
+            ActiveWorkoutDraftStore.save(this, draft);
+        }
+    }
+
     private void toggleWorkoutUnit() {
         UiHelper.vibrateClick(this);
         String oldUnit = currentUnit;
@@ -424,23 +731,9 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         btnWorkoutUnit.setText(currentUnit.toLowerCase(Locale.US));
 
         exerciseListController.onUnitChanged(oldUnit, currentUnit);
+        saveDraftNow(false);
         UiHelper.showToast(this, getString(R.string.workout_unit_switched_toast,
                 currentUnit.toLowerCase(Locale.US)));
-    }
-
-    private void setupKeyboardAutoHideTimer(final View rootView) {
-        rootView.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-            Rect r = new Rect();
-            rootView.getWindowVisibleDisplayFrame(r);
-            int screenHeight = rootView.getRootView().getHeight();
-            int keypadHeight = screenHeight - r.bottom;
-            boolean open = keypadHeight > screenHeight * 0.15f;
-
-            if (open != isKeyboardVisible) {
-                isKeyboardVisible = open;
-                layoutRestTimerBar.setVisibility(open ? View.GONE : View.VISIBLE);
-            }
-        });
     }
 
     private SharedPreferences getTimerPreferences() {
@@ -461,7 +754,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private void showEditSessionMetadataDialog() {
         WorkoutSessionMetadataDialog.show(this, tvSessionTitle.getText().toString(),
                 sessionCategory, sessionStartTimestamp, (updatedName, category, startTs) -> {
-                    tvSessionTitle.setText(updatedName);
+                    setSessionTitleText(updatedName);
                     tvSessionTitle.setContentDescription(getString(R.string.cd_edit_routine_name, updatedName));
                     sessionCategory = category;
                     sessionStartTimestamp = startTs;
@@ -475,6 +768,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
                     } else {
                         pendingSessionName = updatedName;
                     }
+                    saveDraftNow(false);
                     UiHelper.vibrateSuccess(this);
                     UiHelper.showToast(this, getString(R.string.toast_session_updated));
                 });
@@ -512,13 +806,18 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     }
 
     @Override
+    public void onDraftChanged() {
+        scheduleDraftSave();
+    }
+
+    @Override
     public void onPersonalRecord(@NonNull PrCalculator.PersonalRecords records) {
         showPrBanner(records);
     }
 
     @Override
-    public void startRestForExercise(@NonNull String restSeconds, @NonNull String exerciseName) {
-        timerController.startRestForExercise(restSeconds, exerciseName);
+    public void startRestForExercise(@NonNull String restText, @NonNull String exerciseName) {
+        timerController.startRestForExercise(restText, exerciseName);
     }
 
     private void showPrBanner(PrCalculator.PersonalRecords records) {
@@ -545,12 +844,16 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         uiHandler.postDelayed(hidePrBannerRunnable, 3500L);
     }
 
-
     private void handleFinishWorkoutRequested() {
         if (routineId > 0 && userModifiedRoutineStructure) {
             WorkoutDialogsHelper.showUpdateRoutineOnFinishDialog(
                     this,
                     () -> {
+                        String currentTitle = tvSessionTitle != null
+                                ? tvSessionTitle.getText().toString().trim() : "";
+                        if (!currentTitle.isEmpty()) {
+                            viewModel.updateRoutineName(routineId, currentTitle);
+                        }
                         viewModel.updateRoutineExercises(routineId, getCurrentExerciseNames());
                         finishAndSaveSession();
                     },
@@ -560,7 +863,6 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         }
         finishAndSaveSession();
     }
-
 
     private void finishAndSaveSession() {
         timerController.stopSessionChronometer();
@@ -577,6 +879,8 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
             return;
         }
         isFinishingSession = true;
+        uiHandler.removeCallbacks(debouncedDraftSaveRunnable);
+        ActiveWorkoutDraftStore.clear(this);
         long elapsedSeconds = timerController.getElapsedSeconds();
         viewModel.finishWorkoutSession(sessionId, elapsedSeconds);
         UiHelper.showToast(this, getString(R.string.toast_session_saved,
@@ -603,13 +907,21 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         super.onResume();
         if (timerController != null) {
             timerController.refreshSessionChronometerNow();
+            updateSessionPauseUi();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        saveDraftNow(true);
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         uiHandler.removeCallbacks(hidePrBannerRunnable);
+        uiHandler.removeCallbacks(debouncedDraftSaveRunnable);
         if (timerController != null) {
             timerController.destroy();
         }
@@ -625,6 +937,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
 
     @Override
     protected void onStop() {
+        saveDraftNow(true);
         if (timerController != null) {
             timerController.unbindRestService();
         }

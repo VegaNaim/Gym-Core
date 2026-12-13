@@ -25,6 +25,7 @@ import androidx.core.app.ServiceCompat;
 
 import com.gymcore.app.R;
 import com.gymcore.app.WorkoutActivity;
+import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
 import com.gymcore.app.utils.LocaleHelper;
 
 import java.util.Locale;
@@ -296,6 +297,10 @@ public class RestTimerService extends Service {
         Context loc = LocaleHelper.localizedContext(this);
         Intent activityIntent = new Intent(this, WorkoutActivity.class)
                 .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft activeDraft = ActiveWorkoutDraftStore.load(this);
+        if (activeDraft != null) {
+            activityIntent.putExtra(WorkoutActivity.EXTRA_SESSION_ID, activeDraft.sessionId);
+        }
         PendingIntent contentIntent = PendingIntent.getActivity(
                 this, 0, activityIntent, pendingIntentFlags());
 

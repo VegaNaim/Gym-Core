@@ -131,12 +131,12 @@
     <string name="dialog_edit_exercise_title">Edit exercise</string>
     <string name="dialog_new_exercise_title">New exercise</string>
     <string name="hint_example_exercise">e.g., Incline dumbbell press</string>
-    <string name="hint_rest_seconds">Rest in seconds (e.g., 90)</string>
+    <string name="hint_rest_seconds">Rest (e.g., 1:30)</string>
     <string name="btn_remove_short">- Remove</string>
     <string name="btn_add_set">+ Add set</string>
     <string name="dialog_remove_exercise_title">Remove exercise</string>
     <string name="dialog_remove_exercise_message">Remove "%1$s" from this session?</string>
-    <string name="label_exercise_rest_seconds">Default rest (sec):</string>
+    <string name="label_exercise_rest_seconds">Rest:</string>
     <string name="col_set">Set</string>
     <string name="col_previous_short">Prev.</string>
     <string name="col_reps">Reps</string>
@@ -508,4 +508,26 @@
     <string name="food_scan_nano_download_failed">Could not download Gemini Nano: %1$s</string>
     <string name="food_scan_nano_confirm_title">Download Gemini Nano model</string>
     <string name="food_scan_nano_confirm_msg">Android AICore will download the on-device AI model to identify multiple foods offline. You can keep using standard vision meanwhile. Download now?</string>
+    <!-- Live workout: editing, mm:ss rest, and persistent mini-bar -->
+    <string name="workout_edit_routine_live">Edit routine</string>
+    <string name="workout_discard_btn">Discard</string>
+    <string name="workout_discard_confirm_title">Discard workout</string>
+    <string name="workout_discard_confirm_msg">Are you sure you want to discard this workout? All sets logged in this session will be lost.</string>
+    <string name="workout_live_edit_title">Edit routine live</string>
+    <string name="workout_live_edit_remove_logged_title">Remove exercise with sets</string>
+    <string name="workout_live_edit_remove_logged_msg">"%1$s" already has %2$d logged set(s) in this workout. Are you sure you want to remove it?</string>
+    <string name="workout_live_edit_saved_toast">Changes applied without losing your sets</string>
+    <string name="workout_rest_picker_title">Rest duration</string>
+    <string name="workout_rest_picker_minutes">Min</string>
+    <string name="workout_rest_picker_seconds">Sec</string>
+    <string name="workout_rest_picker_cd">Pick rest in minutes and seconds</string>
+    <string name="minibar_paused_label">Paused</string>
+    <string name="minibar_pause">Pause</string>
+    <string name="minibar_resume">Resume</string>
+    <string name="minibar_tap_to_return">Tap to return to workout</string>
+    <string name="workout_active_conflict_title">Workout in progress</string>
+    <string name="workout_active_conflict_msg">"%1$s" (%2$s) is already active. Would you like to resume it or discard it to start a new one?</string>
+    <string name="workout_active_conflict_resume">Resume current</string>
+    <string name="workout_active_conflict_discard_new">Discard &amp; start new</string>
+    <string name="workout_minimized_toast">Workout minimized</string>
 </resources>

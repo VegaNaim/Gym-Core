@@ -131,12 +131,12 @@
     <string name="dialog_edit_exercise_title">Editar ejercicio</string>
     <string name="dialog_new_exercise_title">Nuevo ejercicio</string>
     <string name="hint_example_exercise">Ej.: Press inclinado con mancuerna</string>
-    <string name="hint_rest_seconds">Descanso en segundos (ej. 90)</string>
+    <string name="hint_rest_seconds">Descanso (ej. 1:30)</string>
     <string name="btn_remove_short">- Quitar</string>
     <string name="btn_add_set">+ Agregar</string>
     <string name="dialog_remove_exercise_title">Quitar ejercicio</string>
     <string name="dialog_remove_exercise_message">¿Quitar "%1$s" de esta sesión?</string>
-    <string name="label_exercise_rest_seconds">Descanso general (seg):</string>
+    <string name="label_exercise_rest_seconds">Descanso:</string>
     <string name="col_set">Serie</string>
     <string name="col_previous_short">Ant.</string>
     <string name="col_reps">Reps</string>
@@ -508,4 +508,26 @@
     <string name="food_scan_nano_download_failed">No se pudo descargar Gemini Nano: %1$s</string>
     <string name="food_scan_nano_confirm_title">Descargar modelo Gemini Nano</string>
     <string name="food_scan_nano_confirm_msg">Se descargará el modelo de IA local mediante Android AICore para identificar varios platillos sin internet. Puedes seguir usando el escáner estándar mientras termina. ¿Descargar ahora?</string>
+    <!-- Entrenamiento en vivo: edición, descanso mm:ss y minibarra -->
+    <string name="workout_edit_routine_live">Editar rutina</string>
+    <string name="workout_discard_btn">Descartar</string>
+    <string name="workout_discard_confirm_title">Descartar entrenamiento</string>
+    <string name="workout_discard_confirm_msg">¿Seguro que deseas descartar este entrenamiento? Se perderán las series registradas en esta sesión.</string>
+    <string name="workout_live_edit_title">Editar rutina en vivo</string>
+    <string name="workout_live_edit_remove_logged_title">Quitar ejercicio con series</string>
+    <string name="workout_live_edit_remove_logged_msg">"%1$s" ya tiene %2$d serie(s) registrada(s) en este entrenamiento. ¿Seguro que quieres quitarlo?</string>
+    <string name="workout_live_edit_saved_toast">Cambios aplicados sin perder tus series</string>
+    <string name="workout_rest_picker_title">Tiempo de descanso</string>
+    <string name="workout_rest_picker_minutes">Min</string>
+    <string name="workout_rest_picker_seconds">Seg</string>
+    <string name="workout_rest_picker_cd">Elegir descanso en minutos y segundos</string>
+    <string name="minibar_paused_label">Pausado</string>
+    <string name="minibar_pause">Pausar</string>
+    <string name="minibar_resume">Continuar</string>
+    <string name="minibar_tap_to_return">Toca para volver al entrenamiento</string>
+    <string name="workout_active_conflict_title">Entrenamiento en curso</string>
+    <string name="workout_active_conflict_msg">Ya tienes activo "%1$s" (%2$s). ¿Deseas volver a él o descartarlo para iniciar uno nuevo?</string>
+    <string name="workout_active_conflict_resume">Volver al actual</string>
+    <string name="workout_active_conflict_discard_new">Descartar e iniciar nuevo</string>
+    <string name="workout_minimized_toast">Entrenamiento minimizado</string>
 </resources>

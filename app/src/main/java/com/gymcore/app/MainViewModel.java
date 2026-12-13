@@ -67,4 +67,8 @@ public class MainViewModel extends AndroidViewModel {
                                              String category, long startTimestamp) {
         repository.updateWorkoutSessionMetadata(sessionId, sessionName, category, startTimestamp);
     }
+
+    public void discardWorkoutSession(long sessionId) {
+        repository.discardWorkoutSession(sessionId);
+    }
 }

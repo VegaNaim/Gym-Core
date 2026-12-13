@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -39,7 +40,9 @@ import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.models.Routine;
+import com.gymcore.app.service.RestTimerService;
 import com.gymcore.app.share.ShareLinkCodec;
+import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
 import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.LottieThemeHelper;
@@ -1177,6 +1180,46 @@ public class WorkoutFragment extends Fragment {
 
     private void launchWorkout(Long routineId, String sessionName, String category,
                                ArrayList<String> exercises) {
+        Context context = requireContext();
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft activeDraft = ActiveWorkoutDraftStore.load(context);
+        if (activeDraft != null) {
+            long elapsedSec = ActiveWorkoutDraftStore.computeElapsedSeconds(
+                    activeDraft, SystemClock.elapsedRealtime(), System.currentTimeMillis());
+            String activeTitle = activeDraft.sessionName.isEmpty()
+                    ? getString(R.string.workout_default_session) : activeDraft.sessionName;
+            String elapsedStr = UnitConverter.formatDuration(elapsedSec);
+            new AlertDialog.Builder(context)
+                    .setTitle(R.string.workout_active_conflict_title)
+                    .setMessage(getString(R.string.workout_active_conflict_msg, activeTitle, elapsedStr))
+                    .setPositiveButton(R.string.workout_active_conflict_resume, (d, w) -> {
+                        UiHelper.vibrateClick(context);
+                        Intent resumeIntent = new Intent(context, WorkoutActivity.class);
+                        resumeIntent.putExtra(WorkoutActivity.EXTRA_SESSION_ID, activeDraft.sessionId);
+                        resumeIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
+                                context, R.anim.slide_in_right, R.anim.slide_out_left);
+                        startActivity(resumeIntent, options.toBundle());
+                    })
+                    .setNegativeButton(R.string.workout_active_conflict_discard_new, (d, w) -> {
+                        UiHelper.vibrateSuccess(context);
+                        context.startService(new Intent(context, RestTimerService.class)
+                                .setAction(RestTimerService.ACTION_STOP));
+                        viewModel.discardWorkoutSession(activeDraft.sessionId);
+                        ActiveWorkoutDraftStore.clear(context);
+                        if (getActivity() instanceof MainActivity) {
+                            ((MainActivity) getActivity()).refreshActiveWorkoutMiniBar();
+                        }
+                        startWorkoutActivityNow(routineId, sessionName, category, exercises);
+                    })
+                    .setNeutralButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
+                    .show();
+            return;
+        }
+        startWorkoutActivityNow(routineId, sessionName, category, exercises);
+    }
+
+    private void startWorkoutActivityNow(Long routineId, String sessionName, String category,
+                                         ArrayList<String> exercises) {
         Intent intent = new Intent(requireContext(), WorkoutActivity.class);
         if (routineId != null) {
             intent.putExtra("routine_id", routineId);

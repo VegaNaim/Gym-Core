@@ -6,9 +6,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -18,22 +23,44 @@ import androidx.core.content.ContextCompat;
 import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.gymcore.app.data.repository.FirebaseSyncManager;
 import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.MainPagerAdapter;
 import com.gymcore.app.ui.SharePreviewBottomSheet;
+import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
 import com.gymcore.app.utils.BottomNavigationHelper;
 import com.gymcore.app.utils.UiHelper;
+import com.gymcore.app.utils.UnitConverter;
 
 public class MainActivity extends AppCompatActivity {
 
     public static final String EXTRA_PENDING_SHARE_LINK = "extra_pending_share_link";
     private static final String STATE_SELECTED_TAB = "selected_tab_index";
+    private static final long MINIBAR_TICK_INTERVAL_MS = 500L;
 
     private FirebaseSyncManager syncManager;
     private ViewPager2 viewPagerMain;
+    private View layoutActiveWorkoutMiniBar;
+    private View viewMiniBarAccent;
+    private TextView tvMiniBarTitle;
+    private TextView tvMiniBarSubtitle;
+    private MaterialButton btnMiniBarPauseResume;
+    private final Handler miniBarHandler = new Handler(Looper.getMainLooper());
+    private final Runnable miniBarTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            boolean shouldContinue = refreshActiveWorkoutMiniBarInternal();
+            if (shouldContinue) {
+                miniBarHandler.postDelayed(this, MINIBAR_TICK_INTERVAL_MS);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,6 +90,8 @@ public class MainActivity extends AppCompatActivity {
         BottomNavigationView bottomNavigation = findViewById(R.id.bottomNavigation);
         viewPagerMain.setAdapter(new MainPagerAdapter(this));
         BottomNavigationHelper.bindWithViewPager(bottomNavigation, viewPagerMain, initialTab);
+
+        setupActiveWorkoutMiniBar();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -185,6 +214,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void signOut() {
+        miniBarHandler.removeCallbacks(miniBarTickRunnable);
         if (syncManager != null) {
             syncManager.pauseSync();
         }
@@ -197,9 +227,111 @@ public class MainActivity extends AppCompatActivity {
         finish();
     }
 
+    private void setupActiveWorkoutMiniBar() {
+        layoutActiveWorkoutMiniBar = findViewById(R.id.layoutActiveWorkoutMiniBar);
+        viewMiniBarAccent = findViewById(R.id.viewMiniBarAccent);
+        tvMiniBarTitle = findViewById(R.id.tvMiniBarTitle);
+        tvMiniBarSubtitle = findViewById(R.id.tvMiniBarSubtitle);
+        btnMiniBarPauseResume = findViewById(R.id.btnMiniBarPauseResume);
+
+        if (layoutActiveWorkoutMiniBar != null) {
+            layoutActiveWorkoutMiniBar.setOnClickListener(v -> {
+                UiHelper.vibrateClick(this);
+                resumeActiveWorkoutFromMiniBar();
+            });
+        }
+        if (btnMiniBarPauseResume != null) {
+            UiHelper.attachPressAnimation(btnMiniBarPauseResume);
+            btnMiniBarPauseResume.setOnClickListener(v -> {
+                UiHelper.vibrateClick(this);
+                ActiveWorkoutDraftStore.togglePause(this);
+                refreshActiveWorkoutMiniBar();
+            });
+        }
+    }
+
+    public void refreshActiveWorkoutMiniBar() {
+        miniBarHandler.removeCallbacks(miniBarTickRunnable);
+        boolean shouldTick = refreshActiveWorkoutMiniBarInternal();
+        if (shouldTick) {
+            miniBarHandler.postDelayed(miniBarTickRunnable, MINIBAR_TICK_INTERVAL_MS);
+        }
+    }
+
+    private boolean refreshActiveWorkoutMiniBarInternal() {
+        if (layoutActiveWorkoutMiniBar == null) {
+            return false;
+        }
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft rawDraft = ActiveWorkoutDraftStore.load(this);
+        if (rawDraft == null) {
+            layoutActiveWorkoutMiniBar.setVisibility(View.GONE);
+            return false;
+        }
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long nowWall = System.currentTimeMillis();
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft =
+                ActiveWorkoutDraftStore.reanchorIfRebooted(rawDraft, nowElapsed, nowWall);
+        if (draft != rawDraft) {
+            ActiveWorkoutDraftStore.save(this, draft);
+        }
+
+        layoutActiveWorkoutMiniBar.setVisibility(View.VISIBLE);
+        String title = draft.sessionName.isEmpty()
+                ? getString(R.string.workout_default_session) : draft.sessionName;
+        if (tvMiniBarTitle != null) {
+            tvMiniBarTitle.setText(title);
+        }
+
+        long elapsedSeconds = ActiveWorkoutDraftStore.computeElapsedSeconds(draft, nowElapsed, nowWall);
+        String timeText = UnitConverter.formatDuration(elapsedSeconds);
+
+        if (draft.paused) {
+            if (tvMiniBarSubtitle != null) {
+                tvMiniBarSubtitle.setText(timeText + " · " + getString(R.string.minibar_paused_label));
+                tvMiniBarSubtitle.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            }
+            if (viewMiniBarAccent != null) {
+                viewMiniBarAccent.setBackgroundColor(ContextCompat.getColor(this, R.color.text_muted));
+            }
+            if (btnMiniBarPauseResume != null) {
+                btnMiniBarPauseResume.setText(R.string.minibar_resume);
+                btnMiniBarPauseResume.setTextColor(ContextCompat.getColor(this, R.color.accent_workout));
+            }
+            return false;
+        }
+
+        if (tvMiniBarSubtitle != null) {
+            tvMiniBarSubtitle.setText(timeText + " · " + getString(R.string.minibar_tap_to_return));
+            tvMiniBarSubtitle.setTextColor(ContextCompat.getColor(this, R.color.accent_workout));
+        }
+        if (viewMiniBarAccent != null) {
+            viewMiniBarAccent.setBackgroundColor(ContextCompat.getColor(this, R.color.accent_workout));
+        }
+        if (btnMiniBarPauseResume != null) {
+            btnMiniBarPauseResume.setText(R.string.minibar_pause);
+            btnMiniBarPauseResume.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
+        }
+        return true;
+    }
+
+    private void resumeActiveWorkoutFromMiniBar() {
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft = ActiveWorkoutDraftStore.load(this);
+        if (draft == null) {
+            refreshActiveWorkoutMiniBar();
+            return;
+        }
+        Intent intent = new Intent(this, WorkoutActivity.class);
+        intent.putExtra(WorkoutActivity.EXTRA_SESSION_ID, draft.sessionId);
+        intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
+                this, R.anim.slide_in_right, R.anim.slide_out_left);
+        startActivity(intent, options.toBundle());
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        refreshActiveWorkoutMiniBar();
         if (syncManager != null) {
             syncManager.resumeSync();
             syncManager.syncAll(error -> {
@@ -210,5 +342,17 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    @Override
+    protected void onPause() {
+        miniBarHandler.removeCallbacks(miniBarTickRunnable);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        miniBarHandler.removeCallbacks(miniBarTickRunnable);
+        super.onDestroy();
     }
 }

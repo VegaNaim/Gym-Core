@@ -1,11 +1,15 @@
 package com.gymcore.app.ui.workout;
 
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.text.method.DigitsKeyListener;
+import android.util.TypedValue;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
@@ -23,6 +27,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.TextViewCompat;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Observer;
 
@@ -34,6 +39,7 @@ import com.gymcore.app.data.local.SetType;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.ui.ExerciseGuideBottomSheet;
 import com.gymcore.app.ui.WorkoutDialogsHelper;
+import com.gymcore.app.ui.WorkoutTimerController;
 import com.gymcore.app.util.PrCalculator;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -42,19 +48,53 @@ import com.gymcore.app.utils.UnitConverter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Builds and manages the dynamic exercise blocks of an active workout session:
- * exercise cards, set rows, set-type pickers (NORMAL/WARMUP/FAILURE/DROPSET), the previous
- * session comparison column (ANT.), PR badges, unit refresh and long-press drag &amp; drop.
- * Extracted from WorkoutActivity without changing behavior, haptics or visuals.
+ * - Exact column alignment between headers and set rows via shared {@link SetColumnSpec}
+ *   (tested with large font scales via uniform auto-sizing headers).
+ * - Per-exercise rest inputs formatted and editable as {@code mm:ss} (e.g. {@code 1:30})
+ *   plus a quick {@code min : seg} picker.
+ * - Live routine editing (rename, reorder, add, remove) by stable {@code blockId} without
+ *   destroying views, completed Room sets, or unmarked typed values.
+ * - Full draft export &amp; restore for {@link ActiveWorkoutDraftStore}.
  */
 public final class WorkoutExerciseListController {
 
-    /** Callbacks into the hosting activity (session state, timers and PR celebration). */
+    /**
+     * Single source of truth for the 5 set-table columns so header labels
+     * ({@code Serie / Ant. / kg / Reps / ✓}) and set row fields share identical
+     * weights, horizontal row padding and per-cell horizontal margins.
+     */
+    public static final class SetColumnSpec {
+        public static final float WEIGHT_SET = 0.62f;
+        public static final float WEIGHT_PREV = 1.08f;
+        public static final float WEIGHT_LOAD = 1.05f;
+        public static final float WEIGHT_REPS = 0.90f;
+        public static final float WEIGHT_CHECK = 0.65f;
+
+        public static final int ROW_PADDING_H_DP = 4;
+        public static final int CELL_MARGIN_H_DP = 2;
+
+        private SetColumnSpec() {
+        }
+
+        @NonNull
+        public static LinearLayout.LayoutParams cellParams(int heightPx, float weight, int marginHPx) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, heightPx, weight);
+            params.setMargins(marginHPx, 0, marginHPx, 0);
+            return params;
+        }
+    }
+
+    /** Callbacks into the hosting activity (session state, timers, draft persistence and PR celebration). */
     public interface Host {
         long getSessionId();
 
@@ -63,13 +103,100 @@ public final class WorkoutExerciseListController {
 
         void onStructureModified();
 
+        void onDraftChanged();
+
         void onPersonalRecord(@NonNull PrCalculator.PersonalRecords records);
 
-        void startRestForExercise(@NonNull String restSeconds, @NonNull String exerciseName);
+        void startRestForExercise(@NonNull String restText, @NonNull String exerciseName);
     }
 
     private interface UnitRefreshListener {
         void onUnitChanged(String oldUnit, String newUnit);
+    }
+
+    private static final class SetRowHandle {
+        final LinearLayout row;
+        final TextView tvPrev;
+        final EditText etWeight;
+        final EditText etReps;
+        final boolean[] isCompleted;
+        final SetType[] setType;
+        final String[] notes;
+        @Nullable
+        SetLog previousSet;
+
+        SetRowHandle(@NonNull LinearLayout row,
+                     @NonNull TextView tvPrev,
+                     @NonNull EditText etWeight,
+                     @NonNull EditText etReps,
+                     @NonNull boolean[] isCompleted,
+                     @NonNull SetType[] setType,
+                     @NonNull String[] notes,
+                     @Nullable SetLog previousSet) {
+            this.row = row;
+            this.tvPrev = tvPrev;
+            this.etWeight = etWeight;
+            this.etReps = etReps;
+            this.isCompleted = isCompleted;
+            this.setType = setType;
+            this.notes = notes;
+            this.previousSet = previousSet;
+        }
+
+        long getSetLogId() {
+            Object tag = row.getTag();
+            return tag instanceof Long ? (Long) tag : -1L;
+        }
+
+        @NonNull
+        ActiveWorkoutDraftStore.SetRowDraft toDraft() {
+            return new ActiveWorkoutDraftStore.SetRowDraft(
+                    getSetLogId(),
+                    isCompleted[0],
+                    etWeight.getText() == null ? "" : etWeight.getText().toString(),
+                    etReps.getText() == null ? "" : etReps.getText().toString(),
+                    setType[0].name(),
+                    notes[0]
+            );
+        }
+    }
+
+    private static final class ExerciseBlockHandle {
+        final String blockId;
+        final String[] exerciseName;
+        final LinearLayout card;
+        final TextView tvTitle;
+        final EditText etRest;
+        final LinearLayout setsContainer;
+        final List<SetRowHandle> rows = new ArrayList<>();
+        final List<UnitRefreshListener> blockUnitListeners = new ArrayList<>();
+        final boolean restoredFromDraft;
+
+        ExerciseBlockHandle(@NonNull String blockId,
+                            @NonNull String[] exerciseName,
+                            @NonNull LinearLayout card,
+                            @NonNull TextView tvTitle,
+                            @NonNull EditText etRest,
+                            @NonNull LinearLayout setsContainer,
+                            boolean restoredFromDraft) {
+            this.blockId = blockId;
+            this.exerciseName = exerciseName;
+            this.card = card;
+            this.tvTitle = tvTitle;
+            this.etRest = etRest;
+            this.setsContainer = setsContainer;
+            this.restoredFromDraft = restoredFromDraft;
+        }
+
+        int countCompletedSets() {
+            int count = 0;
+            for (SetRowHandle row : rows) {
+                if (row.isCompleted[0]) {
+                    count++;
+                }
+            }
+            return count;
+        }
     }
 
     private final AppCompatActivity activity;
@@ -78,7 +205,9 @@ public final class WorkoutExerciseListController {
     private final Host host;
     private final Map<String, List<SetLog>> previousSetsByExercise = new HashMap<>();
     private final List<UnitRefreshListener> unitRefreshListeners = new ArrayList<>();
+    private final Map<String, ExerciseBlockHandle> blocksById = new HashMap<>();
 
+    private boolean suppressDraftCallbacks = false;
     private View draggedExerciseView;
     private View draggedSetView;
     private LinearLayout draggedSetParent;
@@ -93,22 +222,34 @@ public final class WorkoutExerciseListController {
         this.host = host;
     }
 
-    /** Converts every visible weight/header after the global KG/LB unit toggle. */
-    public void onUnitChanged(@NonNull String oldUnit, @NonNull String newUnit) {
-        for (UnitRefreshListener listener : unitRefreshListeners) {
-            listener.onUnitChanged(oldUnit, newUnit);
+    private void notifyDraftChanged() {
+        if (!suppressDraftCallbacks) {
+            host.onDraftChanged();
         }
     }
 
+    /** Converts every visible weight/header after the global KG/LB unit toggle. */
+    public void onUnitChanged(@NonNull String oldUnit, @NonNull String newUnit) {
+        suppressDraftCallbacks = true;
+        try {
+            for (UnitRefreshListener listener : new ArrayList<>(unitRefreshListeners)) {
+                listener.onUnitChanged(oldUnit, newUnit);
+            }
+        } finally {
+            suppressDraftCallbacks = false;
+        }
+        notifyDraftChanged();
+    }
+
     /**
-     * Rebuilds exercise blocks after rotation/process restore: groups the Room sets by exercise
-     * (case-insensitive) keeping the original order and the saved per-exercise rest seconds.
+     * Rebuilds exercise blocks from Room sets when no rich local draft exists
+     * (e.g. legacy session recovery).
      */
     public void restoreExerciseBlocks(@NonNull List<SetLogEntity> sets,
                                       @Nullable List<String> fallbackExercises,
                                       @Nullable List<String> fallbackRests) {
-        java.util.LinkedHashMap<String, List<SetLogEntity>> setsByExerciseKey = new java.util.LinkedHashMap<>();
-        java.util.LinkedHashMap<String, String> displayNameByKey = new java.util.LinkedHashMap<>();
+        LinkedHashMap<String, List<SetLogEntity>> setsByExerciseKey = new LinkedHashMap<>();
+        LinkedHashMap<String, String> displayNameByKey = new LinkedHashMap<>();
         Map<String, String> restByKey = new HashMap<>();
 
         if (fallbackExercises != null) {
@@ -136,20 +277,327 @@ public final class WorkoutExerciseListController {
             setsByExerciseKey.computeIfAbsent(key, k -> new ArrayList<>()).add(entity);
         }
 
-        for (Map.Entry<String, String> entry : displayNameByKey.entrySet()) {
-            String key = entry.getKey();
-            String rest = restByKey.containsKey(key) ? restByKey.get(key) : "90";
-            List<SetLogEntity> restoredSets = setsByExerciseKey.get(key);
-            loadExerciseBlock(entry.getValue(), rest,
-                    restoredSets == null ? Collections.emptyList() : restoredSets);
+        suppressDraftCallbacks = true;
+        try {
+            clearAllBlocks();
+            for (Map.Entry<String, String> entry : displayNameByKey.entrySet()) {
+                String key = entry.getKey();
+                String rest = restByKey.containsKey(key) ? restByKey.get(key) : "1:30";
+                List<SetLogEntity> restoredSets = setsByExerciseKey.get(key);
+                List<ActiveWorkoutDraftStore.SetRowDraft> rowDrafts = new ArrayList<>();
+                if (restoredSets != null) {
+                    for (SetLogEntity s : restoredSets) {
+                        rowDrafts.add(setLogEntityToDraft(s));
+                    }
+                }
+                addExerciseBlockInternal(
+                        UUID.randomUUID().toString(),
+                        entry.getValue(),
+                        WorkoutTimerController.parseRestToSeconds(rest, 90),
+                        rowDrafts,
+                        !rowDrafts.isEmpty(),
+                        -1
+                );
+            }
+        } finally {
+            suppressDraftCallbacks = false;
         }
+    }
+
+    /**
+     * Restores exact ordered exercises, rest durations, completed Room sets AND unmarked typed
+     * values from {@link ActiveWorkoutDraftStore}, reconciling with Room {@code roomSets} so no
+     * persisted set is ever lost or stale.
+     */
+    public void restoreFromDraft(@NonNull List<ActiveWorkoutDraftStore.ExerciseDraft> drafts,
+                                 @NonNull List<SetLogEntity> roomSets,
+                                 @NonNull String draftUnit) {
+        Map<Long, SetLogEntity> roomById = new HashMap<>();
+        for (SetLogEntity s : roomSets) {
+            if (s != null && !s.isDeleted && s.id > 0L) {
+                roomById.put(s.id, s);
+            }
+        }
+        Set<Long> matchedRoomIds = new HashSet<>();
+        String activeUnit = host.getCurrentUnit();
+        boolean needsUnitConversion = !draftUnit.equalsIgnoreCase(activeUnit);
+
+        suppressDraftCallbacks = true;
+        try {
+            clearAllBlocks();
+            for (ActiveWorkoutDraftStore.ExerciseDraft exDraft : drafts) {
+                List<ActiveWorkoutDraftStore.SetRowDraft> reconciledRows = new ArrayList<>();
+                for (ActiveWorkoutDraftStore.SetRowDraft rowDraft : exDraft.rows) {
+                    if (rowDraft.completed && rowDraft.setLogId > 0L) {
+                        SetLogEntity roomEntity = roomById.get(rowDraft.setLogId);
+                        if (roomEntity != null) {
+                            matchedRoomIds.add(roomEntity.id);
+                            reconciledRows.add(setLogEntityToDraft(roomEntity));
+                            continue;
+                        }
+                    }
+                    String weightText = rowDraft.weightText;
+                    if (needsUnitConversion && !weightText.trim().isEmpty()) {
+                        try {
+                            double val = Double.parseDouble(weightText.trim());
+                            double kg = UnitConverter.toStorageKg(val, draftUnit);
+                            double converted = UnitConverter.fromStorageKg(kg, activeUnit);
+                            weightText = String.format(Locale.US, "%.1f", converted);
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    reconciledRows.add(new ActiveWorkoutDraftStore.SetRowDraft(
+                            rowDraft.completed ? rowDraft.setLogId : -1L,
+                            rowDraft.completed,
+                            weightText,
+                            rowDraft.repsText,
+                            rowDraft.setType,
+                            rowDraft.notes
+                    ));
+                }
+                addExerciseBlockInternal(
+                        exDraft.blockId,
+                        exDraft.name,
+                        exDraft.restSeconds,
+                        reconciledRows,
+                        true,
+                        -1
+                );
+            }
+
+            // Append any Room completed sets that weren't in the draft yet (crash right after DB write)
+            LinkedHashMap<String, List<SetLogEntity>> orphanByEx = new LinkedHashMap<>();
+            for (SetLogEntity s : roomSets) {
+                if (s == null || s.isDeleted || s.id <= 0L || matchedRoomIds.contains(s.id)) {
+                    continue;
+                }
+                if (s.exerciseName == null || s.exerciseName.trim().isEmpty()) {
+                    continue;
+                }
+                orphanByEx.computeIfAbsent(s.exerciseName.trim(), k -> new ArrayList<>()).add(s);
+            }
+            for (Map.Entry<String, List<SetLogEntity>> entry : orphanByEx.entrySet()) {
+                ExerciseBlockHandle target = findBlockByNameIgnoreCase(entry.getKey());
+                if (target != null) {
+                    for (SetLogEntity orphan : entry.getValue()) {
+                        addSetInputRow(target, setLogEntityToDraft(orphan));
+                    }
+                } else {
+                    List<ActiveWorkoutDraftStore.SetRowDraft> orphanDrafts = new ArrayList<>();
+                    for (SetLogEntity orphan : entry.getValue()) {
+                        orphanDrafts.add(setLogEntityToDraft(orphan));
+                    }
+                    addExerciseBlockInternal(
+                            UUID.randomUUID().toString(),
+                            entry.getKey(),
+                            90,
+                            orphanDrafts,
+                            true,
+                            -1
+                    );
+                }
+            }
+        } finally {
+            suppressDraftCallbacks = false;
+        }
+    }
+
+    /**
+     * Applies edits from {@link LiveRoutineEditorDialog} in-place:
+     * - Surviving exercises keep their exact live {@link LinearLayout} cards and set rows,
+     *   preserving 100% of completed sets AND unmarked typed inputs.
+     * - Renamed exercises update their title and propagate rename in Room.
+     * - Removed exercises delete any completed Room sets cleanly and detach their cards.
+     * - Newly added exercises are inserted at their exact target indices.
+     *
+     * @return {@code true} if the routine exercise list/order/names changed structurally.
+     */
+    public boolean applyLiveEdits(@NonNull List<ActiveWorkoutDraftStore.LiveEditItem> items) {
+        List<ActiveWorkoutDraftStore.ExerciseDraft> before = exportExerciseDrafts();
+        Map<String, ExerciseBlockHandle> existing = new HashMap<>(blocksById);
+        Set<String> keptIds = new HashSet<>();
+
+        List<ExerciseBlockHandle> finalOrder = new ArrayList<>();
+        boolean structureChanged = false;
+
+        suppressDraftCallbacks = true;
+        try {
+            // 1. Identify surviving vs new items, rename surviving in-place
+            for (ActiveWorkoutDraftStore.LiveEditItem item : items) {
+                String cleanName = item.name.trim();
+                if (cleanName.isEmpty()) {
+                    continue;
+                }
+                ExerciseBlockHandle block = item.blockId != null ? existing.get(item.blockId) : null;
+                if (block != null) {
+                    keptIds.add(block.blockId);
+                    if (!block.exerciseName[0].equals(cleanName)) {
+                        String oldName = block.exerciseName[0];
+                        block.exerciseName[0] = cleanName;
+                        block.tvTitle.setText(cleanName);
+                        block.tvTitle.setContentDescription(
+                                activity.getString(R.string.cd_edit_exercise_name, cleanName));
+                        List<SetLog> prev = previousSetsByExercise.remove(oldName);
+                        if (prev != null) {
+                            previousSetsByExercise.put(cleanName, prev);
+                        }
+                        if (host.getSessionId() > 0L) {
+                            viewModel.renameSessionExercise(host.getSessionId(), oldName, cleanName);
+                        }
+                        structureChanged = true;
+                    }
+                    finalOrder.add(block);
+                } else {
+                    // Create new exercise card detached first, then place at exact target order
+                    ExerciseBlockHandle created = buildExerciseBlockHandle(
+                            UUID.randomUUID().toString(),
+                            cleanName,
+                            item.restSeconds > 0 ? item.restSeconds : 90,
+                            Collections.emptyList(),
+                            false
+                    );
+                    finalOrder.add(created);
+                    structureChanged = true;
+                }
+            }
+
+            // 2. Delete removed exercises and their completed Room sets
+            for (ExerciseBlockHandle oldBlock : existing.values()) {
+                if (!keptIds.contains(oldBlock.blockId)) {
+                    structureChanged = true;
+                    deleteBlockCompletedSetsInRoom(oldBlock);
+                    unregisterBlock(oldBlock);
+                }
+            }
+
+            // 3. Detect pure reorder if size matches
+            if (!structureChanged) {
+                if (finalOrder.size() != before.size()) {
+                    structureChanged = true;
+                } else {
+                    for (int i = 0; i < finalOrder.size(); i++) {
+                        if (!finalOrder.get(i).blockId.equals(before.get(i).blockId)) {
+                            structureChanged = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 4. Re-arrange live card views in container without recreating them
+            android.animation.LayoutTransition savedTransition = container.getLayoutTransition();
+            container.setLayoutTransition(null);
+            container.removeAllViews();
+            for (ExerciseBlockHandle block : finalOrder) {
+                if (block.card.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) block.card.getParent()).removeView(block.card);
+                }
+                container.addView(block.card);
+            }
+            container.setLayoutTransition(savedTransition);
+        } finally {
+            suppressDraftCallbacks = false;
+        }
+
+        if (structureChanged) {
+            host.onStructureModified();
+        }
+        notifyDraftChanged();
+        return structureChanged;
+    }
+
+    @NonNull
+    public List<ActiveWorkoutDraftStore.ExerciseDraft> exportExerciseDrafts() {
+        List<ActiveWorkoutDraftStore.ExerciseDraft> result = new ArrayList<>();
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            Object tag = child.getTag();
+            if (!(tag instanceof ExerciseBlockHandle)) {
+                continue;
+            }
+            ExerciseBlockHandle block = (ExerciseBlockHandle) tag;
+            String name = block.exerciseName[0] == null ? "" : block.exerciseName[0].trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            int restSec = WorkoutTimerController.parseRestToSeconds(
+                    block.etRest.getText() == null ? "" : block.etRest.getText().toString(), 90);
+            List<ActiveWorkoutDraftStore.SetRowDraft> rowDrafts = new ArrayList<>();
+            for (int r = 0; r < block.setsContainer.getChildCount(); r++) {
+                View rowView = block.setsContainer.getChildAt(r);
+                SetRowHandle handle = findRowHandle(block, rowView);
+                if (handle != null) {
+                    rowDrafts.add(handle.toDraft());
+                }
+            }
+            result.add(new ActiveWorkoutDraftStore.ExerciseDraft(
+                    block.blockId, name, restSec, rowDrafts));
+        }
+        return result;
+    }
+
+    private void clearAllBlocks() {
+        container.removeAllViews();
+        blocksById.clear();
+        unitRefreshListeners.clear();
+        previousSetsByExercise.clear();
+    }
+
+    @Nullable
+    private ExerciseBlockHandle findBlockByNameIgnoreCase(@NonNull String name) {
+        for (ExerciseBlockHandle block : blocksById.values()) {
+            if (block.exerciseName[0].equalsIgnoreCase(name)) {
+                return block;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private SetRowHandle findRowHandle(@NonNull ExerciseBlockHandle block, @NonNull View rowView) {
+        for (SetRowHandle handle : block.rows) {
+            if (handle.row == rowView) {
+                return handle;
+            }
+        }
+        return null;
+    }
+
+    private void deleteBlockCompletedSetsInRoom(@NonNull ExerciseBlockHandle block) {
+        for (SetRowHandle row : block.rows) {
+            long setId = row.getSetLogId();
+            if (row.isCompleted[0] && setId > 0L) {
+                viewModel.deleteSet(setId);
+            }
+        }
+    }
+
+    private void unregisterBlock(@NonNull ExerciseBlockHandle block) {
+        blocksById.remove(block.blockId);
+        unitRefreshListeners.removeAll(block.blockUnitListeners);
+        block.blockUnitListeners.clear();
+    }
+
+    @NonNull
+    private ActiveWorkoutDraftStore.SetRowDraft setLogEntityToDraft(@NonNull SetLogEntity entity) {
+        String weightStr = String.format(Locale.US, "%.1f",
+                UnitConverter.fromStorageKg(entity.weightKg, host.getCurrentUnit()));
+        return new ActiveWorkoutDraftStore.SetRowDraft(
+                entity.id,
+                entity.isCompleted,
+                weightStr,
+                String.valueOf(entity.reps),
+                entity.setType,
+                entity.notes
+        );
     }
 
     private int dp(int value) {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
-    private void showEditExerciseNameDialog(String[] exerciseName, TextView titleView) {
-        String oldName = exerciseName[0];
+
+    private void showEditExerciseNameDialog(@NonNull ExerciseBlockHandle block) {
+        String oldName = block.exerciseName[0];
         WorkoutDialogsHelper.showEditNameDialog(activity,
                 activity.getString(R.string.dialog_edit_exercise_title),
                 oldName,
@@ -157,9 +605,10 @@ public final class WorkoutExerciseListController {
                     if (updatedName.equals(oldName)) {
                         return;
                     }
-                    exerciseName[0] = updatedName;
-                    titleView.setText(updatedName);
-                    titleView.setContentDescription(activity.getString(R.string.cd_edit_exercise_name, updatedName));
+                    block.exerciseName[0] = updatedName;
+                    block.tvTitle.setText(updatedName);
+                    block.tvTitle.setContentDescription(
+                            activity.getString(R.string.cd_edit_exercise_name, updatedName));
                     List<SetLog> previous = previousSetsByExercise.remove(oldName);
                     if (previous != null) {
                         previousSetsByExercise.put(updatedName, previous);
@@ -168,6 +617,7 @@ public final class WorkoutExerciseListController {
                     if (host.getSessionId() > 0) {
                         viewModel.renameSessionExercise(host.getSessionId(), oldName, updatedName);
                     }
+                    notifyDraftChanged();
                 });
     }
 
@@ -198,6 +648,7 @@ public final class WorkoutExerciseListController {
                     container.removeViewAt(fromIdx);
                     container.addView(draggedExerciseView, toIdx);
                     host.onStructureModified();
+                    notifyDraftChanged();
                 }
                 return true;
             } else if (action == DragEvent.ACTION_DROP || action == DragEvent.ACTION_DRAG_ENDED) {
@@ -211,7 +662,9 @@ public final class WorkoutExerciseListController {
         });
     }
 
-    private void enableSetDrag(View handleView, final LinearLayout setRow, final LinearLayout setsContainer) {
+    private void enableSetDrag(View handleView, final LinearLayout setRow,
+                               final ExerciseBlockHandle block) {
+        final LinearLayout setsContainer = block.setsContainer;
         handleView.setOnLongClickListener(v -> {
             HapticFeedbackHelper.dragStarted(activity);
             draggedSetView = setRow;
@@ -236,7 +689,12 @@ public final class WorkoutExerciseListController {
                 if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                     setsContainer.removeViewAt(fromIdx);
                     setsContainer.addView(draggedSetView, toIdx);
+                    if (fromIdx < block.rows.size() && toIdx < block.rows.size()) {
+                        SetRowHandle moved = block.rows.remove(fromIdx);
+                        block.rows.add(toIdx, moved);
+                    }
                     renumberSets(setsContainer);
+                    notifyDraftChanged();
                 }
                 return true;
             } else if (action == DragEvent.ACTION_DROP || action == DragEvent.ACTION_DRAG_ENDED) {
@@ -265,25 +723,48 @@ public final class WorkoutExerciseListController {
     // ================= EJERCICIOS Y SERIES =================
 
     public void loadExerciseBlock(String exerciseName, String initialRest,
-                                   @NonNull List<SetLogEntity> restoredSets) {
-        LiveData<List<SetLog>> liveData = viewModel.observePreviousSessionSets(exerciseName, host.getSessionId());
-        liveData.observe(activity, new Observer<List<SetLog>>() {
-            @Override
-            public void onChanged(List<SetLog> previousSets) {
-                liveData.removeObserver(this);
-                addExerciseBlock(exerciseName, initialRest,
-                        previousSets == null ? Collections.emptyList() : previousSets,
-                        restoredSets);
-            }
-        });
+                                  @NonNull List<SetLogEntity> restoredSets) {
+        List<ActiveWorkoutDraftStore.SetRowDraft> rowDrafts = new ArrayList<>();
+        for (SetLogEntity s : restoredSets) {
+            rowDrafts.add(setLogEntityToDraft(s));
+        }
+        int restSec = WorkoutTimerController.parseRestToSeconds(initialRest, 90);
+        addExerciseBlockInternal(
+                UUID.randomUUID().toString(),
+                exerciseName,
+                restSec,
+                rowDrafts,
+                !rowDrafts.isEmpty(),
+                -1
+        );
+        notifyDraftChanged();
     }
 
-    private void addExerciseBlock(String exerciseName, String initialRest,
-                                  List<SetLog> previousSets,
-                                  List<SetLogEntity> restoredSets) {
+    private void addExerciseBlockInternal(@NonNull String blockId,
+                                          @NonNull String exerciseName,
+                                          int initialRestSeconds,
+                                          @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> initialRowsData,
+                                          boolean restoredFromDraft,
+                                          int insertIndex) {
+        ExerciseBlockHandle block = buildExerciseBlockHandle(
+                blockId, exerciseName, initialRestSeconds, initialRowsData, restoredFromDraft);
+        if (insertIndex >= 0 && insertIndex <= container.getChildCount()) {
+            container.addView(block.card, insertIndex);
+        } else {
+            container.addView(block.card);
+        }
+    }
+
+    @NonNull
+    private ExerciseBlockHandle buildExerciseBlockHandle(
+            @NonNull String blockId,
+            @NonNull String exerciseName,
+            int initialRestSeconds,
+            @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> initialRowsData,
+            boolean restoredFromDraft
+    ) {
         final String[] activeExerciseName = {exerciseName};
         final LinearLayout card = new LinearLayout(activity);
-        card.setTag(activeExerciseName);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_card_rounded));
         card.setPadding(dp(10), dp(12), dp(10), dp(12));
@@ -314,10 +795,6 @@ public final class WorkoutExerciseListController {
         tvExName.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         tvExName.setContentDescription(activity.getString(R.string.cd_edit_exercise_name, exerciseName));
         UiHelper.attachPressAnimation(tvExName);
-        tvExName.setOnClickListener(v -> {
-            UiHelper.vibrateClick(activity);
-            showEditExerciseNameDialog(activeExerciseName, tvExName);
-        });
 
         ImageButton btnExerciseGuide = new ImageButton(activity);
         btnExerciseGuide.setImageResource(R.drawable.ic_info);
@@ -346,13 +823,6 @@ public final class WorkoutExerciseListController {
         btnDeleteExercise.setStrokeColorResource(R.color.btn_secondary_stroke);
         btnDeleteExercise.setStrokeWidth(dp(1));
         btnDeleteExercise.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
-        btnDeleteExercise.setOnClickListener(v -> {
-            UiHelper.vibrateClick(activity);
-            WorkoutDialogsHelper.showRemoveExerciseDialog(activity, activeExerciseName[0], () -> {
-                host.onStructureModified();
-                container.removeView(card);
-            });
-        });
 
         enableExerciseDrag(tvDragHandle, card);
 
@@ -362,6 +832,7 @@ public final class WorkoutExerciseListController {
         titleRow.addView(btnDeleteExercise);
         card.addView(titleRow);
 
+        // Rest row: label (without "(seg)"/"(sec)") + mm:ss EditText + quick min:sec picker button
         LinearLayout restRow = new LinearLayout(activity);
         restRow.setOrientation(LinearLayout.HORIZONTAL);
         restRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -373,58 +844,140 @@ public final class WorkoutExerciseListController {
         tvRestLabel.setTextSize(12f);
         tvRestLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        String cleanRestDigits = initialRest == null ? "90" : initialRest.replaceAll("[^0-9]", "");
-        if (cleanRestDigits.isEmpty()) {
-            cleanRestDigits = "90";
-        } else if (cleanRestDigits.length() > 3) {
-            cleanRestDigits = cleanRestDigits.substring(0, 3);
-        }
-
+        String formattedRest = WorkoutTimerController.formatRestSecondsMmSs(initialRestSeconds);
         final EditText etExerciseRest = new EditText(activity);
         etExerciseRest.setTag("exercise_rest_et");
-        etExerciseRest.setText(cleanRestDigits);
-        etExerciseRest.setHint("90");
+        etExerciseRest.setText(formattedRest);
+        etExerciseRest.setHint("1:30");
         etExerciseRest.setSingleLine(true);
-        etExerciseRest.setInputType(InputType.TYPE_CLASS_NUMBER);
-        etExerciseRest.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
-        etExerciseRest.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
+        etExerciseRest.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
+        etExerciseRest.setKeyListener(DigitsKeyListener.getInstance("0123456789:"));
+        etExerciseRest.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
         etExerciseRest.setGravity(Gravity.CENTER);
         etExerciseRest.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
         etExerciseRest.setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted));
         etExerciseRest.setTextSize(13f);
         etExerciseRest.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded));
-        etExerciseRest.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(40)));
+        etExerciseRest.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(38)));
         etExerciseRest.setOnClickListener(v -> UiHelper.vibrateClick(activity));
+        etExerciseRest.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                UiHelper.vibrateClick(activity);
+            } else {
+                int parsedSec = WorkoutTimerController.parseRestToSeconds(
+                        etExerciseRest.getText().toString(), 90);
+                String normalized = WorkoutTimerController.formatRestSecondsMmSs(parsedSec);
+                if (!normalized.equals(etExerciseRest.getText().toString())) {
+                    etExerciseRest.setText(normalized);
+                }
+                notifyDraftChanged();
+            }
+        });
+        etExerciseRest.addTextChangedListener(simpleTextWatcher(this::notifyDraftChanged));
+
+        MaterialButton btnRestPicker = new MaterialButton(activity);
+        btnRestPicker.setAllCaps(false);
+        btnRestPicker.setText("⏱");
+        btnRestPicker.setTextSize(15f);
+        btnRestPicker.setInsetTop(0);
+        btnRestPicker.setInsetBottom(0);
+        btnRestPicker.setMinWidth(0);
+        btnRestPicker.setMinHeight(0);
+        btnRestPicker.setPadding(0, 0, 0, 0);
+        btnRestPicker.setCornerRadius(dp(10));
+        btnRestPicker.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+        btnRestPicker.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
+        btnRestPicker.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnRestPicker.setStrokeWidth(dp(1));
+        btnRestPicker.setContentDescription(activity.getString(R.string.workout_rest_picker_cd));
+        LinearLayout.LayoutParams pickParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        pickParams.setMargins(dp(6), 0, 0, 0);
+        btnRestPicker.setLayoutParams(pickParams);
+        UiHelper.attachPressAnimation(btnRestPicker);
+        btnRestPicker.setOnClickListener(v -> {
+            UiHelper.vibrateClick(activity);
+            int curSec = WorkoutTimerController.parseRestToSeconds(
+                    etExerciseRest.getText().toString(), 90);
+            WorkoutDialogsHelper.showRestDurationPickerDialog(activity, curSec, pickedSec -> {
+                etExerciseRest.setText(WorkoutTimerController.formatRestSecondsMmSs(pickedSec));
+                notifyDraftChanged();
+            });
+        });
 
         restRow.addView(tvRestLabel);
         restRow.addView(etExerciseRest);
+        restRow.addView(btnRestPicker);
         card.addView(restRow);
 
-        previousSetsByExercise.put(activeExerciseName[0], previousSets);
-
+        // Table header row sharing exact SetColumnSpec horizontal padding & cell margins with set rows
+        int rowPadH = dp(SetColumnSpec.ROW_PADDING_H_DP);
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setPadding(dp(2), 0, dp(2), dp(4));
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(rowPadH, 0, rowPadH, dp(4));
 
-        final TextView tvUnitHeader = makeHeaderText(host.getCurrentUnit().toLowerCase(Locale.US), 1.05f);
-        headerRow.addView(makeHeaderText(activity.getString(R.string.col_set), 0.65f));
-        headerRow.addView(makeHeaderText(activity.getString(R.string.col_previous_short), 1.0f));
+        final TextView tvUnitHeader = makeHeaderText(
+                host.getCurrentUnit().toLowerCase(Locale.US), SetColumnSpec.WEIGHT_LOAD);
+        headerRow.addView(makeHeaderText(activity.getString(R.string.col_set), SetColumnSpec.WEIGHT_SET));
+        headerRow.addView(makeHeaderText(activity.getString(R.string.col_previous_short), SetColumnSpec.WEIGHT_PREV));
         headerRow.addView(tvUnitHeader);
-        headerRow.addView(makeHeaderText(activity.getString(R.string.col_reps), 0.9f));
-        headerRow.addView(makeHeaderText("✓", 0.7f));
+        headerRow.addView(makeHeaderText(activity.getString(R.string.col_reps), SetColumnSpec.WEIGHT_REPS));
+        headerRow.addView(makeHeaderText("✓", SetColumnSpec.WEIGHT_CHECK));
         card.addView(headerRow);
-
-        unitRefreshListeners.add((oldUnit, newUnit) -> tvUnitHeader.setText(newUnit.toLowerCase(Locale.US)));
 
         LinearLayout setsContainer = new LinearLayout(activity);
         setsContainer.setOrientation(LinearLayout.VERTICAL);
         UiHelper.enableSmoothLayoutTransitions(setsContainer);
         card.addView(setsContainer);
 
-        int initialRows = Math.max(3, Math.max(previousSets.size(), restoredSets.size()));
+        ExerciseBlockHandle block = new ExerciseBlockHandle(
+                blockId, activeExerciseName, card, tvExName, etExerciseRest, setsContainer, restoredFromDraft);
+        card.setTag(block);
+        blocksById.put(blockId, block);
+
+        UnitRefreshListener headerUnitListener = (oldUnit, newUnit) ->
+                tvUnitHeader.setText(newUnit.toLowerCase(Locale.US));
+        unitRefreshListeners.add(headerUnitListener);
+        block.blockUnitListeners.add(headerUnitListener);
+
+        tvExName.setOnClickListener(v -> {
+            UiHelper.vibrateClick(activity);
+            showEditExerciseNameDialog(block);
+        });
+
+        btnDeleteExercise.setOnClickListener(v -> {
+            UiHelper.vibrateClick(activity);
+            int logged = block.countCompletedSets();
+            Runnable performDelete = () -> {
+                deleteBlockCompletedSetsInRoom(block);
+                unregisterBlock(block);
+                container.removeView(card);
+                host.onStructureModified();
+                notifyDraftChanged();
+            };
+            if (logged > 0) {
+                new AlertDialog.Builder(activity)
+                        .setTitle(R.string.workout_live_edit_remove_logged_title)
+                        .setMessage(activity.getString(
+                                R.string.workout_live_edit_remove_logged_msg,
+                                block.exerciseName[0], logged))
+                        .setPositiveButton(R.string.common_remove, (d, w) -> {
+                            UiHelper.vibrateSuccess(activity);
+                            performDelete.run();
+                        })
+                        .setNegativeButton(R.string.common_cancel,
+                                (d, w) -> UiHelper.vibrateClick(activity))
+                        .show();
+            } else {
+                WorkoutDialogsHelper.showRemoveExerciseDialog(activity, block.exerciseName[0], performDelete);
+            }
+        });
+
+        int initialRows = Math.max(3, initialRowsData.size());
         for (int i = 0; i < initialRows; i++) {
-            SetLogEntity restored = i < restoredSets.size() ? restoredSets.get(i) : null;
-            addSetInputRow(activeExerciseName, setsContainer, etExerciseRest, restored);
+            ActiveWorkoutDraftStore.SetRowDraft rowDraft =
+                    i < initialRowsData.size() ? initialRowsData.get(i) : null;
+            addSetInputRow(block, rowDraft);
         }
 
         LinearLayout actionsRow = new LinearLayout(activity);
@@ -445,7 +998,8 @@ public final class WorkoutExerciseListController {
         btnAddSet.setLayoutParams(addParams);
         btnAddSet.setOnClickListener(v -> {
             UiHelper.vibrateClick(activity);
-            addSetInputRow(activeExerciseName, setsContainer, etExerciseRest, null);
+            addSetInputRow(block, null);
+            notifyDraftChanged();
         });
 
         MaterialButton btnRemoveSet = new MaterialButton(activity);
@@ -468,7 +1022,12 @@ public final class WorkoutExerciseListController {
                     viewModel.deleteSet((Long) tag);
                 }
                 setsContainer.removeViewAt(count - 1);
+                SetRowHandle removed = findRowHandle(block, lastRow);
+                if (removed != null) {
+                    block.rows.remove(removed);
+                }
                 renumberSets(setsContainer);
+                notifyDraftChanged();
             }
         });
 
@@ -477,35 +1036,103 @@ public final class WorkoutExerciseListController {
         actionsRow.addView(btnRemoveSet);
         card.addView(actionsRow);
 
-        container.addView(card);
+        // Asynchronously hydrate previous-session comparison (ANT.) without disrupting block order
+        hydratePreviousSetsAsync(block);
+        return block;
+    }
+
+    private void hydratePreviousSetsAsync(@NonNull ExerciseBlockHandle block) {
+        if (host.getSessionId() <= 0L) {
+            return;
+        }
+        String queryName = block.exerciseName[0];
+        LiveData<List<SetLog>> liveData = viewModel.observePreviousSessionSets(queryName, host.getSessionId());
+        liveData.observe(activity, new Observer<List<SetLog>>() {
+            @Override
+            public void onChanged(List<SetLog> previousSets) {
+                liveData.removeObserver(this);
+                if (activity.isFinishing() || activity.isDestroyed() || !blocksById.containsKey(block.blockId)) {
+                    return;
+                }
+                List<SetLog> safePrev = previousSets == null ? Collections.emptyList() : previousSets;
+                previousSetsByExercise.put(block.exerciseName[0], safePrev);
+
+                boolean wasSuppressed = suppressDraftCallbacks;
+                suppressDraftCallbacks = true;
+                try {
+                    if (!block.restoredFromDraft && safePrev.size() > block.rows.size()) {
+                        int extra = safePrev.size() - block.rows.size();
+                        for (int i = 0; i < extra; i++) {
+                            addSetInputRow(block, null);
+                        }
+                    }
+                    String unit = host.getCurrentUnit();
+                    for (int i = 0; i < block.rows.size(); i++) {
+                        SetRowHandle row = block.rows.get(i);
+                        SetLog prev = i < safePrev.size() ? safePrev.get(i) : null;
+                        row.previousSet = prev;
+                        bindPrevAndHints(row, prev, unit);
+                    }
+                } finally {
+                    suppressDraftCallbacks = wasSuppressed;
+                }
+            }
+        });
+    }
+
+    private void bindPrevAndHints(@NonNull SetRowHandle row,
+                                  @Nullable SetLog prevSet,
+                                  @NonNull String unit) {
+        if (prevSet != null) {
+            double prevW = UnitConverter.fromStorageKg(prevSet.weightKg, unit);
+            row.tvPrev.setText(String.format(Locale.US, "%.1f×%d", prevW, prevSet.reps));
+            row.tvPrev.setTextColor(ContextCompat.getColor(activity, R.color.pastel_gray));
+            row.etWeight.setHint(String.format(Locale.US, "%.1f", prevW));
+            row.etReps.setHint(String.valueOf(prevSet.reps));
+        } else {
+            row.tvPrev.setText("-");
+            row.tvPrev.setTextColor(ContextCompat.getColor(activity, R.color.text_muted));
+            row.etWeight.setHint("0");
+            row.etReps.setHint("0");
+        }
     }
 
     private TextView makeHeaderText(String text, float weight) {
         TextView tv = new TextView(activity);
         tv.setText(text);
         tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(1);
+        tv.setSingleLine(true);
+        tv.setIncludeFontPadding(false);
         tv.setTextColor(ContextCompat.getColor(activity, R.color.text_muted));
-        tv.setTextSize(10f);
         tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
-        tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight));
+        tv.setLayoutParams(SetColumnSpec.cellParams(
+                dp(24), weight, dp(SetColumnSpec.CELL_MARGIN_H_DP)));
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                tv, 8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
         return tv;
     }
 
-    private void addSetInputRow(String[] exerciseName, LinearLayout setsContainer,
-                                final EditText etExerciseRest,
-                                @Nullable SetLogEntity restoredSet) {
+    private void addSetInputRow(@NonNull ExerciseBlockHandle block,
+                                @Nullable ActiveWorkoutDraftStore.SetRowDraft restoredRow) {
+        LinearLayout setsContainer = block.setsContainer;
+        String[] exerciseName = block.exerciseName;
+        EditText etExerciseRest = block.etRest;
+
         int initialSetNumber = setsContainer.getChildCount() + 1;
+        int marginHPx = dp(SetColumnSpec.CELL_MARGIN_H_DP);
+        int rowPadHPx = dp(SetColumnSpec.ROW_PADDING_H_DP);
 
         List<SetLog> prevList = previousSetsByExercise.get(exerciseName[0]);
-        final SetLog prevSet = (prevList != null && initialSetNumber - 1 < prevList.size())
+        SetLog prevSet = (prevList != null && initialSetNumber - 1 < prevList.size())
                 ? prevList.get(initialSetNumber - 1)
                 : null;
 
         final LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(2), dp(4), dp(2), dp(4));
-        row.setTag(restoredSet != null ? restoredSet.id : -1L);
+        row.setPadding(rowPadHPx, dp(4), rowPadHPx, dp(4));
+        row.setTag(restoredRow != null && restoredRow.completed ? restoredRow.setLogId : -1L);
 
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -517,32 +1144,30 @@ public final class WorkoutExerciseListController {
         tvSetNum.setTag("set_number_tv");
         tvSetNum.setText(String.valueOf(initialSetNumber));
         tvSetNum.setGravity(Gravity.CENTER);
+        tvSetNum.setMaxLines(1);
         tvSetNum.setTextColor(ContextCompat.getColor(activity, R.color.text_white));
         tvSetNum.setTextSize(13f);
         tvSetNum.setTypeface(tvSetNum.getTypeface(), Typeface.BOLD);
-        tvSetNum.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 0.65f));
+        tvSetNum.setLayoutParams(SetColumnSpec.cellParams(
+                dp(38), SetColumnSpec.WEIGHT_SET, marginHPx));
 
-        enableSetDrag(tvSetNum, row, setsContainer);
+        enableSetDrag(tvSetNum, row, block);
 
         final TextView tvPrev = new TextView(activity);
         tvPrev.setGravity(Gravity.CENTER);
-        tvPrev.setTextSize(10.5f);
-        if (prevSet != null) {
-            double prevW = UnitConverter.fromStorageKg(prevSet.weightKg, host.getCurrentUnit());
-            tvPrev.setText(String.format(Locale.US, "%.1f×%d", prevW, prevSet.reps));
-            tvPrev.setTextColor(ContextCompat.getColor(activity, R.color.pastel_gray));
-        } else {
-            tvPrev.setText("-");
-            tvPrev.setTextColor(ContextCompat.getColor(activity, R.color.text_muted));
-        }
-        tvPrev.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        tvPrev.setMaxLines(1);
+        tvPrev.setSingleLine(true);
+        tvPrev.setIncludeFontPadding(false);
+        tvPrev.setLayoutParams(SetColumnSpec.cellParams(
+                dp(38), SetColumnSpec.WEIGHT_PREV, marginHPx));
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                tvPrev, 8, 11, 1, TypedValue.COMPLEX_UNIT_SP);
 
         final EditText etWeight = createDarkInput(
-                prevSet != null
-                        ? String.format(Locale.US, "%.1f", UnitConverter.fromStorageKg(prevSet.weightKg, host.getCurrentUnit()))
-                        : "0",
+                "0",
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
-                1.05f
+                SetColumnSpec.WEIGHT_LOAD,
+                marginHPx
         );
         etWeight.setContentDescription(activity.getString(R.string.cd_weight_plate_hint));
         etWeight.setOnLongClickListener(v -> {
@@ -555,33 +1180,16 @@ public final class WorkoutExerciseListController {
             return true;
         });
 
-        unitRefreshListeners.add((oldUnit, newUnit) -> {
-            if (prevSet != null) {
-                double prevW = UnitConverter.fromStorageKg(prevSet.weightKg, newUnit);
-                tvPrev.setText(String.format(Locale.US, "%.1f×%d", prevW, prevSet.reps));
-            }
-            String typed = etWeight.getText().toString().trim();
-            if (!typed.isEmpty()) {
-                try {
-                    double val = Double.parseDouble(typed);
-                    double kg = UnitConverter.toStorageKg(val, oldUnit);
-                    double converted = UnitConverter.fromStorageKg(kg, newUnit);
-                    etWeight.setText(String.format(Locale.US, "%.1f", converted));
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        });
-
         final EditText etReps = createDarkInput(
-                prevSet != null ? String.valueOf(prevSet.reps) : "0",
+                "0",
                 InputType.TYPE_CLASS_NUMBER,
-                0.9f
+                SetColumnSpec.WEIGHT_REPS,
+                marginHPx
         );
 
         final FrameLayout checkTapContainer = new FrameLayout(activity);
-        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(0, dp(36), 0.7f);
-        checkParams.setMargins(dp(3), 0, 0, 0);
-        checkTapContainer.setLayoutParams(checkParams);
+        checkTapContainer.setLayoutParams(SetColumnSpec.cellParams(
+                dp(38), SetColumnSpec.WEIGHT_CHECK, marginHPx));
         checkTapContainer.setClickable(true);
         checkTapContainer.setFocusable(true);
         checkTapContainer.setContentDescription(activity.getString(R.string.cd_complete_set));
@@ -594,13 +1202,36 @@ public final class WorkoutExerciseListController {
         checkTapContainer.addView(checkBoxView);
 
         final boolean[] isCompleted = {false};
-        final SetType[] selectedSetType = {restoredSet != null
-                ? SetType.fromValue(restoredSet.setType) : SetType.NORMAL};
-        final String[] setNotes = {restoredSet != null && restoredSet.notes != null
-                ? restoredSet.notes : ""};
+        final SetType[] selectedSetType = {restoredRow != null
+                ? SetType.fromValue(restoredRow.setType) : SetType.NORMAL};
+        final String[] setNotes = {restoredRow != null ? restoredRow.notes : ""};
         final PrCalculator.PersonalRecords[] rowPersonalRecords = {
                 PrCalculator.PersonalRecords.NONE
         };
+
+        SetRowHandle rowHandle = new SetRowHandle(
+                row, tvPrev, etWeight, etReps, isCompleted, selectedSetType, setNotes, prevSet);
+        block.rows.add(rowHandle);
+
+        bindPrevAndHints(rowHandle, prevSet, host.getCurrentUnit());
+
+        UnitRefreshListener rowUnitListener = (oldUnit, newUnit) -> {
+            if (rowHandle.previousSet != null) {
+                bindPrevAndHints(rowHandle, rowHandle.previousSet, newUnit);
+            }
+            String typed = etWeight.getText().toString().trim();
+            if (!typed.isEmpty()) {
+                try {
+                    double val = Double.parseDouble(typed);
+                    double kg = UnitConverter.toStorageKg(val, oldUnit);
+                    double converted = UnitConverter.fromStorageKg(kg, newUnit);
+                    etWeight.setText(String.format(Locale.US, "%.1f", converted));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        };
+        unitRefreshListeners.add(rowUnitListener);
+        block.blockUnitListeners.add(rowUnitListener);
 
         LinearLayout statusRow = new LinearLayout(activity);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -634,20 +1265,30 @@ public final class WorkoutExerciseListController {
                 if (isCompleted[0] && tag instanceof Long && (Long) tag > 0) {
                     viewModel.updateSetType((Long) tag, selectedSetType[0].name());
                 }
+                notifyDraftChanged();
             });
         });
 
-        // Si venimos de una restauración de Room, precarga la serie completada exactamente igual
-        if (restoredSet != null && restoredSet.isCompleted) {
-            isCompleted[0] = true;
-            etWeight.setText(String.format(Locale.US, "%.1f",
-                    UnitConverter.fromStorageKg(restoredSet.weightKg, host.getCurrentUnit())));
-            etReps.setText(String.valueOf(restoredSet.reps));
-            etWeight.setEnabled(false);
-            etReps.setEnabled(false);
-            applyCompletedRowStyle(row);
-            checkBoxView.setSelected(true);
+        // Restore saved text values (both completed sets and unmarked draft values)
+        if (restoredRow != null) {
+            if (!restoredRow.weightText.isEmpty()) {
+                etWeight.setText(restoredRow.weightText);
+            }
+            if (!restoredRow.repsText.isEmpty()) {
+                etReps.setText(restoredRow.repsText);
+            }
+            if (restoredRow.completed) {
+                isCompleted[0] = true;
+                etWeight.setEnabled(false);
+                etReps.setEnabled(false);
+                applyCompletedRowStyle(row);
+                checkBoxView.setSelected(true);
+            }
         }
+
+        // Watch text edits to persist unmarked typed values live
+        etWeight.addTextChangedListener(simpleTextWatcher(this::notifyDraftChanged));
+        etReps.addTextChangedListener(simpleTextWatcher(this::notifyDraftChanged));
 
         checkTapContainer.setOnClickListener(v -> {
             if (!isCompleted[0]) {
@@ -687,6 +1328,7 @@ public final class WorkoutExerciseListController {
                                     tvPrBadge.setVisibility(View.VISIBLE);
                                     host.onPersonalRecord(result.personalRecords);
                                 }
+                                notifyDraftChanged();
                             } else if (result.id > 0) {
                                 viewModel.deleteSet(result.id);
                             }
@@ -709,6 +1351,7 @@ public final class WorkoutExerciseListController {
                                 .start())
                         .start();
 
+                notifyDraftChanged();
                 host.startRestForExercise(etExerciseRest.getText().toString(), exerciseName[0]);
             } else {
                 UiHelper.vibrateClick(activity);
@@ -732,6 +1375,7 @@ public final class WorkoutExerciseListController {
                                 .setDuration(120L)
                                 .start())
                         .start();
+                notifyDraftChanged();
             }
         });
 
@@ -752,6 +1396,7 @@ public final class WorkoutExerciseListController {
                                 viewModel.updateSetWithNotes(setId, kg, newReps, setNum, newNotes);
                                 etWeight.setText(String.format(Locale.US, "%.1f", newWeightDisplay));
                                 etReps.setText(String.valueOf(newReps));
+                                notifyDraftChanged();
                                 Toast.makeText(activity,
                                         activity.getString(R.string.toast_set_updated), Toast.LENGTH_SHORT).show();
                             }
@@ -759,8 +1404,15 @@ public final class WorkoutExerciseListController {
                             @Override
                             public void onDelete() {
                                 viewModel.deleteSet(setId);
-                                etWeight.setText("0");
-                                etReps.setText("0");
+                                row.setTag(-1L);
+                                isCompleted[0] = false;
+                                etWeight.setEnabled(true);
+                                etReps.setEnabled(true);
+                                row.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_card_rounded));
+                                checkBoxView.setSelected(false);
+                                etWeight.setText("");
+                                etReps.setText("");
+                                notifyDraftChanged();
                                 Toast.makeText(activity,
                                         activity.getString(R.string.toast_set_deleted), Toast.LENGTH_SHORT).show();
                             }
@@ -792,7 +1444,7 @@ public final class WorkoutExerciseListController {
         row.setBackground(completedBackground);
     }
 
-    private EditText createDarkInput(String hint, int inputType, float weight) {
+    private EditText createDarkInput(String hint, int inputType, float weight, int marginHPx) {
         EditText et = new EditText(activity);
         et.setHint(hint);
         et.setInputType(inputType);
@@ -800,19 +1452,34 @@ public final class WorkoutExerciseListController {
         et.setGravity(Gravity.CENTER);
         et.setTextColor(ContextCompat.getColor(activity, R.color.text_white));
         et.setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted));
-        et.setTextSize(12.5f);
+        et.setTextSize(13f);
         et.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded));
-        et.setPadding(dp(2), dp(4), dp(2), dp(4));
+        et.setPadding(dp(2), dp(2), dp(2), dp(2));
 
         et.setOnClickListener(v -> UiHelper.vibrateClick(activity));
         et.setOnFocusChangeListener((v, hasFocus) -> {
             if (hasFocus) UiHelper.vibrateClick(activity);
         });
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), weight);
-        params.setMargins(dp(2), 0, dp(2), 0);
-        et.setLayoutParams(params);
+        et.setLayoutParams(SetColumnSpec.cellParams(dp(38), weight, marginHPx));
         return et;
+    }
+
+    private static TextWatcher simpleTextWatcher(@NonNull Runnable onChange) {
+        return new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                onChange.run();
+            }
+        };
     }
 
     public List<String> getCurrentExerciseNames() {
@@ -820,8 +1487,8 @@ public final class WorkoutExerciseListController {
         for (int i = 0; i < container.getChildCount(); i++) {
             View child = container.getChildAt(i);
             Object tag = child.getTag();
-            if (tag instanceof String[]) {
-                String name = ((String[]) tag)[0];
+            if (tag instanceof ExerciseBlockHandle) {
+                String name = ((ExerciseBlockHandle) tag).exerciseName[0];
                 if (name != null && !name.trim().isEmpty()) {
                     names.add(name.trim());
                 }
@@ -834,8 +1501,13 @@ public final class WorkoutExerciseListController {
         List<String> rests = new ArrayList<>();
         for (int i = 0; i < container.getChildCount(); i++) {
             View child = container.getChildAt(i);
-            EditText etRest = child.findViewWithTag("exercise_rest_et");
-            rests.add(etRest != null ? etRest.getText().toString().trim() : "90");
+            Object tag = child.getTag();
+            if (tag instanceof ExerciseBlockHandle) {
+                EditText etRest = ((ExerciseBlockHandle) tag).etRest;
+                int sec = WorkoutTimerController.parseRestToSeconds(
+                        etRest.getText() == null ? "" : etRest.getText().toString(), 90);
+                rests.add(WorkoutTimerController.formatRestSecondsMmSs(sec));
+            }
         }
         return rests;
     }

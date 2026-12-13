@@ -36,13 +36,17 @@ public final class WorkoutTimerController {
 
     private final Context context;
     private final TextView tvChronometer;
+    @Nullable
+    private TextView tvCompactChronometer;
     private final TextView tvRestTimer;
     private final Button btnRestToggle;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private long sessionStartElapsedRealtime;
+    private long sessionStartWallClockMillis;
     private long accumulatedPausedMillis;
     private long pauseStartedElapsedRealtime = -1L;
+    private long pauseStartedWallClockMillis = -1L;
     private boolean chronometerRunning;
 
     private long defaultRestMillis = 90_000L;
@@ -87,7 +91,13 @@ public final class WorkoutTimerController {
         this.tvRestTimer = tvRestTimer;
         this.btnRestToggle = btnRestToggle;
         this.sessionStartElapsedRealtime = SystemClock.elapsedRealtime();
+        this.sessionStartWallClockMillis = System.currentTimeMillis();
         this.currentRestExerciseName = context.getString(R.string.workout_rest_default_label);
+    }
+
+    public void setSecondaryChronometerView(@Nullable TextView compactChrono) {
+        this.tvCompactChronometer = compactChrono;
+        refreshSessionChronometerNow();
     }
 
     // ==================== PURE MONOTONIC TIME MATH (UNIT-TESTABLE) ====================
@@ -98,6 +108,37 @@ public final class WorkoutTimerController {
         long activeMillis = Math.max(0L,
                 nowElapsedRealtimeMs - startElapsedRealtimeMs - Math.max(0L, accumulatedPausedMs));
         return activeMillis / 1000L;
+    }
+
+    public static long computeActiveElapsedSeconds(long startElapsedRealtimeMs,
+                                                   long nowElapsedRealtimeMs,
+                                                   long accumulatedPausedMs,
+                                                   boolean paused,
+                                                   long pauseStartedElapsedMs) {
+        long effectiveNow = (paused && pauseStartedElapsedMs >= 0L)
+                ? pauseStartedElapsedMs
+                : nowElapsedRealtimeMs;
+        return computeElapsedSeconds(startElapsedRealtimeMs, effectiveNow, accumulatedPausedMs);
+    }
+
+    @NonNull
+    public static String formatRestSecondsMmSs(int totalSeconds) {
+        int clamped = Math.max(5, Math.min(600, totalSeconds));
+        int mins = clamped / 60;
+        int secs = clamped % 60;
+        return String.format(Locale.US, "%d:%02d", mins, secs);
+    }
+
+    @NonNull
+    public static String formatRestMillisMmSs(long millis) {
+        long clamped = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, millis));
+        int totalSec = (int) Math.round(clamped / 1000.0);
+        return formatRestSecondsMmSs(totalSec);
+    }
+
+    public static int parseRestToSeconds(@Nullable String raw, int fallbackSeconds) {
+        long millis = parseRestToMillis(raw, fallbackSeconds * 1000L);
+        return (int) Math.max(5L, Math.min(600L, Math.round(millis / 1000.0)));
     }
 
     public static long computeStartElapsedFromWallClock(long wallStartTimestampMs,
@@ -148,26 +189,82 @@ public final class WorkoutTimerController {
     // ==================== SESSION CHRONOMETER ====================
 
     public void restoreSessionStart(long startElapsedRealtimeMs, long pausedMillis) {
-        if (startElapsedRealtimeMs > 0L) {
-            this.sessionStartElapsedRealtime = startElapsedRealtimeMs;
+        restoreSessionClock(startElapsedRealtimeMs, System.currentTimeMillis(), pausedMillis, false, -1L, -1L);
+    }
+
+    public void restoreSessionClock(long startElapsedRealtimeMs,
+                                    long startWallClockMs,
+                                    long pausedMillis,
+                                    boolean paused,
+                                    long pauseStartedElapsedMs,
+                                    long pauseStartedWallMs) {
+        this.sessionStartElapsedRealtime = startElapsedRealtimeMs;
+        if (startWallClockMs > 0L) {
+            this.sessionStartWallClockMillis = startWallClockMs;
         }
         this.accumulatedPausedMillis = Math.max(0L, pausedMillis);
-        this.pauseStartedElapsedRealtime = -1L;
+        this.pauseStartedElapsedRealtime = paused ? pauseStartedElapsedMs : -1L;
+        this.pauseStartedWallClockMillis = paused ? pauseStartedWallMs : -1L;
         refreshSessionChronometerNow();
     }
 
     public void restoreSessionStartFromWallClock(@Nullable Long wallStartTimestampMs) {
         if (wallStartTimestampMs != null && wallStartTimestampMs > 0L) {
+            long nowWall = System.currentTimeMillis();
+            long nowElapsed = SystemClock.elapsedRealtime();
             this.sessionStartElapsedRealtime = computeStartElapsedFromWallClock(
-                    wallStartTimestampMs, System.currentTimeMillis(), SystemClock.elapsedRealtime());
+                    wallStartTimestampMs, nowWall, nowElapsed);
+            this.sessionStartWallClockMillis = wallStartTimestampMs;
             this.accumulatedPausedMillis = 0L;
             this.pauseStartedElapsedRealtime = -1L;
+            this.pauseStartedWallClockMillis = -1L;
             refreshSessionChronometerNow();
         }
     }
 
+    public void pauseSessionChronometer() {
+        if (isSessionPaused()) {
+            return;
+        }
+        pauseStartedElapsedRealtime = SystemClock.elapsedRealtime();
+        pauseStartedWallClockMillis = System.currentTimeMillis();
+        refreshSessionChronometerNow();
+    }
+
+    public void resumeSessionChronometer() {
+        if (!isSessionPaused()) {
+            return;
+        }
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long delta = Math.max(0L, nowElapsed - pauseStartedElapsedRealtime);
+        accumulatedPausedMillis += delta;
+        pauseStartedElapsedRealtime = -1L;
+        pauseStartedWallClockMillis = -1L;
+        refreshSessionChronometerNow();
+    }
+
+    public boolean isSessionPaused() {
+        return pauseStartedElapsedRealtime >= 0L;
+    }
+
     public long getSessionStartElapsedRealtime() {
         return sessionStartElapsedRealtime;
+    }
+
+    public long getSessionStartWallClockMillis() {
+        return sessionStartWallClockMillis;
+    }
+
+    public long getRawAccumulatedPausedMillis() {
+        return accumulatedPausedMillis;
+    }
+
+    public long getPausedAtElapsedRealtime() {
+        return pauseStartedElapsedRealtime;
+    }
+
+    public long getPausedAtWallClockMillis() {
+        return pauseStartedWallClockMillis;
     }
 
     public long getAccumulatedPausedMillis() {
@@ -178,10 +275,12 @@ public final class WorkoutTimerController {
     }
 
     public long getElapsedSeconds() {
-        return computeElapsedSeconds(
+        return computeActiveElapsedSeconds(
                 sessionStartElapsedRealtime,
                 SystemClock.elapsedRealtime(),
-                getAccumulatedPausedMillis()
+                accumulatedPausedMillis,
+                isSessionPaused(),
+                pauseStartedElapsedRealtime
         );
     }
 
@@ -198,7 +297,11 @@ public final class WorkoutTimerController {
     }
 
     public void refreshSessionChronometerNow() {
-        tvChronometer.setText(UnitConverter.formatDuration(getElapsedSeconds()));
+        String formatted = UnitConverter.formatDuration(getElapsedSeconds());
+        tvChronometer.setText(formatted);
+        if (tvCompactChronometer != null) {
+            tvCompactChronometer.setText(formatted);
+        }
     }
 
     // ==================== REST TIMER CONTROLS & SERVICE ====================

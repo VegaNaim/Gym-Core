@@ -63,6 +63,36 @@ public class WorkoutTimerControllerTest {
     }
 
     @Test
+    public void formatsAndParsesRestDurationsInMmSsFormat() {
+        assertEquals("1:30", WorkoutTimerController.formatRestSecondsMmSs(90));
+        assertEquals("0:45", WorkoutTimerController.formatRestSecondsMmSs(45));
+        assertEquals("2:00", WorkoutTimerController.formatRestSecondsMmSs(120));
+        assertEquals("0:05", WorkoutTimerController.formatRestSecondsMmSs(2));
+        assertEquals("10:00", WorkoutTimerController.formatRestSecondsMmSs(900));
+        assertEquals("1:30", WorkoutTimerController.formatRestMillisMmSs(90_000L));
+
+        assertEquals(90, WorkoutTimerController.parseRestToSeconds("1:30", 60));
+        assertEquals(90, WorkoutTimerController.parseRestToSeconds("90", 60));
+        assertEquals(45, WorkoutTimerController.parseRestToSeconds("0:45", 60));
+        assertEquals(125, WorkoutTimerController.parseRestToSeconds("2:05", 60));
+        assertEquals(60, WorkoutTimerController.parseRestToSeconds("", 60));
+    }
+
+    @Test
+    public void computesPausedAndActiveElapsedSecondsAccurately() {
+        long start = 100_000L;
+        long pauseAt = 220_000L; // 120s active
+        long later = 500_000L;   // 280s later while paused
+
+        assertEquals(120L, WorkoutTimerController.computeActiveElapsedSeconds(
+                start, later, 0L, true, pauseAt));
+        assertEquals(400L, WorkoutTimerController.computeActiveElapsedSeconds(
+                start, later, 0L, false, -1L));
+        assertEquals(120L, WorkoutTimerController.computeActiveElapsedSeconds(
+                start, later, 280_000L, false, -1L));
+    }
+
+    @Test
     public void computesIncrementalSyncWatermarkMonotonically() {
         long now = 1_700_000_100_000L;
         // Primera sincronización con colección vacía: retrocede margen de seguridad para no perder escrituras cercanas
