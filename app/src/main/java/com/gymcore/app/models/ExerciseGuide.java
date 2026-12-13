@@ -16,6 +16,7 @@ public final class ExerciseGuide {
     public final String equipmentEs;
     public final String equipmentEn;
     public final String animationAsset;
+    public final String motionType;
     public final List<String> stepsEs;
     public final List<String> stepsEn;
     public final String tipEs;
@@ -25,7 +26,7 @@ public final class ExerciseGuide {
                          String primaryMuscleEs, String primaryMuscleEn,
                          String secondaryMusclesEs, String secondaryMusclesEn,
                          String equipmentEs, String equipmentEn,
-                         String animationAsset,
+                         String animationAsset, String motionType,
                          List<String> stepsEs, List<String> stepsEn,
                          String tipEs, String tipEn) {
         this.id = id;
@@ -39,6 +40,7 @@ public final class ExerciseGuide {
         this.equipmentEs = equipmentEs;
         this.equipmentEn = equipmentEn;
         this.animationAsset = animationAsset;
+        this.motionType = motionType == null ? "" : motionType.trim();
         this.stepsEs = Collections.unmodifiableList(new ArrayList<>(stepsEs));
         this.stepsEn = Collections.unmodifiableList(new ArrayList<>(stepsEn));
         this.tipEs = tipEs;

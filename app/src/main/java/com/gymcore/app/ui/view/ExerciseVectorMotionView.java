@@ -2,63 +2,187 @@ package com.gymcore.app.ui.view;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 
 import com.gymcore.app.R;
 
+import java.util.Locale;
+
+/**
+ * Hardware-accelerated 60 fps biomechanical vector demonstration view.
+ * Renders 40 dedicated 1-to-1 exercise scenes with:
+ * - Detailed gym apparatus helpers (benches, pulley rigs, Olympic barbells, squat racks, machines)
+ * - Articulated body postures solved via 2-bone inverse kinematics (constant anatomical limb lengths)
+ * - Semantic pulsing muscle belly (#10B981 light / #34D399 dark) synced with concentric contraction
+ * - Animated dashed motion trajectories with directional arrows (#2563EB light / #38BDF8 dark)
+ * - Focal driving-joint indicator and integrated localized legend inside the viewport
+ */
 public class ExerciseVectorMotionView extends View {
 
+    public static final float STAGE_WIDTH = 260f;
+    public static final float STAGE_HEIGHT = 176f;
+    private static final int DASH_FRAME_COUNT = 12;
+
     public enum MovementType {
-        PRESS_HORIZONTAL,
-        PRESS_VERTICAL,
-        PULL_VERTICAL,
-        ROW_PULL,
-        CURL_ARM,
-        SQUAT,
-        HINGE_DEADLIFT,
+        // Chest (7)
+        BENCH_PRESS_FLAT,
+        DUMBBELL_BENCH_PRESS,
+        BENCH_PRESS_INCLINE,
+        DUMBBELL_CHEST_FLY,
+        CABLE_CROSSOVER_FLY,
+        DIPS,
+        PUSH_UP,
+        // Shoulders (4)
+        OVERHEAD_PRESS,
+        DUMBBELL_LATERAL_RAISE,
+        REAR_DELT_FLY,
+        FACE_PULL,
+        // Back (6)
+        PULL_UP,
+        LAT_PULLDOWN,
+        BARBELL_BENT_ROW,
+        SEATED_CABLE_ROW,
+        ONE_ARM_DUMBBELL_ROW,
+        CHEST_SUPPORTED_ROW,
+        // Biceps & Triceps (6)
+        BICEP_CURL,
+        HAMMER_CURL,
+        PREACHER_CURL,
+        TRICEP_PUSHDOWN,
+        SKULLCRUSHER,
+        OVERHEAD_TRICEP_EXTENSION,
+        // Legs, Glutes & Calves (13)
+        BACK_SQUAT,
+        FRONT_GOBLET_SQUAT,
+        LEG_PRESS,
+        BULGARIAN_SPLIT_SQUAT,
+        WALKING_LUNGE,
+        LEG_EXTENSION,
+        CONVENTIONAL_DEADLIFT,
+        ROMANIAN_DEADLIFT,
+        LEG_CURL,
+        SEATED_LEG_CURL,
+        HIP_THRUST,
+        CALF_RAISE,
+        SEATED_CALF_RAISE,
+        // Core (4)
         CORE_PLANK,
+        CABLE_CRUNCH,
+        HANGING_LEG_RAISE,
+        CRUNCH_LEG_RAISE,
+        // Fallback only for unknown user-typed custom exercises
         GENERIC_DUMBBELL;
 
+        public boolean isSpecific() {
+            return this != GENERIC_DUMBBELL;
+        }
+
+        @Nullable
+        public static MovementType fromMotionType(@Nullable String raw) {
+            if (raw == null) {
+                return null;
+            }
+            String clean = raw.trim().toUpperCase(Locale.US);
+            if (clean.isEmpty()) {
+                return null;
+            }
+            // Backward-compatible aliases from v2.13
+            if ("DIPS_PARALLEL".equals(clean)) return DIPS;
+            if ("PULL_UP_LAT_PULLDOWN".equals(clean)) return PULL_UP;
+            if ("HAMMER_PREACHER_CURL".equals(clean)) return PREACHER_CURL;
+            if ("TRICEP_OVERHEAD_SKULLCRUSHER".equals(clean)) return SKULLCRUSHER;
+            if ("LYING_LEG_CURL".equals(clean)) return LEG_CURL;
+            try {
+                return MovementType.valueOf(clean);
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        }
+
+        @NonNull
+        public static MovementType fromMotionTypeOrFallback(@Nullable String motionType,
+                                                            @Nullable String animationAsset) {
+            MovementType exact = fromMotionType(motionType);
+            if (exact != null) {
+                return exact;
+            }
+            return fromAnimationAsset(animationAsset);
+        }
+
+        @NonNull
         public static MovementType fromAnimationAsset(@Nullable String asset) {
             if (asset == null) {
                 return GENERIC_DUMBBELL;
             }
-            if (asset.contains("press_horizontal")) return PRESS_HORIZONTAL;
-            if (asset.contains("press_vertical")) return PRESS_VERTICAL;
-            if (asset.contains("pull_vertical")) return PULL_VERTICAL;
-            if (asset.contains("row_pull")) return ROW_PULL;
-            if (asset.contains("curl_arm")) return CURL_ARM;
-            if (asset.contains("squat")) return SQUAT;
-            if (asset.contains("hinge_deadlift")) return HINGE_DEADLIFT;
+            if (asset.contains("press_horizontal")) return BENCH_PRESS_FLAT;
+            if (asset.contains("press_vertical")) return OVERHEAD_PRESS;
+            if (asset.contains("pull_vertical")) return PULL_UP;
+            if (asset.contains("row_pull")) return BARBELL_BENT_ROW;
+            if (asset.contains("curl_arm")) return BICEP_CURL;
+            if (asset.contains("squat")) return BACK_SQUAT;
+            if (asset.contains("hinge_deadlift")) return CONVENTIONAL_DEADLIFT;
             if (asset.contains("core_plank")) return CORE_PLANK;
             return GENERIC_DUMBBELL;
         }
     }
 
     private MovementType movementType = MovementType.GENERIC_DUMBBELL;
-    private float phase = 0f; // 0..1 smooth sinusoidal concentric/eccentric cycle
+    /** 0 = stretched/eccentric start, 1 = peak concentric contraction. */
+    private float phase = 0f;
+    private float rawCycle = 0f;
+    private boolean concentric = true;
     private ValueAnimator animator;
 
-    private final Paint primaryStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint jointFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint floorStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint accentStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint accentFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint guideDash = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint muscleHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint muscleCore = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint hubFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path tempPath = new Path();
+    // Preallocated paints & reusable geometry (zero allocations in onDraw)
+    final Paint bodyStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint bodySecondaryStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint headFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint jointFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint equipmentStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint equipmentThinStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint equipmentFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint cableStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint floorStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint barStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint weightStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint weightFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint hubFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint guideDash = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint arrowFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint muscleHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint muscleCore = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint focalOuter = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint focalRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint focalCenter = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final Paint legendBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint legendBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint legendTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint legendDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint legendArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final DashPathEffect[] dashFrames = new DashPathEffect[DASH_FRAME_COUNT];
+    final Path tempPath = new Path();
+    final RectF tempRect = new RectF();
+    final float[] ikOut = new float[2];
+
+    private String legendActiveMuscle = "Músculo activo";
+    private String legendMotionPath = "Dirección del movimiento";
+    private float density = 1f;
 
     public ExerciseVectorMotionView(Context context) {
         super(context);
@@ -77,50 +201,140 @@ public class ExerciseVectorMotionView extends View {
 
     private void init(Context context) {
         setLayerType(LAYER_TYPE_HARDWARE, null);
+        density = context.getResources().getDisplayMetrics().density;
 
-        int textPrimary = ContextCompat.getColor(context, R.color.text_primary);
-        int textMuted = ContextCompat.getColor(context, R.color.text_muted);
-        int accentBlue = ContextCompat.getColor(context, R.color.accent_workout);
-        int accentGreen = ContextCompat.getColor(context, R.color.accent_nutrition);
-        int surfaceColor = ContextCompat.getColor(context, R.color.surface_elevated);
+        boolean night = (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
 
-        primaryStroke.setStyle(Paint.Style.STROKE);
-        primaryStroke.setColor(textPrimary);
-        primaryStroke.setStrokeWidth(6.5f);
-        primaryStroke.setStrokeCap(Paint.Cap.ROUND);
-        primaryStroke.setStrokeJoin(Paint.Join.ROUND);
+        int surfaceCard = ContextCompat.getColor(context, R.color.surface_card);
+        int surfaceElevated = ContextCompat.getColor(context, R.color.surface_elevated);
+        int borderSubtle = ContextCompat.getColor(context, R.color.border_subtle);
+        int textSecondary = ContextCompat.getColor(context, R.color.text_secondary);
+
+        // Adaptive palette:
+        // Light: #3F3F46 apparatus, #09090B silhouette, #10B981 muscle, #2563EB arrows
+        // Dark : #52525B apparatus, #FAFAFA silhouette, #34D399 muscle, #38BDF8 arrows
+        int silhouetteColor = night ? 0xFFFAFAFA : 0xFF09090B;
+        int apparatusColor = night ? 0xFF52525B : 0xFF3F3F46;
+        int muscleGreen = night ? 0xFF34D399 : 0xFF10B981;
+        int motionBlue = night ? 0xFF38BDF8 : 0xFF2563EB;
+
+        bodyStroke.setStyle(Paint.Style.STROKE);
+        bodyStroke.setColor(silhouetteColor);
+        bodyStroke.setStrokeWidth(5.8f);
+        bodyStroke.setStrokeCap(Paint.Cap.ROUND);
+        bodyStroke.setStrokeJoin(Paint.Join.ROUND);
+
+        bodySecondaryStroke.setStyle(Paint.Style.STROKE);
+        bodySecondaryStroke.setColor(ColorUtils.setAlphaComponent(silhouetteColor, night ? 128 : 138));
+        bodySecondaryStroke.setStrokeWidth(4.8f);
+        bodySecondaryStroke.setStrokeCap(Paint.Cap.ROUND);
+        bodySecondaryStroke.setStrokeJoin(Paint.Join.ROUND);
+
+        headFill.setStyle(Paint.Style.FILL);
+        headFill.setColor(ColorUtils.setAlphaComponent(silhouetteColor, night ? 26 : 20));
 
         jointFill.setStyle(Paint.Style.FILL);
-        jointFill.setColor(textPrimary);
+        jointFill.setColor(silhouetteColor);
+
+        equipmentStroke.setStyle(Paint.Style.STROKE);
+        equipmentStroke.setColor(apparatusColor);
+        equipmentStroke.setStrokeWidth(3.6f);
+        equipmentStroke.setStrokeCap(Paint.Cap.ROUND);
+        equipmentStroke.setStrokeJoin(Paint.Join.ROUND);
+
+        equipmentThinStroke.setStyle(Paint.Style.STROKE);
+        equipmentThinStroke.setColor(ColorUtils.setAlphaComponent(apparatusColor, 200));
+        equipmentThinStroke.setStrokeWidth(2.2f);
+        equipmentThinStroke.setStrokeCap(Paint.Cap.ROUND);
+        equipmentThinStroke.setStrokeJoin(Paint.Join.ROUND);
+
+        equipmentFill.setStyle(Paint.Style.FILL);
+        equipmentFill.setColor(ColorUtils.setAlphaComponent(apparatusColor, night ? 92 : 68));
+
+        cableStroke.setStyle(Paint.Style.STROKE);
+        cableStroke.setColor(ColorUtils.setAlphaComponent(night ? 0xFFA1A1AA : 0xFF52525B, 225));
+        cableStroke.setStrokeWidth(2.0f);
+        cableStroke.setStrokeCap(Paint.Cap.ROUND);
 
         floorStroke.setStyle(Paint.Style.STROKE);
-        floorStroke.setColor(ColorUtils.setAlphaComponent(textMuted, 130));
-        floorStroke.setStrokeWidth(4.5f);
+        floorStroke.setColor(ColorUtils.setAlphaComponent(apparatusColor, 140));
+        floorStroke.setStrokeWidth(2.6f);
         floorStroke.setStrokeCap(Paint.Cap.ROUND);
 
-        accentStroke.setStyle(Paint.Style.STROKE);
-        accentStroke.setColor(accentBlue);
-        accentStroke.setStrokeWidth(6.0f);
-        accentStroke.setStrokeCap(Paint.Cap.ROUND);
-        accentStroke.setStrokeJoin(Paint.Join.ROUND);
+        barStroke.setStyle(Paint.Style.STROKE);
+        barStroke.setColor(night ? 0xFFD4D4D8 : 0xFF27272A);
+        barStroke.setStrokeWidth(3.8f);
+        barStroke.setStrokeCap(Paint.Cap.ROUND);
 
-        accentFill.setStyle(Paint.Style.FILL);
-        accentFill.setColor(accentBlue);
+        weightStroke.setStyle(Paint.Style.STROKE);
+        weightStroke.setColor(motionBlue);
+        weightStroke.setStrokeWidth(4.4f);
+        weightStroke.setStrokeCap(Paint.Cap.ROUND);
+        weightStroke.setStrokeJoin(Paint.Join.ROUND);
 
-        guideDash.setStyle(Paint.Style.STROKE);
-        guideDash.setColor(ColorUtils.setAlphaComponent(accentBlue, 145));
-        guideDash.setStrokeWidth(2.8f);
-        guideDash.setStrokeCap(Paint.Cap.ROUND);
-        guideDash.setPathEffect(new DashPathEffect(new float[]{6f, 6f}, 0f));
-
-        muscleHalo.setStyle(Paint.Style.FILL);
-        muscleHalo.setColor(accentGreen);
-
-        muscleCore.setStyle(Paint.Style.FILL);
-        muscleCore.setColor(accentGreen);
+        weightFill.setStyle(Paint.Style.FILL);
+        weightFill.setColor(motionBlue);
 
         hubFill.setStyle(Paint.Style.FILL);
-        hubFill.setColor(surfaceColor);
+        hubFill.setColor(surfaceElevated);
+
+        guideDash.setStyle(Paint.Style.STROKE);
+        guideDash.setColor(ColorUtils.setAlphaComponent(motionBlue, night ? 215 : 205));
+        guideDash.setStrokeWidth(2.6f);
+        guideDash.setStrokeCap(Paint.Cap.ROUND);
+
+        arrowFill.setStyle(Paint.Style.FILL);
+        arrowFill.setColor(motionBlue);
+
+        muscleHalo.setStyle(Paint.Style.FILL);
+        muscleHalo.setColor(muscleGreen);
+
+        muscleCore.setStyle(Paint.Style.FILL);
+        muscleCore.setColor(muscleGreen);
+
+        focalOuter.setStyle(Paint.Style.FILL);
+        focalOuter.setColor(ColorUtils.setAlphaComponent(motionBlue, 55));
+
+        focalRing.setStyle(Paint.Style.STROKE);
+        focalRing.setColor(motionBlue);
+        focalRing.setStrokeWidth(2.2f);
+
+        focalCenter.setStyle(Paint.Style.FILL);
+        focalCenter.setColor(night ? 0xFFFFFFFF : surfaceCard);
+
+        for (int i = 0; i < DASH_FRAME_COUNT; i++) {
+            float offset = (i / (float) DASH_FRAME_COUNT) * 12f;
+            dashFrames[i] = new DashPathEffect(new float[]{6f, 6f}, offset);
+        }
+
+        legendBgPaint.setStyle(Paint.Style.FILL);
+        legendBgPaint.setColor(ColorUtils.setAlphaComponent(surfaceCard, night ? 218 : 234));
+
+        legendBorderPaint.setStyle(Paint.Style.STROKE);
+        legendBorderPaint.setColor(ColorUtils.setAlphaComponent(borderSubtle, 185));
+        legendBorderPaint.setStrokeWidth(1f * density);
+
+        legendTextPaint.setColor(textSecondary);
+        legendTextPaint.setTextSize(10.5f * density);
+        legendTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
+
+        legendDotPaint.setStyle(Paint.Style.FILL);
+        legendDotPaint.setColor(muscleGreen);
+
+        legendArrowPaint.setStyle(Paint.Style.STROKE);
+        legendArrowPaint.setColor(motionBlue);
+        legendArrowPaint.setStrokeWidth(1.8f * density);
+        legendArrowPaint.setStrokeCap(Paint.Cap.ROUND);
+        legendArrowPaint.setStrokeJoin(Paint.Join.ROUND);
+
+        refreshLocalizedLegend(context);
+    }
+
+    public void refreshLocalizedLegend(@NonNull Context context) {
+        legendActiveMuscle = context.getString(R.string.guide_legend_active_muscle);
+        legendMotionPath = context.getString(R.string.guide_legend_motion_path);
+        invalidate();
     }
 
     public void setMovementType(@Nullable MovementType type) {
@@ -128,17 +342,22 @@ public class ExerciseVectorMotionView extends View {
         invalidate();
     }
 
+    public MovementType getMovementType() {
+        return movementType;
+    }
+
     public void startAnimation() {
         if (animator != null && animator.isRunning()) {
             return;
         }
         animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(2200L);
+        animator.setDuration(2400L);
         animator.setRepeatCount(ValueAnimator.INFINITE);
         animator.setInterpolator(new LinearInterpolator());
         animator.addUpdateListener(anim -> {
-            float raw = (float) anim.getAnimatedValue();
-            phase = (float) (0.5 - 0.5 * Math.cos(raw * Math.PI * 2.0));
+            rawCycle = (float) anim.getAnimatedValue();
+            concentric = rawCycle < 0.5f;
+            phase = (float) (0.5 - 0.5 * Math.cos(rawCycle * Math.PI * 2.0));
             invalidate();
         });
         animator.start();
@@ -172,252 +391,370 @@ public class ExerciseVectorMotionView extends View {
             return;
         }
 
-        float size = Math.min(w, h);
-        float scale = size / 200f;
-        float dx = (w - size) * 0.5f;
-        float dy = (h - size) * 0.5f;
+        float legendReserve = 28f * density;
+        float stageAvailH = Math.max(40f, h - legendReserve);
+        float scale = Math.min(w / STAGE_WIDTH, stageAvailH / STAGE_HEIGHT);
+        float dx = (w - STAGE_WIDTH * scale) * 0.5f;
+        float dy = (stageAvailH - STAGE_HEIGHT * scale) * 0.5f;
+
+        int frameIdx = Math.abs((int) (rawCycle * DASH_FRAME_COUNT * 2f)) % DASH_FRAME_COUNT;
+        if (concentric) {
+            frameIdx = (DASH_FRAME_COUNT - frameIdx) % DASH_FRAME_COUNT;
+        }
+        guideDash.setPathEffect(dashFrames[frameIdx]);
 
         canvas.save();
         canvas.translate(dx, dy);
         canvas.scale(scale, scale);
 
-        switch (movementType) {
-            case PRESS_HORIZONTAL:
-                drawPressHorizontal(canvas, phase);
-                break;
-            case PRESS_VERTICAL:
-                drawPressVertical(canvas, phase);
-                break;
-            case PULL_VERTICAL:
-                drawPullVertical(canvas, phase);
-                break;
-            case ROW_PULL:
-                drawRowPull(canvas, phase);
-                break;
-            case CURL_ARM:
-                drawCurlArm(canvas, phase);
-                break;
-            case SQUAT:
-                drawSquat(canvas, phase);
-                break;
-            case HINGE_DEADLIFT:
-                drawHingeDeadlift(canvas, phase);
-                break;
-            case CORE_PLANK:
-                drawCorePlank(canvas, phase);
-                break;
-            case GENERIC_DUMBBELL:
-            default:
-                drawGenericDumbbell(canvas, phase);
-                break;
-        }
+        ExerciseBiomechanicsRenderer.draw(this, canvas, movementType, phase, concentric);
 
         canvas.restore();
+
+        drawIntegratedLegend(canvas, w, h);
     }
 
-    private void drawPressHorizontal(Canvas c, float p) {
-        c.drawLine(22, 174, 178, 174, floorStroke);
-        c.drawRoundRect(42, 134, 148, 144, 5, 5, floorStroke);
-        c.drawLine(56, 144, 56, 174, floorStroke);
-        c.drawLine(136, 144, 136, 174, floorStroke);
+    private void drawIntegratedLegend(Canvas canvas, int w, int h) {
+        float padH = 8f * density;
+        float pillH = 21f * density;
+        float margin = 4f * density;
+        float top = h - pillH - margin;
+        float bottom = h - margin;
+        float centerY = (top + bottom) * 0.5f;
+        Paint.FontMetrics fm = legendTextPaint.getFontMetrics();
+        float textBaseline = centerY - (fm.ascent + fm.descent) * 0.5f;
 
-        c.drawLine(86, 46, 86, 110, guideDash);
-        drawMusclePulse(c, 84, 124, 16, p);
+        // Bottom-left pill: ● Active muscle
+        float dotR = 3.8f * density;
+        float leftTextW = legendTextPaint.measureText(legendActiveMuscle);
+        float leftPillW = padH + dotR * 2f + 5f * density + leftTextW + padH;
+        tempRect.set(margin, top, margin + leftPillW, bottom);
+        canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, legendBgPaint);
+        canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, legendBorderPaint);
+        canvas.drawCircle(margin + padH + dotR, centerY, dotR, legendDotPaint);
+        canvas.drawText(legendActiveMuscle, margin + padH + dotR * 2f + 5f * density,
+                textBaseline, legendTextPaint);
 
-        c.drawCircle(52, 120, 10, primaryStroke);
-        drawPolyline(c, 64, 126, 122, 126, 148, 148, 154, 174);
+        // Bottom-right pill: ➔ Motion direction
+        float arrowW = 10f * density;
+        float rightTextW = legendTextPaint.measureText(legendMotionPath);
+        float rightPillW = padH + arrowW + 5f * density + rightTextW + padH;
+        float rightLeft = Math.max(margin + leftPillW + 4f * density, w - margin - rightPillW);
+        tempRect.set(rightLeft, top, w - margin, bottom);
+        canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, legendBgPaint);
+        canvas.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, legendBorderPaint);
 
-        float barY = lerp(52, 106, p);
-        float elbowX = lerp(82, 68, p);
-        float elbowY = lerp(90, 134, p);
-        drawPolyline(c, 78, 126, elbowX, elbowY, 86, barY);
-        drawJoint(c, elbowX, elbowY);
-        drawPlate(c, 86, barY, 15);
+        float ax1 = rightLeft + padH;
+        float ax2 = ax1 + arrowW;
+        float ah = 3.2f * density;
+        canvas.drawLine(ax1, centerY, ax2, centerY, legendArrowPaint);
+        canvas.drawLine(ax2 - ah, centerY - ah, ax2, centerY, legendArrowPaint);
+        canvas.drawLine(ax2 - ah, centerY + ah, ax2, centerY, legendArrowPaint);
+        canvas.drawText(legendMotionPath, ax2 + 5f * density, textBaseline, legendTextPaint);
     }
 
-    private void drawPressVertical(Canvas c, float p) {
-        c.drawLine(34, 178, 166, 178, floorStroke);
-        c.drawLine(68, 30, 68, 80, guideDash);
-        c.drawLine(132, 30, 132, 80, guideDash);
+    // ================= 2-BONE INVERSE KINEMATICS SOLVER =================
 
-        drawMusclePulse(c, 86, 86, 13, p);
-        drawMusclePulse(c, 114, 86, 13, p);
+    /**
+     * Exact analytical 2-bone inverse kinematics for anatomically constant upper-arm/forearm or
+     * thigh/shin segment lengths. Writes the solved middle joint (elbow/knee) into {@link #ikOut}.
+     *
+     * @param bendSign +1 or -1 selecting the anatomical bend side of the joint.
+     */
+    void solveTwoBoneIK(float rootX, float rootY, float targetX, float targetY,
+                        float len1, float len2, float bendSign) {
+        float dx = targetX - rootX;
+        float dy = targetY - rootY;
+        float rawDist = (float) Math.hypot(dx, dy);
+        float minD = Math.abs(len1 - len2) + 0.5f;
+        float maxD = (len1 + len2) - 0.5f;
+        float dist = Math.max(minD, Math.min(maxD, rawDist));
 
-        c.drawCircle(100, 64, 10, primaryStroke);
-        c.drawLine(100, 76, 100, 128, primaryStroke);
-        c.drawLine(100, 128, 84, 176, primaryStroke);
-        c.drawLine(100, 128, 116, 176, primaryStroke);
+        if (rawDist < 0.001f) {
+            ikOut[0] = rootX;
+            ikOut[1] = rootY + len1;
+            return;
+        }
+        float ux = dx / rawDist;
+        float uy = dy / rawDist;
+        float along = (len1 * len1 - len2 * len2 + dist * dist) / (2f * dist);
+        float perpSq = Math.max(0f, len1 * len1 - along * along);
+        float perp = (float) Math.sqrt(perpSq) * bendSign;
 
-        float barY = lerp(78, 32, p);
-        float leftElbowX = lerp(70, 76, p);
-        float leftElbowY = lerp(96, 58, p);
-        float rightElbowX = lerp(130, 124, p);
-        float rightElbowY = lerp(96, 58, p);
-
-        drawPolyline(c, 100, 86, leftElbowX, leftElbowY, 68, barY);
-        drawPolyline(c, 100, 86, rightElbowX, rightElbowY, 132, barY);
-        drawJoint(c, leftElbowX, leftElbowY);
-        drawJoint(c, rightElbowX, rightElbowY);
-
-        c.drawLine(46, barY, 154, barY, accentStroke);
-        drawPlate(c, 48, barY, 10);
-        drawPlate(c, 152, barY, 10);
+        ikOut[0] = rootX + ux * along - uy * perp;
+        ikOut[1] = rootY + uy * along + ux * perp;
     }
 
-    private void drawPullVertical(Canvas c, float p) {
-        c.drawLine(32, 32, 168, 32, accentStroke);
-        c.drawLine(42, 20, 42, 32, accentStroke);
-        c.drawLine(158, 20, 158, 32, accentStroke);
-        c.drawLine(100, 144, 100, 176, guideDash);
+    // ================= DEDICATED GYM APPARATUS VECTOR HELPERS =================
 
-        float lift = lerp(0, -38, p);
-        drawMusclePulse(c, 100, 110 + lift, 18, p);
-
-        c.drawCircle(100, 84 + lift, 10, primaryStroke);
-        c.drawLine(100, 96 + lift, 100, 146 + lift, primaryStroke);
-        c.drawLine(100, 146 + lift, 90, 178 + lift, primaryStroke);
-        c.drawLine(100, 146 + lift, 110, 178 + lift, primaryStroke);
-
-        float leftElbowX = lerp(76, 62, p);
-        float leftElbowY = lerp(68, 72, p);
-        float rightElbowX = lerp(124, 138, p);
-        float rightElbowY = lerp(68, 72, p);
-
-        drawPolyline(c, 64, 32, leftElbowX, leftElbowY, 100, 102 + lift);
-        drawPolyline(c, 136, 32, rightElbowX, rightElbowY, 100, 102 + lift);
-        drawJoint(c, leftElbowX, leftElbowY);
-        drawJoint(c, rightElbowX, rightElbowY);
+    void drawFloor(Canvas c, float y) {
+        c.drawLine(16f, y, STAGE_WIDTH - 16f, y, floorStroke);
     }
 
-    private void drawRowPull(Canvas c, float p) {
-        c.drawLine(24, 176, 176, 176, floorStroke);
-        c.drawLine(126, 152, 102, 114, guideDash);
-
-        drawMusclePulse(c, 98, 100, 17, p);
-
-        c.drawCircle(138, 72, 10, primaryStroke);
-        drawPolyline(c, 126, 84, 74, 114, 90, 146, 82, 174);
-        drawPolyline(c, 74, 114, 64, 148, 60, 174);
-
-        float elbowX = lerp(120, 86, p);
-        float elbowY = lerp(122, 94, p);
-        float handX = lerp(126, 102, p);
-        float handY = lerp(152, 114, p);
-        drawPolyline(c, 114, 90, elbowX, elbowY, handX, handY);
-        drawJoint(c, elbowX, elbowY);
-        drawPlate(c, handX, handY, 14);
+    void drawFloorMat(Canvas c, float left, float right, float floorY) {
+        drawFloor(c, floorY);
+        drawPad(c, left, floorY - 5f, right, floorY, 2.5f);
     }
 
-    private void drawCurlArm(Canvas c, float p) {
-        c.drawLine(36, 178, 164, 178, floorStroke);
-
-        double angle = lerp((float) (Math.PI * 0.42), (float) (-Math.PI * 0.34), p);
-        float elbowX = 94f;
-        float elbowY = 112f;
-        float forearmLen = 40f;
-        float handX = elbowX + (float) (Math.cos(angle) * forearmLen);
-        float handY = elbowY + (float) (Math.sin(angle) * forearmLen);
-
-        drawMusclePulse(c, 96, 94, 15, p);
-
-        c.drawCircle(84, 52, 10, primaryStroke);
-        drawPolyline(c, 84, 64, 84, 126, 80, 176);
-        c.drawLine(84, 126, 96, 176, primaryStroke);
-
-        drawPolyline(c, 84, 76, elbowX, elbowY, handX, handY);
-        drawJoint(c, elbowX, elbowY);
-        drawPlate(c, handX, handY, 12);
+    void drawCalfBlock(Canvas c, float left, float right, float topY, float floorY) {
+        drawFloor(c, floorY);
+        drawPad(c, left, topY, right, floorY, 3f);
+        // Grip tread lines on top of step
+        c.drawLine(left + 5f, topY + 4f, right - 5f, topY + 4f, equipmentThinStroke);
     }
 
-    private void drawSquat(Canvas c, float p) {
-        c.drawLine(26, 176, 174, 176, floorStroke);
-        c.drawLine(98, 58, 98, 110, guideDash);
-
-        float shoulderX = lerp(98, 104, p);
-        float shoulderY = lerp(64, 104, p);
-        float hipX = lerp(96, 70, p);
-        float hipY = lerp(112, 134, p);
-        float kneeX = lerp(100, 120, p);
-        float kneeY = lerp(144, 136, p);
-        float headX = lerp(102, 112, p);
-        float headY = lerp(46, 86, p);
-
-        drawMusclePulse(c, (hipX + kneeX) * 0.5f, (hipY + kneeY) * 0.5f, 17, p);
-
-        c.drawCircle(headX, headY, 10, primaryStroke);
-        drawPolyline(c, shoulderX, shoulderY, hipX, hipY, kneeX, kneeY, 98, 174);
-        drawJoint(c, hipX, hipY);
-        drawJoint(c, kneeX, kneeY);
-        drawPlate(c, shoulderX, shoulderY, 14);
+    void drawFlatBench(Canvas c, float left, float right, float topY, float floorY, boolean withRack) {
+        drawPad(c, left, topY, right, topY + 10f, 4f);
+        float legL = left + 14f;
+        float legR = right - 14f;
+        c.drawLine(legL, topY + 10f, legL, floorY, equipmentStroke);
+        c.drawLine(legR, topY + 10f, legR, floorY, equipmentStroke);
+        c.drawLine(legL - 8f, floorY, legL + 8f, floorY, equipmentStroke);
+        c.drawLine(legR - 8f, floorY, legR + 8f, floorY, equipmentStroke);
+        c.drawLine(legL, topY + 24f, legR, topY + 24f, equipmentThinStroke);
+        if (withRack) {
+            float rackX = left + 22f;
+            c.drawLine(rackX, topY - 58f, rackX, floorY, equipmentStroke);
+            // J-cup hook
+            c.drawLine(rackX, topY - 48f, rackX + 7f, topY - 48f, equipmentStroke);
+            c.drawLine(rackX + 7f, topY - 48f, rackX + 7f, topY - 52f, equipmentStroke);
+        }
     }
 
-    private void drawHingeDeadlift(Canvas c, float p) {
-        c.drawLine(24, 176, 176, 176, floorStroke);
-        c.drawLine(116, 158, 106, 114, guideDash);
+    void drawInclineBench(Canvas c, float pivotX, float pivotY, float angleDeg,
+                          float backLen, float seatLen, float floorY) {
+        // Support frame & floor rail
+        float backEndX = pivotX - (float) Math.cos(Math.toRadians(angleDeg)) * backLen;
+        float seatEndX = pivotX + seatLen;
+        float railL = Math.min(backEndX, Math.min(pivotX, seatEndX)) - 6f;
+        float railR = Math.max(backEndX, Math.max(pivotX, seatEndX)) + 6f;
+        c.drawLine(railL, floorY, railR, floorY, equipmentStroke);
 
-        float shoulderX = lerp(120, 94, p);
-        float shoulderY = lerp(100, 64, p);
-        float hipX = lerp(70, 94, p);
-        float hipY = lerp(116, 114, p);
-        float kneeX = 96f;
-        float kneeY = 146f;
-        float headX = lerp(134, 96, p);
-        float headY = lerp(88, 46, p);
-        float barX = lerp(116, 106, p);
-        float barY = lerp(158, 114, p);
+        float backFootX = pivotX - (float) Math.cos(Math.toRadians(angleDeg)) * (backLen * 0.65f);
+        float backMidY = pivotY - (float) Math.sin(Math.toRadians(angleDeg)) * (backLen * 0.65f);
+        c.drawLine(backFootX, backMidY + 4f, backFootX, floorY, equipmentStroke);
+        c.drawLine(pivotX + seatLen * 0.55f, pivotY + 8f, pivotX + seatLen * 0.55f, floorY, equipmentStroke);
 
-        drawMusclePulse(c, hipX, hipY, 18, p);
+        // Angled backrest cushion (+angleDeg rotates (-backLen, 0) UP in Y-down Canvas coordinates)
+        c.save();
+        c.rotate(angleDeg, pivotX, pivotY);
+        drawPad(c, pivotX - backLen, pivotY - 5f, pivotX + 2f, pivotY + 5f, 4f);
+        c.restore();
 
-        c.drawCircle(headX, headY, 10, primaryStroke);
-        drawPolyline(c, shoulderX, shoulderY, hipX, hipY, kneeX, kneeY, 92, 174);
-        c.drawLine(shoulderX, shoulderY, barX, barY, primaryStroke);
-        drawJoint(c, hipX, hipY);
-        drawJoint(c, kneeX, kneeY);
-        drawPlate(c, barX, barY, 16);
+        // Seat pad
+        drawPad(c, Math.min(pivotX, seatEndX), pivotY - 2f, Math.max(pivotX, seatEndX), pivotY + 8f, 4f);
     }
 
-    private void drawCorePlank(Canvas c, float p) {
-        c.drawLine(18, 154, 182, 154, floorStroke);
-        c.drawLine(40, 100, 138, 100, guideDash);
+    void drawPreacherBench(Canvas c, float seatLeft, float padPivotX, float padPivotY, float floorY) {
+        // Seat pad + vertical posts + cross brace
+        drawPad(c, seatLeft, floorY - 38f, seatLeft + 44f, floorY - 29f, 4f);
+        c.drawLine(seatLeft + 18f, floorY - 29f, seatLeft + 18f, floorY, equipmentStroke);
+        c.drawLine(padPivotX, padPivotY + 4f, padPivotX, floorY, equipmentStroke);
+        c.drawLine(seatLeft + 18f, floorY - 14f, padPivotX, floorY - 14f, equipmentThinStroke);
+        c.drawLine(seatLeft + 8f, floorY, padPivotX + 12f, floorY, equipmentStroke);
 
-        drawMusclePulse(c, 96, 122, 19, p);
-
-        c.drawCircle(152, 110, 9, primaryStroke);
-        drawPolyline(c, 144, 152, 132, 152, 134, 120, 88, 124, 36, 152);
-        drawJoint(c, 134, 120);
-        drawJoint(c, 88, 124);
+        // 45° angled Scott preacher cushion + bar rest notch
+        c.save();
+        c.rotate(44f, padPivotX, padPivotY);
+        drawPad(c, padPivotX - 24f, padPivotY - 5f, padPivotX + 34f, padPivotY + 5f, 4f);
+        c.restore();
     }
 
-    private void drawGenericDumbbell(Canvas c, float p) {
-        float y = lerp(108, 92, p);
-        drawMusclePulse(c, 100, y, 36, p);
-        c.drawLine(58, y, 142, y, primaryStroke);
-        c.drawRoundRect(46, y - 24, 60, y + 24, 6, 6, accentFill);
-        c.drawRoundRect(62, y - 16, 72, y + 16, 5, 5, primaryStroke);
-        c.drawRoundRect(128, y - 16, 138, y + 16, 5, 5, primaryStroke);
-        c.drawRoundRect(140, y - 24, 154, y + 24, 6, 6, accentFill);
+    void drawHighPulleyRig(Canvas c, float towerX, float topY, float pulleyX, float pulleyY,
+                           float floorY, boolean withSeatAndKneePads, float seatX) {
+        // Vertical cable tower & base
+        c.drawLine(towerX, topY, towerX, floorY, equipmentStroke);
+        c.drawLine(pulleyX - 4f, topY, towerX + 14f, topY, equipmentStroke);
+        c.drawLine(towerX - 10f, floorY, towerX + 20f, floorY, equipmentStroke);
+        // Weight stack blocks
+        float stackTop = floorY - 68f;
+        drawPad(c, towerX + 4f, stackTop, towerX + 18f, floorY - 8f, 3f);
+        for (float sy = stackTop + 12f; sy < floorY - 14f; sy += 12f) {
+            c.drawLine(towerX + 5f, sy, towerX + 17f, sy, equipmentThinStroke);
+        }
+        drawPulleyWheel(c, pulleyX, pulleyY, 6f);
+
+        if (withSeatAndKneePads) {
+            // Lat pulldown seat + thigh knee roller pad
+            drawPad(c, seatX - 24f, floorY - 40f, seatX + 22f, floorY - 31f, 4f);
+            c.drawLine(seatX, floorY - 31f, seatX, floorY, equipmentStroke);
+            c.drawLine(seatX, floorY - 10f, towerX, floorY - 10f, equipmentThinStroke);
+            // Thigh roller brace
+            c.drawLine(seatX + 20f, floorY - 58f, seatX + 20f, floorY - 31f, equipmentStroke);
+            drawPad(c, seatX + 8f, floorY - 62f, seatX + 26f, floorY - 52f, 5f);
+        }
     }
 
-    private void drawPlate(Canvas c, float cx, float cy, float radius) {
-        c.drawCircle(cx, cy, radius, accentFill);
-        c.drawCircle(cx, cy, radius * 0.36f, hubFill);
+    void drawLowPulleyRig(Canvas c, float towerX, float pulleyY, float benchLeft, float benchRight,
+                          float floorY) {
+        // Tower & weight stack
+        c.drawLine(towerX, 24f, towerX, floorY, equipmentStroke);
+        drawPad(c, towerX + 4f, floorY - 76f, towerX + 18f, floorY - 10f, 3f);
+        for (float sy = floorY - 64f; sy < floorY - 14f; sy += 12f) {
+            c.drawLine(towerX + 5f, sy, towerX + 17f, sy, equipmentThinStroke);
+        }
+        drawPulleyWheel(c, towerX - 8f, pulleyY, 6.5f);
+
+        // Long seated row bench + angled steel footrest plate
+        drawPad(c, benchLeft, floorY - 38f, benchRight, floorY - 28f, 4f);
+        c.drawLine(benchLeft + 14f, floorY - 28f, benchLeft + 14f, floorY, equipmentStroke);
+        c.drawLine(benchRight - 10f, floorY - 28f, benchRight - 10f, floorY, equipmentStroke);
+        c.drawLine(benchRight - 10f, floorY - 10f, towerX, floorY - 10f, equipmentThinStroke);
+        // Angled footplate
+        c.drawLine(towerX - 24f, floorY - 48f, towerX - 36f, floorY - 10f, equipmentStroke);
     }
 
-    private void drawJoint(Canvas c, float cx, float cy) {
-        c.drawCircle(cx, cy, 4.2f, jointFill);
+    void drawDualCableCrossoverRig(Canvas c, float leftX, float rightX, float topY, float floorY) {
+        // Top crossbar + twin cable columns + twin weight stacks + pulleys
+        c.drawLine(leftX, topY, rightX, topY, equipmentThinStroke);
+        c.drawLine(leftX, topY, leftX, floorY, equipmentStroke);
+        c.drawLine(rightX, topY, rightX, floorY, equipmentStroke);
+        c.drawLine(leftX - 10f, floorY, leftX + 10f, floorY, equipmentStroke);
+        c.drawLine(rightX - 10f, floorY, rightX + 10f, floorY, equipmentStroke);
+        drawPad(c, leftX - 12f, floorY - 64f, leftX - 2f, floorY - 10f, 2.5f);
+        drawPad(c, rightX + 2f, floorY - 64f, rightX + 12f, floorY - 10f, 2.5f);
+        drawPulleyWheel(c, leftX + 8f, topY + 8f, 5.5f);
+        drawPulleyWheel(c, rightX - 8f, topY + 8f, 5.5f);
     }
 
-    private void drawMusclePulse(Canvas c, float cx, float cy, float baseRadius, float p) {
-        float outerRadius = baseRadius * (0.92f + 0.38f * p);
-        muscleHalo.setAlpha(Math.round(30 + 55 * p));
-        c.drawCircle(cx, cy, outerRadius, muscleHalo);
-
-        float innerRadius = baseRadius * (0.58f + 0.18f * p);
-        muscleCore.setAlpha(Math.round(55 + 75 * p));
-        c.drawCircle(cx, cy, innerRadius, muscleCore);
+    void drawSquatRack(Canvas c, float rackX, float topY, float floorY) {
+        c.drawLine(rackX, topY, rackX, floorY, equipmentStroke);
+        c.drawLine(rackX - 18f, floorY, rackX + 22f, floorY, equipmentStroke);
+        c.drawLine(rackX - 14f, topY + 12f, rackX, topY + 26f, equipmentThinStroke);
+        // Safety catch arm
+        c.drawLine(rackX, floorY - 54f, rackX + 26f, floorY - 54f, equipmentThinStroke);
+        // J-cup at upper shoulder height
+        c.drawLine(rackX, topY + 26f, rackX + 8f, topY + 26f, equipmentStroke);
     }
 
-    private void drawPolyline(Canvas c, float... coords) {
+    void drawLegPressMachine(Canvas c, float railX1, float railY1, float railX2, float railY2,
+                             float backPivotX, float backPivotY, float floorY) {
+        // Heavy steel base & 45° angled guide rails
+        c.drawLine(46f, floorY, 214f, floorY, equipmentStroke);
+        c.drawLine(railX1, railY1, railX2, railY2, equipmentStroke);
+        c.drawLine(railX1 + 8f, railY1 + 8f, railX2 + 8f, railY2 + 8f, equipmentThinStroke);
+        c.drawLine(railX2 - 18f, railY2 + 24f, railX2 - 18f, floorY, equipmentStroke);
+
+        // Reclined backrest pad (+42° lifts left end UP behind athlete's back) + seat pad
+        c.save();
+        c.rotate(42f, backPivotX, backPivotY);
+        drawPad(c, backPivotX - 58f, backPivotY - 6f, backPivotX + 4f, backPivotY + 4f, 4f);
+        c.restore();
+        drawPad(c, backPivotX - 2f, backPivotY + 2f, backPivotX + 30f, backPivotY + 12f, 4f);
+    }
+
+    void drawLegExtensionCurlMachine(Canvas c, boolean seated, float pivotX, float pivotY, float floorY) {
+        if (seated) {
+            // Backrest + seat + vertical legs + cam wheel at knee pivot
+            drawPad(c, pivotX - 76f, pivotY - 46f, pivotX - 66f, pivotY + 14f, 4f);
+            drawPad(c, pivotX - 70f, pivotY + 6f, pivotX + 2f, pivotY + 16f, 4f);
+            c.drawLine(pivotX - 54f, pivotY + 16f, pivotX - 54f, floorY, equipmentStroke);
+            c.drawLine(pivotX - 2f, pivotY + 16f, pivotX - 2f, floorY, equipmentStroke);
+            c.drawLine(pivotX - 62f, floorY, pivotX + 10f, floorY, equipmentStroke);
+            drawPulleyWheel(c, pivotX, pivotY, 6f);
+        } else {
+            // Prone padded leg curl deck + angled hip contour + knee pivot wheel
+            drawPad(c, pivotX - 104f, pivotY + 6f, pivotX + 4f, pivotY + 16f, 4f);
+            c.drawLine(pivotX - 90f, pivotY + 16f, pivotX - 90f, floorY, equipmentStroke);
+            c.drawLine(pivotX - 8f, pivotY + 16f, pivotX - 8f, floorY, equipmentStroke);
+            c.drawLine(pivotX - 98f, floorY, pivotX + 4f, floorY, equipmentStroke);
+            drawPulleyWheel(c, pivotX, pivotY, 6f);
+        }
+    }
+
+    void drawPullUpBar(Canvas c, float leftX, float rightX, float barY) {
+        c.drawLine(leftX - 8f, barY, rightX + 8f, barY, barStroke);
+        c.drawLine(leftX + 6f, barY - 14f, leftX + 6f, barY, equipmentStroke);
+        c.drawLine(rightX - 6f, barY - 14f, rightX - 6f, barY, equipmentStroke);
+        // Rubber grip zones
+        c.drawLine(leftX + 24f, barY, leftX + 44f, barY, weightStroke);
+        c.drawLine(rightX - 44f, barY, rightX - 24f, barY, weightStroke);
+    }
+
+    void drawParallelBars(Canvas c, float leftX, float rightX, float barY, float floorY) {
+        c.drawLine(leftX, barY, leftX, floorY, equipmentStroke);
+        c.drawLine(rightX, barY, rightX, floorY, equipmentStroke);
+        c.drawLine(leftX - 12f, floorY, leftX + 12f, floorY, equipmentStroke);
+        c.drawLine(rightX - 12f, floorY, rightX + 12f, floorY, equipmentStroke);
+        c.drawLine(leftX - 8f, barY, leftX + 18f, barY, barStroke);
+        c.drawLine(rightX - 18f, barY, rightX + 8f, barY, barStroke);
+    }
+
+    /** Draws an Olympic barbell: either side-profile (plate disc + collar) or front-view full bar. */
+    void drawOlympicBarbell(Canvas c, float x1, float y1, float x2, float y2, float plateRadius) {
+        float dist = (float) Math.hypot(x2 - x1, y2 - y1);
+        if (dist < 2f) {
+            // Side profile view: outer bumper plate, metallic sleeve & collar ring
+            c.drawCircle(x1, y1, plateRadius, weightFill);
+            c.drawCircle(x1, y1, plateRadius * 0.72f, equipmentThinStroke);
+            c.drawCircle(x1, y1, plateRadius * 0.34f, hubFill);
+            c.drawCircle(x1, y1, 2.2f, jointFill);
+        } else {
+            // Front view full Olympic bar with twin stacked plates on each sleeve
+            c.drawLine(x1, y1, x2, y2, barStroke);
+            drawBarbellSleevePlates(c, x1 + 8f, y1, plateRadius);
+            drawBarbellSleevePlates(c, x2 - 8f, y2, plateRadius);
+        }
+    }
+
+    private void drawBarbellSleevePlates(Canvas c, float cx, float cy, float h) {
+        tempRect.set(cx - 4.5f, cy - h, cx + 1.5f, cy + h);
+        c.drawRoundRect(tempRect, 2f, 2f, weightFill);
+        tempRect.set(cx + 2.5f, cy - h * 0.74f, cx + 6.5f, cy + h * 0.74f);
+        c.drawRoundRect(tempRect, 1.8f, 1.8f, equipmentFill);
+        c.drawRoundRect(tempRect, 1.8f, 1.8f, equipmentThinStroke);
+    }
+
+    /** Draws a crisp pair of dumbbells (or single dumbbell when second coordinates are NaN). */
+    void drawDumbbells(Canvas c, float x1, float y1, float angle1Deg,
+                       float x2, float y2, float angle2Deg) {
+        drawSingleDumbbell(c, x1, y1, angle1Deg);
+        if (!Float.isNaN(x2) && !Float.isNaN(y2)) {
+            drawSingleDumbbell(c, x2, y2, angle2Deg);
+        }
+    }
+
+    private void drawSingleDumbbell(Canvas c, float cx, float cy, float angleDeg) {
+        c.save();
+        if (angleDeg != 0f) {
+            c.rotate(angleDeg, cx, cy);
+        }
+        c.drawLine(cx - 8f, cy, cx + 8f, cy, barStroke);
+        tempRect.set(cx - 12f, cy - 6.5f, cx - 6.5f, cy + 6.5f);
+        c.drawRoundRect(tempRect, 2.2f, 2.2f, weightFill);
+        tempRect.set(cx + 6.5f, cy - 6.5f, cx + 12f, cy + 6.5f);
+        c.drawRoundRect(tempRect, 2.2f, 2.2f, weightFill);
+        c.restore();
+    }
+
+    void drawPad(Canvas c, float left, float top, float right, float bottom, float radius) {
+        tempRect.set(left, top, right, bottom);
+        c.drawRoundRect(tempRect, radius, radius, equipmentFill);
+        c.drawRoundRect(tempRect, radius, radius, equipmentStroke);
+    }
+
+    void drawPulleyWheel(Canvas c, float cx, float cy, float r) {
+        c.drawCircle(cx, cy, r, equipmentFill);
+        c.drawCircle(cx, cy, r, equipmentStroke);
+        c.drawCircle(cx, cy, r * 0.30f, jointFill);
+    }
+
+    // ================= ANATOMICAL SILHOUETTE & BIOMECHANICAL MARKERS =================
+
+    void drawHead(Canvas c, float cx, float cy, float radius) {
+        c.drawCircle(cx, cy, radius, headFill);
+        c.drawCircle(cx, cy, radius, bodyStroke);
+    }
+
+    void drawLimb(Canvas c, float x1, float y1, float x2, float y2) {
+        c.drawLine(x1, y1, x2, y2, bodyStroke);
+    }
+
+    void drawSecondaryLimb(Canvas c, float x1, float y1, float x2, float y2) {
+        c.drawLine(x1, y1, x2, y2, bodySecondaryStroke);
+    }
+
+    void drawPolyline(Canvas c, float... coords) {
         if (coords.length < 4) {
             return;
         }
@@ -426,10 +763,98 @@ public class ExerciseVectorMotionView extends View {
         for (int i = 2; i + 1 < coords.length; i += 2) {
             tempPath.lineTo(coords[i], coords[i + 1]);
         }
-        c.drawPath(tempPath, primaryStroke);
+        c.drawPath(tempPath, bodyStroke);
     }
 
-    private static float lerp(float a, float b, float t) {
+    void drawJoint(Canvas c, float cx, float cy) {
+        c.drawCircle(cx, cy, 3.4f, jointFill);
+    }
+
+    void drawFocalJoint(Canvas c, float cx, float cy, float p) {
+        float haloR = 8.5f + 2.6f * p;
+        focalOuter.setAlpha(Math.round(48 + 56 * p));
+        c.drawCircle(cx, cy, haloR, focalOuter);
+        c.drawCircle(cx, cy, 5.2f, focalRing);
+        c.drawCircle(cx, cy, 2.4f, focalCenter);
+    }
+
+    void drawMuscleZone(Canvas c, float cx, float cy, float rx, float ry, float angleDeg,
+                        float p, boolean isConcentric) {
+        float intensity = clamp01(p * (isConcentric ? 1.0f : 0.78f));
+        float pulseScale = 0.90f + 0.30f * intensity;
+
+        c.save();
+        if (angleDeg != 0f) {
+            c.rotate(angleDeg, cx, cy);
+        }
+        muscleHalo.setAlpha(Math.round(30 + 70 * intensity));
+        tempRect.set(cx - rx * 1.45f * pulseScale, cy - ry * 1.45f * pulseScale,
+                cx + rx * 1.45f * pulseScale, cy + ry * 1.45f * pulseScale);
+        c.drawOval(tempRect, muscleHalo);
+
+        muscleCore.setAlpha(Math.round(82 + 128 * intensity));
+        tempRect.set(cx - rx * pulseScale, cy - ry * pulseScale,
+                cx + rx * pulseScale, cy + ry * pulseScale);
+        c.drawOval(tempRect, muscleCore);
+        c.restore();
+    }
+
+    void drawMotionLine(Canvas c, float x1, float y1, float x2, float y2, float p, boolean isConcentric) {
+        c.drawLine(x1, y1, x2, y2, guideDash);
+        float angle = (float) Math.atan2(y2 - y1, x2 - x1);
+        float dirAngle = isConcentric ? angle : angle + (float) Math.PI;
+        float headT = clamp01(isConcentric ? (0.25f + 0.65f * p) : (0.10f + 0.65f * p));
+        drawArrowhead(c, lerp(x1, x2, headT), lerp(y1, y2, headT), dirAngle, 7.2f);
+        drawArrowhead(c, isConcentric ? x2 : x1, isConcentric ? y2 : y1, dirAngle, 5.4f);
+    }
+
+    void drawMotionArc(Canvas c, float cx, float cy, float r, float startDeg, float endDeg,
+                       float p, boolean isConcentric) {
+        tempRect.set(cx - r, cy - r, cx + r, cy + r);
+        c.drawArc(tempRect, startDeg, endDeg - startDeg, false, guideDash);
+
+        float sweep = endDeg - startDeg;
+        float sign = sweep >= 0f ? 1f : -1f;
+        float t = clamp01(isConcentric ? (0.25f + 0.65f * p) : (0.10f + 0.65f * p));
+        float deg = lerp(startDeg, endDeg, t);
+        double rad = Math.toRadians(deg);
+        float ax = cx + (float) Math.cos(rad) * r;
+        float ay = cy + (float) Math.sin(rad) * r;
+        float tangent = (float) (rad + (isConcentric ? sign : -sign) * Math.PI * 0.5);
+        drawArrowhead(c, ax, ay, tangent, 6.8f);
+
+        float tipDeg = isConcentric ? endDeg : startDeg;
+        double tipRad = Math.toRadians(tipDeg);
+        float tx = cx + (float) Math.cos(tipRad) * r;
+        float ty = cy + (float) Math.sin(tipRad) * r;
+        float tipTangent = (float) (tipRad + (isConcentric ? sign : -sign) * Math.PI * 0.5);
+        drawArrowhead(c, tx, ty, tipTangent, 5.2f);
+    }
+
+    void drawArrowhead(Canvas c, float tipX, float tipY, float angleRad, float size) {
+        float wing = size * 0.56f;
+        float cos = (float) Math.cos(angleRad);
+        float sin = (float) Math.sin(angleRad);
+        float bx = tipX - cos * size;
+        float by = tipY - sin * size;
+        tempPath.reset();
+        tempPath.moveTo(tipX, tipY);
+        tempPath.lineTo(bx - sin * wing, by + cos * wing);
+        tempPath.lineTo(bx + sin * wing, by - cos * wing);
+        tempPath.close();
+        c.drawPath(tempPath, arrowFill);
+    }
+
+    void drawPlate(Canvas c, float cx, float cy, float radius) {
+        c.drawCircle(cx, cy, radius, weightFill);
+        c.drawCircle(cx, cy, radius * 0.36f, hubFill);
+    }
+
+    static float lerp(float a, float b, float t) {
         return a + (b - a) * t;
+    }
+
+    private static float clamp01(float v) {
+        return Math.max(0f, Math.min(1f, v));
     }
 }

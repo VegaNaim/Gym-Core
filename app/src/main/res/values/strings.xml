@@ -473,4 +473,6 @@
     <string name="weekly_plan_template_meta">%1$d comidas · %2$d kcal · P %3$.1fg</string>
     <string name="weekly_plan_apply_template_to_date">Aplicar al %1$s</string>
     <string name="food_scan_uncertain_banner">No estoy seguro de qué platillo es — Búscalo tú mismo</string>
+    <string name="guide_legend_active_muscle">Músculo activo</string>
+    <string name="guide_legend_motion_path">Dirección del movimiento</string>
 </resources>

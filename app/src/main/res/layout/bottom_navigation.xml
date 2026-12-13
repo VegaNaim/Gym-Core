@@ -6,6 +6,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/surface_dark"
+    android:elevation="0dp"
+    app:elevation="0dp"
     app:itemActiveIndicatorStyle="@style/GymCoreBottomNavigationActiveIndicator"
     app:itemTextColor="@color/bottom_navigation_text"
     app:labelVisibilityMode="labeled"

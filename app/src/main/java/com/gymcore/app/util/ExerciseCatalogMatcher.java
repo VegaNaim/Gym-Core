@@ -96,6 +96,7 @@ public final class ExerciseCatalogMatcher {
                     required(equipment, "es"),
                     required(equipment, "en"),
                     required(obj, "animationAsset"),
+                    required(obj, "motionType"),
                     readStringList(steps.getJSONArray("es")),
                     readStringList(steps.getJSONArray("en")),
                     required(tip, "es"),

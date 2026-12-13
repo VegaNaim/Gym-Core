@@ -12,7 +12,12 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.gymcore.app.R;
 import com.gymcore.app.models.ExerciseGuide;
@@ -51,10 +56,34 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        if (getDialog() instanceof BottomSheetDialog) {
+            BottomSheetDialog dialog = (BottomSheetDialog) getDialog();
+            View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (sheet != null) {
+                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
+                behavior.setSkipCollapsed(true);
+                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
+            }
+        }
+    }
+
+    @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
         Context context = requireContext();
+        View scrollInner = view.findViewById(R.id.layoutGuideScrollInner);
+        if (scrollInner != null) {
+            final int baseBottom = scrollInner.getPaddingBottom();
+            ViewCompat.setOnApplyWindowInsetsListener(scrollInner, (v, windowInsets) -> {
+                Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                        v.getPaddingRight(), baseBottom + navInsets.bottom);
+                return windowInsets;
+            });
+        }
         boolean english = LocaleHelper.isEnglish(context);
         String queryName = getArguments() != null
                 ? getArguments().getString(ARG_EXERCISE_NAME, "")
@@ -73,6 +102,7 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
         ExerciseGuide guide = ExerciseCatalogMatcher.findBestMatch(context, queryName);
 
         String animAsset;
+        String motionType = null;
         List<String> steps;
         String tip;
 
@@ -90,6 +120,7 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
             tvEquipment.setText(getString(R.string.guide_equipment,
                     guide.getLocalizedEquipment(english)));
             animAsset = guide.animationAsset;
+            motionType = guide.motionType;
             steps = guide.getLocalizedSteps(english);
             tip = guide.getLocalizedTip(english);
         } else {
@@ -112,8 +143,11 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
             tip = getString(R.string.guide_generic_tip);
         }
 
-        // Demostración biomecánica vectorial a 60 fps adaptada a Modo Claro y Modo Oscuro
-        motionView.setMovementType(ExerciseVectorMotionView.MovementType.fromAnimationAsset(animAsset));
+        // Demostración biomecánica vectorial dedicada a 60 fps adaptada a Modo Claro y Modo Oscuro
+        motionView.refreshLocalizedLegend(context);
+        motionView.setMovementType(guide != null
+                ? ExerciseVectorMotionView.MovementType.fromMotionTypeOrFallback(motionType, animAsset)
+                : ExerciseVectorMotionView.MovementType.GENERIC_DUMBBELL);
         motionView.startAnimation();
         HapticFeedbackHelper.enableGlobalTouchHaptics(view);
 

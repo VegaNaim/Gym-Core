@@ -4,29 +4,42 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet_rounded"
-    android:orientation="vertical"
-    android:paddingStart="20dp"
-    android:paddingTop="12dp"
-    android:paddingEnd="20dp"
-    android:paddingBottom="24dp">
+    android:clipChildren="true"
+    android:clipToPadding="true"
+    android:orientation="vertical">
 
-    <!-- Indicador de arrastre -->
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="14dp"
-        android:background="@color/border_subtle" />
-
-    <androidx.core.widget.NestedScrollView
+    <!-- Cabecera fija de arrastre fuera del scroll (nunca se encime sobre el contenido) -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:clipToPadding="false">
+        android:paddingBottom="10dp">
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_drag_handle" />
+    </FrameLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollGuideContent"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="true"
+        android:fillViewport="false"
+        android:overScrollMode="ifContentScrolls">
 
         <LinearLayout
+            android:id="@+id/layoutGuideScrollInner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="28dp">
 
             <!-- Título y subtítulo del ejercicio -->
             <TextView
@@ -47,13 +60,13 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <!-- Demostración biomecánica vectorial a 60 fps -->
+            <!-- Demostración biomecánica vectorial a 60 fps (230dp) -->
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="200dp"
+                android:layout_height="230dp"
                 android:layout_marginTop="14dp"
                 android:background="@drawable/bg_input_rounded"
-                android:padding="8dp">
+                android:padding="6dp">
 
                 <com.gymcore.app.ui.view.ExerciseVectorMotionView
                     android:id="@+id/viewExerciseVectorMotion"
