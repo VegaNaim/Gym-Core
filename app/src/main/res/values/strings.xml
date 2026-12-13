@@ -482,4 +482,30 @@
     <string name="debug_nano_download_confirm_title">Descargar modelo on-device</string>
     <string name="debug_nano_download_confirm_msg">Esto solicitará a Android AICore descargar los pesos de Gemini Nano en el teléfono (puede ocupar varios cientos de MB). ¿Deseas continuar?</string>
     <string name="debug_nano_test_inference">Probar inferencia rápida (JSON)</string>
+    <!-- Motor dual de visión de comida (Gemini Nano + Visión estándar offline) -->
+    <string name="food_scan_engine_nano">Motor: Gemini Nano (IA local)</string>
+    <string name="food_scan_engine_labeling">Motor: Visión estándar (Offline)</string>
+    <string name="food_scan_engine_checking">Motor: Analizando en dispositivo…</string>
+    <string name="food_scan_estimated_notice">Cantidades estimadas · Ajusta los gramos antes de guardar</string>
+    <string name="food_scan_items_header">Alimentos detectados (%1$d/4)</string>
+    <string name="food_scan_item_unmatched">Sin coincidencia en catálogo</string>
+    <string name="food_scan_item_search_btn">Buscar en catálogo</string>
+    <string name="food_scan_item_alternatives_label">¿Otro platillo?</string>
+    <string name="food_scan_item_grams_unit">g</string>
+    <string name="food_scan_item_remove_cd">Quitar alimento</string>
+    <string name="food_scan_search_replace_hint">Buscar reemplazo para "%1$s"…</string>
+    <string name="food_scan_search_add_btn">Añadir</string>
+    <string name="food_scan_saved_multi_toast">%1$d alimentos guardados en tu registro</string>
+    <string name="food_scan_unmatched_save_warning">Elige un platillo del catálogo o ingresa los valores antes de guardar.</string>
+    <string name="food_scan_nano_downloadable_title">IA local disponible (Gemini Nano)</string>
+    <string name="food_scan_nano_downloadable_desc">Tu teléfono admite reconocimiento multi-platillo con Gemini Nano. Mientras tanto puedes seguir usando el resultado de visión estándar.</string>
+    <string name="food_scan_nano_download_btn">Descargar IA local</string>
+    <string name="food_scan_nano_downloading_status">Descargando Gemini Nano en segundo plano… Puedes seguir usando visión estándar.</string>
+    <string name="food_scan_nano_download_progress">Descargando IA local: %1$d%% (%2$.1f MB)</string>
+    <string name="food_scan_nano_download_progress_bytes">Descargando IA local: %1$.1f MB…</string>
+    <string name="food_scan_nano_download_ready">Gemini Nano listo en tu dispositivo</string>
+    <string name="food_scan_nano_reanalyze_btn">Reanalizar con Gemini Nano</string>
+    <string name="food_scan_nano_download_failed">No se pudo descargar Gemini Nano: %1$s</string>
+    <string name="food_scan_nano_confirm_title">Descargar modelo Gemini Nano</string>
+    <string name="food_scan_nano_confirm_msg">Se descargará el modelo de IA local mediante Android AICore para identificar varios platillos sin internet. Puedes seguir usando el escáner estándar mientras termina. ¿Descargar ahora?</string>
 </resources>

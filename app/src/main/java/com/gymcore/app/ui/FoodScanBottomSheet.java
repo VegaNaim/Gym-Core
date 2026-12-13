@@ -8,19 +8,24 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.drawable.DrawableCompat;
@@ -41,8 +46,11 @@ import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.nutrition.FoodAnalysisResult;
 import com.gymcore.app.nutrition.FoodCatalogItem;
+import com.gymcore.app.nutrition.FoodCatalogResolver;
 import com.gymcore.app.nutrition.FoodCategory;
 import com.gymcore.app.nutrition.FoodPhotoAnalyzer;
+import com.gymcore.app.nutrition.FoodVisionEngine;
+import com.gymcore.app.nutrition.FoodVisionJsonValidator;
 import com.gymcore.app.nutrition.OfflineFoodMatcher;
 import com.gymcore.app.ui.view.MacroRingView;
 import com.gymcore.app.util.DateTimeFormatHelper;
@@ -52,6 +60,7 @@ import com.gymcore.app.utils.UiHelper;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -70,18 +79,25 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     private NutritionViewModel nutritionViewModel;
     private List<FoodCatalogItem> fullCatalog = new ArrayList<>();
     private List<FoodCatalogItem> currentTopMatches = new ArrayList<>();
+    private final List<FoodAnalysisResult.ResolvedFoodItem> editableItems = new ArrayList<>();
 
-    private String baseFoodName = "";
+    private FoodVisionEngine.EngineType lastEngineType = FoodVisionEngine.EngineType.LABELING_HSV;
     private FoodCategory activeCategory = FoodCategory.MEAL;
     private int baseServingGrams = 200;
     private double baseCalories = 0.0;
     private double baseProtein = 0.0;
     private double baseCarbs = 0.0;
     private double baseFat = 0.0;
+    private String baseFoodName = "";
     private float currentMultiplier = 1.0f;
     private String selectedTopMatchId = null;
-    private boolean userManuallyEditedOrSelected = false;
+    private int replacingItemIndex = -1;
+    private boolean userManuallyEditedSummary = false;
     private boolean updatingFieldsProgrammatically = false;
+    private boolean hasCompletedResult = false;
+    private boolean cancelledWhileLoading = false;
+    private boolean nanoDownloadInProgress = false;
+    private long nanoDownloadTotalBytes = 0L;
 
     private View layoutLoading;
     private View layoutError;
@@ -89,6 +105,12 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     private ImageView ivScanReticleOverlay;
     private TextView tvScanModeBadge;
     private TextView tvErrorMessage;
+    private View cardNanoDownloadBanner;
+    private TextView tvNanoBannerTitle;
+    private TextView tvNanoBannerDesc;
+    private ProgressBar pbNanoDownload;
+    private TextView tvNanoDownloadProgress;
+    private MaterialButton btnNanoBannerAction;
     private MacroRingView macroRingScan;
     private ImageView ivScanCategoryIcon;
     private TextView tvScanCategoryLabel;
@@ -100,12 +122,14 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     private EditText etFoodCatalogSearch;
     private TextView tvUncertainBanner;
     private LinearLayout layoutSearchResults;
+    private View cardPortionSlider;
     private TextView tvPortionDescription;
     private MaterialButton btnPortionSmall;
     private MaterialButton btnPortionNormal;
     private MaterialButton btnPortionLarge;
     private Slider sliderPortion;
     private View cardDetectedItems;
+    private TextView tvDetectedItemsHeader;
     private LinearLayout layoutDetectedItems;
     private MaterialButton btnScanPickDate;
     private MaterialButton btnScanPickTime;
@@ -168,6 +192,12 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         layoutResult = view.findViewById(R.id.layoutScanResult);
         tvErrorMessage = view.findViewById(R.id.tvScanErrorMessage);
         Button btnRetry = view.findViewById(R.id.btnRetryScan);
+        cardNanoDownloadBanner = view.findViewById(R.id.cardNanoDownloadBanner);
+        tvNanoBannerTitle = view.findViewById(R.id.tvNanoBannerTitle);
+        tvNanoBannerDesc = view.findViewById(R.id.tvNanoBannerDesc);
+        pbNanoDownload = view.findViewById(R.id.pbNanoDownload);
+        tvNanoDownloadProgress = view.findViewById(R.id.tvNanoDownloadProgress);
+        btnNanoBannerAction = view.findViewById(R.id.btnNanoBannerAction);
         macroRingScan = view.findViewById(R.id.macroRingScan);
         ivScanCategoryIcon = view.findViewById(R.id.ivScanCategoryIcon);
         tvScanCategoryLabel = view.findViewById(R.id.tvScanCategoryLabel);
@@ -179,12 +209,14 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         etFoodCatalogSearch = view.findViewById(R.id.etFoodCatalogSearch);
         tvUncertainBanner = view.findViewById(R.id.tvUncertainBanner);
         layoutSearchResults = view.findViewById(R.id.layoutSearchResults);
+        cardPortionSlider = view.findViewById(R.id.cardPortionSlider);
         tvPortionDescription = view.findViewById(R.id.tvPortionDescription);
         btnPortionSmall = view.findViewById(R.id.btnPortionSmall);
         btnPortionNormal = view.findViewById(R.id.btnPortionNormal);
         btnPortionLarge = view.findViewById(R.id.btnPortionLarge);
         sliderPortion = view.findViewById(R.id.sliderPortion);
         cardDetectedItems = view.findViewById(R.id.cardDetectedItems);
+        tvDetectedItemsHeader = view.findViewById(R.id.tvDetectedItemsHeader);
         layoutDetectedItems = view.findViewById(R.id.layoutDetectedItems);
         btnScanPickDate = view.findViewById(R.id.btnScanPickDate);
         btnScanPickTime = view.findViewById(R.id.btnScanPickTime);
@@ -202,11 +234,15 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
                 .transform(new CenterCrop(), new RoundedCorners(dp(12)))
                 .into(ivPreview);
 
-        UiHelper.attachPressAnimation(btnRetry, btnSaveMeal,
+        UiHelper.attachPressAnimation(btnRetry, btnSaveMeal, btnNanoBannerAction,
                 btnPortionSmall, btnPortionNormal, btnPortionLarge,
                 btnScanPickDate, btnScanPickTime);
 
-        btnRetry.setOnClickListener(v -> startAnalysis());
+        btnRetry.setOnClickListener(v -> {
+            if (!analyzer.isBusy()) {
+                startAnalysis();
+            }
+        });
         btnSaveMeal.setOnClickListener(v -> saveMeal());
 
         btnScanPickDate.setOnClickListener(v -> DateTimeFormatHelper.showDatePicker(
@@ -235,6 +271,83 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         startAnalysis();
     }
 
+    @Override
+    public void onStart() {
+        super.onStart();
+        analyzer.setForegroundActive(true);
+        if (cancelledWhileLoading && !hasCompletedResult && isViewAlive()) {
+            cancelledWhileLoading = false;
+            startAnalysis();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        analyzer.setForegroundActive(false);
+        if (analyzer.isBusy()) {
+            cancelledWhileLoading = true;
+            analyzer.cancelActiveAnalysis();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        analyzer.cancelActiveAnalysis();
+        layoutLoading = null;
+        layoutError = null;
+        layoutResult = null;
+        ivScanReticleOverlay = null;
+        tvScanModeBadge = null;
+        tvErrorMessage = null;
+        cardNanoDownloadBanner = null;
+        tvNanoBannerTitle = null;
+        tvNanoBannerDesc = null;
+        pbNanoDownload = null;
+        tvNanoDownloadProgress = null;
+        btnNanoBannerAction = null;
+        macroRingScan = null;
+        ivScanCategoryIcon = null;
+        tvScanCategoryLabel = null;
+        tvScanProteinLegend = null;
+        tvScanCarbsLegend = null;
+        tvScanFatLegend = null;
+        tvTopMatchesHeader = null;
+        chipGroupTopMatches = null;
+        etFoodCatalogSearch = null;
+        tvUncertainBanner = null;
+        layoutSearchResults = null;
+        cardPortionSlider = null;
+        tvPortionDescription = null;
+        btnPortionSmall = null;
+        btnPortionNormal = null;
+        btnPortionLarge = null;
+        sliderPortion = null;
+        cardDetectedItems = null;
+        tvDetectedItemsHeader = null;
+        layoutDetectedItems = null;
+        btnScanPickDate = null;
+        btnScanPickTime = null;
+        layoutMealTypePills = null;
+        layoutScanMealTags = null;
+        etFoodName = null;
+        etCalories = null;
+        etProtein = null;
+        etCarbs = null;
+        etFat = null;
+        super.onDestroyView();
+    }
+
+    @Override
+    public void onDestroy() {
+        analyzer.close();
+        super.onDestroy();
+    }
+
+    private boolean isViewAlive() {
+        return isAdded() && getView() != null && layoutResult != null;
+    }
+
     private void ensureValidSelectedMealGroup() {
         if (mealGroups.isEmpty()) {
             return;
@@ -248,7 +361,7 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void renderDateTimeButtons() {
-        if (!isAdded()) return;
+        if (!isViewAlive()) return;
         btnScanPickDate.setText(DateTimeFormatHelper.formatDateOnly(targetDateEpoch));
         btnScanPickTime.setText(DateTimeFormatHelper.formatTimeOnly(targetDateEpoch));
     }
@@ -297,10 +410,10 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
 
             @Override
             public void afterTextChanged(Editable s) {
-                if (updatingFieldsProgrammatically) {
+                if (updatingFieldsProgrammatically || !isViewAlive()) {
                     return;
                 }
-                userManuallyEditedOrSelected = true;
+                userManuallyEditedSummary = true;
                 double cal = parseDoubleSafe(etCalories.getText().toString(), 0.0);
                 double pro = parseDoubleSafe(etProtein.getText().toString(), 0.0);
                 double carb = parseDoubleSafe(etCarbs.getText().toString(), 0.0);
@@ -308,6 +421,22 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
                 updateMacroRingVisual(pro, carb, fat, cal, false);
             }
         };
+        etFoodName.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (!updatingFieldsProgrammatically) {
+                    userManuallyEditedSummary = true;
+                }
+            }
+        });
         etCalories.addTextChangedListener(liveRingWatcher);
         etProtein.addTextChangedListener(liveRingWatcher);
         etCarbs.addTextChangedListener(liveRingWatcher);
@@ -315,42 +444,40 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void startAnalysis() {
-        if (!isAdded()) {
+        if (!isViewAlive() || analyzer.isBusy()) {
             return;
         }
         Context context = requireContext();
-        userManuallyEditedOrSelected = false;
+        hasCompletedResult = false;
+        cancelledWhileLoading = false;
+        userManuallyEditedSummary = false;
+        replacingItemIndex = -1;
+        etFoodCatalogSearch.setHint(R.string.food_scan_search_hint);
+
         layoutLoading.setVisibility(View.VISIBLE);
         layoutError.setVisibility(View.GONE);
         layoutResult.setVisibility(View.GONE);
-        tvScanModeBadge.setText(R.string.food_scan_badge_offline);
+        tvScanModeBadge.setText(R.string.food_scan_engine_checking);
         startReticleAnimation();
 
         boolean english = LocaleHelper.isEnglish(context);
         analyzer.analyzePhoto(context, imageUri, english, new FoodPhotoAnalyzer.Callback() {
             @Override
             public void onSuccess(@NonNull FoodAnalysisResult result) {
-                if (!isAdded()) {
+                if (!isViewAlive()) {
                     return;
                 }
+                hasCompletedResult = true;
                 stopReticleAnimation();
-                bindResult(result, false);
-            }
-
-            @Override
-            public void onCloudEnriched(@NonNull FoodAnalysisResult enrichedResult) {
-                if (!isAdded() || userManuallyEditedOrSelected) {
-                    return;
-                }
-                tvScanModeBadge.setText(R.string.food_scan_badge_enhanced);
-                bindResult(enrichedResult, true);
+                bindResult(result);
             }
 
             @Override
             public void onError(@NonNull FoodAnalysisResult.FoodAnalysisException error) {
-                if (!isAdded()) {
+                if (!isViewAlive()) {
                     return;
                 }
+                hasCompletedResult = true;
                 stopReticleAnimation();
                 bindError(error);
             }
@@ -358,6 +485,9 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void startReticleAnimation() {
+        if (ivScanReticleOverlay == null) {
+            return;
+        }
         ivScanReticleOverlay.setVisibility(View.VISIBLE);
         ivScanReticleOverlay.setAlpha(1f);
         Drawable drawable = ivScanReticleOverlay.getDrawable();
@@ -367,6 +497,9 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void stopReticleAnimation() {
+        if (ivScanReticleOverlay == null) {
+            return;
+        }
         Drawable drawable = ivScanReticleOverlay.getDrawable();
         if (drawable instanceof Animatable) {
             ((Animatable) drawable).stop();
@@ -382,35 +515,593 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
                 .start();
     }
 
-    private void bindResult(@NonNull FoodAnalysisResult result, boolean isCloudUpdate) {
+    private void bindResult(@NonNull FoodAnalysisResult result) {
         layoutLoading.setVisibility(View.GONE);
         layoutError.setVisibility(View.GONE);
         layoutResult.setVisibility(View.VISIBLE);
 
+        lastEngineType = result.engineType;
+        renderEngineBadge(result.engineType);
+        renderNanoAvailabilityBanner(result.nanoAvailability);
+
         currentTopMatches = new ArrayList<>(result.topMatches);
-        if (result.isUncertain) {
-            // Sin coincidencia confiable: no se preselecciona ningún platillo ni se inventan macros
-            selectedTopMatchId = null;
-        } else if (!currentTopMatches.isEmpty() && !isCloudUpdate) {
-            selectedTopMatchId = currentTopMatches.get(0).id;
-        } else if (isCloudUpdate) {
-            selectedTopMatchId = null;
+        editableItems.clear();
+        if (!result.isUncertain && !result.resolvedItems.isEmpty()) {
+            int cap = Math.min(FoodVisionJsonValidator.MAX_ITEMS, result.resolvedItems.size());
+            for (int i = 0; i < cap; i++) {
+                editableItems.add(result.resolvedItems.get(i));
+            }
         }
 
-        baseFoodName = result.foodName;
-        activeCategory = result.category == null ? FoodCategory.MEAL : result.category;
-        baseServingGrams = Math.max(1, result.baseServingGrams);
-        baseCalories = Math.max(0, result.calories);
-        baseProtein = Math.max(0.0, result.proteinGrams);
-        baseCarbs = Math.max(0.0, result.carbsGrams);
-        baseFat = Math.max(0.0, result.fatGrams);
-        currentMultiplier = 1.0f;
+        if (result.isUncertain) {
+            selectedTopMatchId = null;
+            baseFoodName = "";
+            activeCategory = FoodCategory.MEAL;
+            baseServingGrams = 100;
+            baseCalories = 0.0;
+            baseProtein = 0.0;
+            baseCarbs = 0.0;
+            baseFat = 0.0;
+            currentMultiplier = 1.0f;
+
+            cardDetectedItems.setVisibility(View.GONE);
+            cardPortionSlider.setVisibility(View.GONE);
+            renderCategoryHeader();
+            renderTopMatchChips();
+            writeSummaryFields("", 0, 0.0, 0.0, 0.0, true);
+            showUncertainState(true);
+            return;
+        }
+
+        showUncertainState(false);
+        syncUiFromEditableItems(true);
+    }
+
+    private void renderEngineBadge(@NonNull FoodVisionEngine.EngineType engineType) {
+        if (!isViewAlive()) {
+            return;
+        }
+        if (engineType == FoodVisionEngine.EngineType.GEMINI_NANO) {
+            tvScanModeBadge.setText(R.string.food_scan_engine_nano);
+        } else {
+            tvScanModeBadge.setText(R.string.food_scan_engine_labeling);
+        }
+    }
+
+    private void renderNanoAvailabilityBanner(@NonNull FoodVisionEngine.Availability availability) {
+        if (!isViewAlive() || cardNanoDownloadBanner == null) {
+            return;
+        }
+        if (nanoDownloadInProgress) {
+            cardNanoDownloadBanner.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (availability == FoodVisionEngine.Availability.DOWNLOADABLE) {
+            cardNanoDownloadBanner.setVisibility(View.VISIBLE);
+            tvNanoBannerTitle.setText(R.string.food_scan_nano_downloadable_title);
+            tvNanoBannerDesc.setText(R.string.food_scan_nano_downloadable_desc);
+            pbNanoDownload.setVisibility(View.GONE);
+            tvNanoDownloadProgress.setVisibility(View.GONE);
+            btnNanoBannerAction.setVisibility(View.VISIBLE);
+            btnNanoBannerAction.setEnabled(true);
+            btnNanoBannerAction.setText(R.string.food_scan_nano_download_btn);
+            btnNanoBannerAction.setOnClickListener(v -> confirmAndDownloadNano());
+        } else if (availability == FoodVisionEngine.Availability.DOWNLOADING) {
+            cardNanoDownloadBanner.setVisibility(View.VISIBLE);
+            tvNanoBannerTitle.setText(R.string.food_scan_nano_downloadable_title);
+            tvNanoBannerDesc.setText(R.string.food_scan_nano_downloading_status);
+            pbNanoDownload.setVisibility(View.VISIBLE);
+            pbNanoDownload.setIndeterminate(true);
+            tvNanoDownloadProgress.setVisibility(View.GONE);
+            btnNanoBannerAction.setVisibility(View.GONE);
+        } else {
+            cardNanoDownloadBanner.setVisibility(View.GONE);
+        }
+    }
+
+    private void confirmAndDownloadNano() {
+        if (!isViewAlive() || nanoDownloadInProgress) {
+            return;
+        }
+        Context context = requireContext();
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.food_scan_nano_confirm_title)
+                .setMessage(R.string.food_scan_nano_confirm_msg)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.food_scan_nano_download_btn,
+                        (dialog, which) -> startNanoDownload())
+                .show();
+    }
+
+    private void startNanoDownload() {
+        if (!isViewAlive() || nanoDownloadInProgress) {
+            return;
+        }
+        nanoDownloadInProgress = true;
+        nanoDownloadTotalBytes = 0L;
+        cardNanoDownloadBanner.setVisibility(View.VISIBLE);
+        pbNanoDownload.setVisibility(View.VISIBLE);
+        pbNanoDownload.setIndeterminate(true);
+        tvNanoDownloadProgress.setVisibility(View.VISIBLE);
+        tvNanoDownloadProgress.setText(R.string.food_scan_nano_downloading_status);
+        btnNanoBannerAction.setEnabled(false);
+
+        analyzer.downloadNanoModel(requireContext(), new FoodVisionEngine.DownloadListener() {
+            @Override
+            public void onStarted(long totalBytes) {
+                if (!isViewAlive()) return;
+                nanoDownloadTotalBytes = Math.max(0L, totalBytes);
+                if (nanoDownloadTotalBytes > 0L) {
+                    pbNanoDownload.setIndeterminate(false);
+                    pbNanoDownload.setProgress(0);
+                }
+            }
+
+            @Override
+            public void onProgress(long downloadedBytes) {
+                if (!isViewAlive()) return;
+                double mb = downloadedBytes / (1024.0 * 1024.0);
+                if (nanoDownloadTotalBytes > 0L) {
+                    int pct = (int) Math.min(100L, Math.round((downloadedBytes * 100.0) / nanoDownloadTotalBytes));
+                    pbNanoDownload.setIndeterminate(false);
+                    pbNanoDownload.setProgress(pct);
+                    tvNanoDownloadProgress.setText(getString(
+                            R.string.food_scan_nano_download_progress, pct, mb));
+                } else {
+                    pbNanoDownload.setIndeterminate(true);
+                    tvNanoDownloadProgress.setText(getString(
+                            R.string.food_scan_nano_download_progress_bytes, mb));
+                }
+            }
+
+            @Override
+            public void onCompleted() {
+                nanoDownloadInProgress = false;
+                if (!isViewAlive()) return;
+                pbNanoDownload.setVisibility(View.GONE);
+                tvNanoDownloadProgress.setVisibility(View.VISIBLE);
+                tvNanoDownloadProgress.setText(R.string.food_scan_nano_download_ready);
+                btnNanoBannerAction.setVisibility(View.VISIBLE);
+                btnNanoBannerAction.setEnabled(true);
+                btnNanoBannerAction.setText(R.string.food_scan_nano_reanalyze_btn);
+                btnNanoBannerAction.setOnClickListener(v -> {
+                    if (!analyzer.isBusy()) {
+                        startAnalysis();
+                    }
+                });
+            }
+
+            @Override
+            public void onFailed(@NonNull String reason) {
+                nanoDownloadInProgress = false;
+                if (!isViewAlive()) return;
+                pbNanoDownload.setVisibility(View.GONE);
+                tvNanoDownloadProgress.setVisibility(View.VISIBLE);
+                tvNanoDownloadProgress.setText(getString(
+                        R.string.food_scan_nano_download_failed, reason));
+                btnNanoBannerAction.setVisibility(View.VISIBLE);
+                btnNanoBannerAction.setEnabled(true);
+                btnNanoBannerAction.setText(R.string.food_scan_nano_download_btn);
+            }
+        });
+    }
+
+    private void syncUiFromEditableItems(boolean rebuildItemCards) {
+        if (!isViewAlive()) {
+            return;
+        }
+        boolean english = LocaleHelper.isEnglish(requireContext());
+        boolean singleMatchedItem = editableItems.size() == 1 && editableItems.get(0).matched;
+        boolean showTopMatchChips = singleMatchedItem
+                && lastEngineType == FoodVisionEngine.EngineType.LABELING_HSV
+                && !currentTopMatches.isEmpty();
+
+        if (singleMatchedItem) {
+            FoodAnalysisResult.ResolvedFoodItem only = editableItems.get(0);
+            FoodCatalogItem catalogItem = only.catalogItem;
+            selectedTopMatchId = catalogItem != null ? catalogItem.id : null;
+            activeCategory = catalogItem != null ? catalogItem.category : FoodCategory.MEAL;
+            baseFoodName = only.getDisplayName(english);
+            baseServingGrams = catalogItem != null ? Math.max(1, catalogItem.servingGrams) : only.estimatedGrams;
+            baseCalories = catalogItem != null ? catalogItem.calories : 0.0;
+            baseProtein = catalogItem != null ? catalogItem.proteinGrams : 0.0;
+            baseCarbs = catalogItem != null ? catalogItem.carbsGrams : 0.0;
+            baseFat = catalogItem != null ? catalogItem.fatGrams : 0.0;
+            cardPortionSlider.setVisibility(View.VISIBLE);
+            float ratio = (float) only.estimatedGrams / (float) Math.max(1, baseServingGrams);
+            float sliderVal = Math.max(0.5f, Math.min(3.0f, Math.round(ratio * 2f) / 2f));
+            currentMultiplier = sliderVal;
+            if (sliderPortion != null) {
+                sliderPortion.setValue(sliderVal);
+            }
+            updatePortionChipStyles();
+            tvPortionDescription.setText(getString(
+                    R.string.food_scan_portion_multiplier_format,
+                    String.format(Locale.US, "%.1fx", ratio),
+                    only.estimatedGrams));
+        } else {
+            selectedTopMatchId = null;
+            activeCategory = FoodCategory.MEAL;
+            for (FoodAnalysisResult.ResolvedFoodItem item : editableItems) {
+                if (item.catalogItem != null) {
+                    activeCategory = item.catalogItem.category;
+                    break;
+                }
+            }
+            cardPortionSlider.setVisibility(View.GONE);
+        }
+
+        if (showTopMatchChips) {
+            renderTopMatchChips();
+        } else {
+            tvTopMatchesHeader.setVisibility(View.GONE);
+            chipGroupTopMatches.setVisibility(View.GONE);
+        }
 
         renderCategoryHeader();
-        renderTopMatchChips();
-        renderDetectedItemsBreakdown(result.detectedItems, isCloudUpdate);
-        applyPortionMultiplier(1.0f, true);
-        showUncertainState(result.isUncertain);
+        if (rebuildItemCards) {
+            renderInteractiveDetectedItems();
+        }
+        recomputeTotalsFromEditableItems(true);
+    }
+
+    private void recomputeTotalsFromEditableItems(boolean animateRing) {
+        if (!isViewAlive()) {
+            return;
+        }
+        boolean english = LocaleHelper.isEnglish(requireContext());
+        int totalCalories = 0;
+        double totalProtein = 0.0;
+        double totalCarbs = 0.0;
+        double totalFat = 0.0;
+        int totalGrams = 0;
+
+        for (FoodAnalysisResult.ResolvedFoodItem item : editableItems) {
+            totalCalories += item.getCalories();
+            totalProtein += item.getProteinGrams();
+            totalCarbs += item.getCarbsGrams();
+            totalFat += item.getFatGrams();
+            totalGrams += item.estimatedGrams;
+        }
+
+        totalProtein = roundOneDecimal(totalProtein);
+        totalCarbs = roundOneDecimal(totalCarbs);
+        totalFat = roundOneDecimal(totalFat);
+
+        String summaryName = FoodCatalogResolver.buildSummaryName(editableItems, english);
+        userManuallyEditedSummary = false;
+        writeSummaryFields(summaryName, totalCalories, totalProtein, totalCarbs, totalFat, animateRing);
+
+        if (editableItems.size() == 1 && editableItems.get(0).matched && tvPortionDescription != null) {
+            FoodAnalysisResult.ResolvedFoodItem only = editableItems.get(0);
+            float ratio = (float) only.estimatedGrams / (float) Math.max(1, baseServingGrams);
+            tvPortionDescription.setText(getString(
+                    R.string.food_scan_portion_multiplier_format,
+                    String.format(Locale.US, "%.1fx", ratio),
+                    totalGrams));
+        }
+    }
+
+    private void writeSummaryFields(@NonNull String name, int calories,
+                                    double protein, double carbs, double fat,
+                                    boolean animateRing) {
+        updatingFieldsProgrammatically = true;
+        etFoodName.setText(name);
+        etCalories.setText(String.valueOf(Math.max(0, calories)));
+        etProtein.setText(formatMacro(protein));
+        etCarbs.setText(formatMacro(carbs));
+        etFat.setText(formatMacro(fat));
+        updatingFieldsProgrammatically = false;
+        updateMacroRingVisual(protein, carbs, fat, calories, animateRing);
+    }
+
+    private void renderInteractiveDetectedItems() {
+        if (!isViewAlive() || layoutDetectedItems == null) {
+            return;
+        }
+        Context context = requireContext();
+        boolean english = LocaleHelper.isEnglish(context);
+        layoutDetectedItems.removeAllViews();
+
+        if (editableItems.isEmpty()) {
+            cardDetectedItems.setVisibility(View.GONE);
+            return;
+        }
+
+        cardDetectedItems.setVisibility(View.VISIBLE);
+        tvDetectedItemsHeader.setText(getString(
+                R.string.food_scan_items_header, editableItems.size()));
+
+        int textPrimary = ContextCompat.getColor(context, R.color.text_primary);
+        int textSecondary = ContextCompat.getColor(context, R.color.text_secondary);
+        int accentNutrition = ContextCompat.getColor(context, R.color.accent_nutrition);
+        int negativeColor = ContextCompat.getColor(context, R.color.negative_drop);
+        int bgSecondary = ContextCompat.getColor(context, R.color.btn_secondary_bg);
+        int strokeSecondary = ContextCompat.getColor(context, R.color.btn_secondary_stroke);
+        int bgSelected = ColorUtils.setAlphaComponent(accentNutrition, 30);
+
+        for (int index = 0; index < editableItems.size(); index++) {
+            final int itemIdx = index;
+            final FoodAnalysisResult.ResolvedFoodItem item = editableItems.get(itemIdx);
+
+            LinearLayout itemCard = new LinearLayout(context);
+            itemCard.setOrientation(LinearLayout.VERTICAL);
+            itemCard.setBackgroundResource(R.drawable.bg_input_rounded);
+            itemCard.setPadding(dp(10), dp(10), dp(10), dp(10));
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardParams.setMargins(0, 0, 0, index == editableItems.size() - 1 ? 0 : dp(8));
+            itemCard.setLayoutParams(cardParams);
+
+            // Header row: Name + Remove button
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView tvName = new TextView(context);
+            tvName.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            tvName.setText(item.getDisplayName(english));
+            tvName.setTextColor(textPrimary);
+            tvName.setTextSize(13.5f);
+            tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
+            headerRow.addView(tvName);
+
+            TextView btnRemove = new TextView(context);
+            btnRemove.setText("✕");
+            btnRemove.setContentDescription(getString(R.string.food_scan_item_remove_cd));
+            btnRemove.setTextColor(textSecondary);
+            btnRemove.setTextSize(14f);
+            btnRemove.setPadding(dp(8), dp(2), dp(4), dp(2));
+            btnRemove.setOnClickListener(v -> {
+                if (itemIdx < editableItems.size()) {
+                    HapticFeedbackHelper.timerAdjusted(context);
+                    editableItems.remove(itemIdx);
+                    if (replacingItemIndex == itemIdx) {
+                        replacingItemIndex = -1;
+                        etFoodCatalogSearch.setHint(R.string.food_scan_search_hint);
+                    } else if (replacingItemIndex > itemIdx) {
+                        replacingItemIndex--;
+                    }
+                    if (editableItems.isEmpty()) {
+                        showUncertainState(true);
+                    }
+                    syncUiFromEditableItems(true);
+                }
+            });
+            headerRow.addView(btnRemove);
+            itemCard.addView(headerRow);
+
+            // Macros line (or "Sin coincidencia en catálogo" banner + manual search button)
+            final TextView tvItemMacros = new TextView(context);
+            tvItemMacros.setTextSize(11.5f);
+            LinearLayout.LayoutParams macroParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            macroParams.setMargins(0, dp(3), 0, dp(6));
+            tvItemMacros.setLayoutParams(macroParams);
+
+            if (!item.matched) {
+                tvItemMacros.setText(R.string.food_scan_item_unmatched);
+                tvItemMacros.setTextColor(negativeColor);
+                tvItemMacros.setTypeface(tvItemMacros.getTypeface(), Typeface.BOLD);
+                itemCard.addView(tvItemMacros);
+
+                MaterialButton btnFindCatalog = new MaterialButton(context);
+                btnFindCatalog.setAllCaps(false);
+                btnFindCatalog.setText(R.string.food_scan_item_search_btn);
+                btnFindCatalog.setTextSize(12f);
+                btnFindCatalog.setInsetTop(0);
+                btnFindCatalog.setInsetBottom(0);
+                btnFindCatalog.setMinHeight(0);
+                btnFindCatalog.setCornerRadius(dp(8));
+                btnFindCatalog.setBackgroundTintList(ColorStateList.valueOf(bgSelected));
+                btnFindCatalog.setTextColor(accentNutrition);
+                btnFindCatalog.setStrokeColor(ColorStateList.valueOf(accentNutrition));
+                btnFindCatalog.setStrokeWidth(dp(1));
+                LinearLayout.LayoutParams findParams = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+                findParams.setMargins(0, 0, 0, dp(4));
+                btnFindCatalog.setLayoutParams(findParams);
+                btnFindCatalog.setOnClickListener(v -> beginReplacingItem(itemIdx, item.detectedName));
+                itemCard.addView(btnFindCatalog);
+            } else {
+                tvItemMacros.setText(formatItemMacros(item));
+                tvItemMacros.setTextColor(textSecondary);
+                itemCard.addView(tvItemMacros);
+
+                // Editable grams row: [-25g] [EditText grams] g [+25g]
+                LinearLayout gramsRow = new LinearLayout(context);
+                gramsRow.setOrientation(LinearLayout.HORIZONTAL);
+                gramsRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                MaterialButton btnMinus = createCompactGramStepButton(context, "-25");
+                MaterialButton btnPlus = createCompactGramStepButton(context, "+25");
+
+                EditText etGrams = new EditText(context);
+                etGrams.setBackgroundResource(R.drawable.bg_input_rounded);
+                etGrams.setInputType(InputType.TYPE_CLASS_NUMBER);
+                etGrams.setGravity(Gravity.CENTER);
+                etGrams.setText(String.valueOf(item.estimatedGrams));
+                etGrams.setTextColor(textPrimary);
+                etGrams.setTextSize(13f);
+                etGrams.setPadding(dp(8), dp(4), dp(8), dp(4));
+                LinearLayout.LayoutParams etParams = new LinearLayout.LayoutParams(dp(72), dp(34));
+                etParams.setMargins(dp(6), 0, dp(4), 0);
+                etGrams.setLayoutParams(etParams);
+
+                TextView tvUnit = new TextView(context);
+                tvUnit.setText(R.string.food_scan_item_grams_unit);
+                tvUnit.setTextColor(textSecondary);
+                tvUnit.setTextSize(12.5f);
+                tvUnit.setPadding(0, 0, dp(6), 0);
+
+                final boolean[] syncingField = new boolean[]{false};
+                etGrams.addTextChangedListener(new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                    }
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    }
+
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        if (syncingField[0] || itemIdx >= editableItems.size()) {
+                            return;
+                        }
+                        int parsedGrams = parsePositiveIntSafe(s == null ? "" : s.toString(), 0);
+                        if (parsedGrams <= 0) {
+                            return;
+                        }
+                        int clamped = Math.min(FoodVisionJsonValidator.MAX_ESTIMATED_GRAMS, parsedGrams);
+                        FoodAnalysisResult.ResolvedFoodItem updated =
+                                editableItems.get(itemIdx).withGrams(clamped);
+                        editableItems.set(itemIdx, updated);
+                        tvItemMacros.setText(formatItemMacros(updated));
+                        recomputeTotalsFromEditableItems(false);
+                    }
+                });
+
+                btnMinus.setOnClickListener(v -> {
+                    if (itemIdx >= editableItems.size()) return;
+                    HapticFeedbackHelper.timerAdjusted(context);
+                    int next = Math.max(10, editableItems.get(itemIdx).estimatedGrams - 25);
+                    FoodAnalysisResult.ResolvedFoodItem updated =
+                            editableItems.get(itemIdx).withGrams(next);
+                    editableItems.set(itemIdx, updated);
+                    syncingField[0] = true;
+                    etGrams.setText(String.valueOf(next));
+                    etGrams.setSelection(etGrams.getText().length());
+                    syncingField[0] = false;
+                    tvItemMacros.setText(formatItemMacros(updated));
+                    recomputeTotalsFromEditableItems(true);
+                });
+
+                btnPlus.setOnClickListener(v -> {
+                    if (itemIdx >= editableItems.size()) return;
+                    HapticFeedbackHelper.timerAdjusted(context);
+                    int next = Math.min(FoodVisionJsonValidator.MAX_ESTIMATED_GRAMS,
+                            editableItems.get(itemIdx).estimatedGrams + 25);
+                    FoodAnalysisResult.ResolvedFoodItem updated =
+                            editableItems.get(itemIdx).withGrams(next);
+                    editableItems.set(itemIdx, updated);
+                    syncingField[0] = true;
+                    etGrams.setText(String.valueOf(next));
+                    etGrams.setSelection(etGrams.getText().length());
+                    syncingField[0] = false;
+                    tvItemMacros.setText(formatItemMacros(updated));
+                    recomputeTotalsFromEditableItems(true);
+                });
+
+                gramsRow.addView(btnMinus);
+                gramsRow.addView(etGrams);
+                gramsRow.addView(tvUnit);
+                gramsRow.addView(btnPlus);
+                itemCard.addView(gramsRow);
+            }
+
+            // Per-item close catalog alternatives for instant disambiguation
+            boolean showAlternatives = !item.alternatives.isEmpty()
+                    && (!item.matched || item.alternatives.size() > 1)
+                    && !(editableItems.size() == 1
+                    && lastEngineType == FoodVisionEngine.EngineType.LABELING_HSV
+                    && item.matched);
+            if (showAlternatives) {
+                TextView tvAltLabel = new TextView(context);
+                tvAltLabel.setText(R.string.food_scan_item_alternatives_label);
+                tvAltLabel.setTextColor(textSecondary);
+                tvAltLabel.setTextSize(11f);
+                LinearLayout.LayoutParams altLblParams = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                altLblParams.setMargins(0, dp(6), 0, dp(4));
+                tvAltLabel.setLayoutParams(altLblParams);
+                itemCard.addView(tvAltLabel);
+
+                HorizontalScrollView altScroll = new HorizontalScrollView(context);
+                altScroll.setHorizontalScrollBarEnabled(false);
+                LinearLayout altRow = new LinearLayout(context);
+                altRow.setOrientation(LinearLayout.HORIZONTAL);
+
+                for (final FoodCatalogItem alt : item.alternatives) {
+                    boolean isCurrent = item.catalogItem != null && item.catalogItem.id.equals(alt.id);
+                    Chip chip = new Chip(context);
+                    chip.setText(alt.getLocalizedName(english));
+                    chip.setAllCaps(false);
+                    chip.setTextSize(11.5f);
+                    chip.setEnsureMinTouchTargetSize(false);
+                    chip.setChipCornerRadius(dp(10));
+                    chip.setChipStrokeWidth(dp(isCurrent ? 2 : 1));
+                    chip.setChipStrokeColor(ColorStateList.valueOf(
+                            isCurrent ? accentNutrition : strokeSecondary));
+                    chip.setChipBackgroundColor(ColorStateList.valueOf(
+                            isCurrent ? bgSelected : bgSecondary));
+                    chip.setTextColor(isCurrent ? accentNutrition : textPrimary);
+                    LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    chipParams.setMargins(0, 0, dp(6), 0);
+                    chip.setLayoutParams(chipParams);
+                    chip.setOnClickListener(v -> {
+                        if (itemIdx < editableItems.size()) {
+                            HapticFeedbackHelper.timerAdjusted(context);
+                            editableItems.set(itemIdx,
+                                    editableItems.get(itemIdx).withCatalogItem(alt, false));
+                            syncUiFromEditableItems(true);
+                        }
+                    });
+                    altRow.addView(chip);
+                }
+                altScroll.addView(altRow);
+                itemCard.addView(altScroll);
+            }
+
+            layoutDetectedItems.addView(itemCard);
+        }
+    }
+
+    @NonNull
+    private MaterialButton createCompactGramStepButton(@NonNull Context context, @NonNull String label) {
+        MaterialButton btn = new MaterialButton(context);
+        btn.setAllCaps(false);
+        btn.setText(label);
+        btn.setTextSize(11.5f);
+        btn.setInsetTop(0);
+        btn.setInsetBottom(0);
+        btn.setMinWidth(0);
+        btn.setMinHeight(0);
+        btn.setPadding(dp(10), 0, dp(10), 0);
+        btn.setCornerRadius(dp(8));
+        btn.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+        btn.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
+        btn.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btn.setStrokeWidth(dp(1));
+        btn.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+        UiHelper.attachPressAnimation(btn);
+        return btn;
+    }
+
+    @NonNull
+    private String formatItemMacros(@NonNull FoodAnalysisResult.ResolvedFoodItem item) {
+        return getString(R.string.nutrition_meal_details,
+                (double) item.getCalories(),
+                item.getProteinGrams(),
+                item.getCarbsGrams(),
+                item.getFatGrams());
+    }
+
+    private void beginReplacingItem(int index, @NonNull String detectedName) {
+        if (!isViewAlive()) {
+            return;
+        }
+        replacingItemIndex = index;
+        etFoodCatalogSearch.setHint(getString(R.string.food_scan_search_replace_hint, detectedName));
+        etFoodCatalogSearch.requestFocus();
+        InputMethodManager imm = (InputMethodManager) requireContext()
+                .getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(etFoodCatalogSearch, InputMethodManager.SHOW_IMPLICIT);
+        }
     }
 
     private void showUncertainState(boolean uncertain) {
@@ -420,44 +1111,65 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         tvUncertainBanner.setVisibility(uncertain ? View.VISIBLE : View.GONE);
         if (uncertain && etFoodCatalogSearch != null) {
             etFoodCatalogSearch.post(() -> {
-                if (!isAdded() || etFoodCatalogSearch == null) {
+                if (!isViewAlive() || etFoodCatalogSearch == null) {
                     return;
                 }
                 etFoodCatalogSearch.requestFocus();
-                android.view.inputmethod.InputMethodManager imm =
-                        (android.view.inputmethod.InputMethodManager) requireContext()
-                                .getSystemService(Context.INPUT_METHOD_SERVICE);
+                InputMethodManager imm = (InputMethodManager) requireContext()
+                        .getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) {
-                    imm.showSoftInput(etFoodCatalogSearch,
-                            android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    imm.showSoftInput(etFoodCatalogSearch, InputMethodManager.SHOW_IMPLICIT);
                 }
             });
         }
     }
 
-    private void selectCatalogItem(@NonNull FoodCatalogItem item) {
-        if (!isAdded()) {
+    private void selectCatalogItem(@NonNull FoodCatalogItem item, boolean appendToPlate) {
+        if (!isViewAlive()) {
             return;
         }
         showUncertainState(false);
         boolean english = LocaleHelper.isEnglish(requireContext());
-        userManuallyEditedOrSelected = true;
-        selectedTopMatchId = item.id;
-        baseFoodName = item.getLocalizedName(english);
-        activeCategory = item.category;
-        baseServingGrams = item.servingGrams;
-        baseCalories = item.calories;
-        baseProtein = item.proteinGrams;
-        baseCarbs = item.carbsGrams;
-        baseFat = item.fatGrams;
 
-        cardDetectedItems.setVisibility(View.GONE);
-        renderCategoryHeader();
-        renderTopMatchChips();
-        applyPortionMultiplier(1.0f, true);
+        if (replacingItemIndex >= 0 && replacingItemIndex < editableItems.size()) {
+            FoodAnalysisResult.ResolvedFoodItem current = editableItems.get(replacingItemIndex);
+            editableItems.set(replacingItemIndex, current.withCatalogItem(item, false));
+            replacingItemIndex = -1;
+            etFoodCatalogSearch.setHint(R.string.food_scan_search_hint);
+            syncUiFromEditableItems(true);
+            return;
+        }
+
+        if (appendToPlate && editableItems.size() < FoodVisionJsonValidator.MAX_ITEMS) {
+            editableItems.add(new FoodAnalysisResult.ResolvedFoodItem(
+                    item.getLocalizedName(english),
+                    item,
+                    Math.max(1, item.servingGrams),
+                    1.0,
+                    100.0,
+                    Collections.singletonList(item)
+            ));
+            syncUiFromEditableItems(true);
+            return;
+        }
+
+        // Single-dish replace
+        editableItems.clear();
+        editableItems.add(new FoodAnalysisResult.ResolvedFoodItem(
+                item.getLocalizedName(english),
+                item,
+                Math.max(1, item.servingGrams),
+                1.0,
+                100.0,
+                currentTopMatches.isEmpty() ? Collections.singletonList(item) : currentTopMatches
+        ));
+        syncUiFromEditableItems(true);
     }
 
     private void applyPortionMultiplier(float multiplier, boolean syncSlider) {
+        if (!isViewAlive()) {
+            return;
+        }
         float clamped = Math.max(0.5f, Math.min(3.0f, Math.round(multiplier * 2f) / 2f));
         currentMultiplier = clamped;
 
@@ -467,6 +1179,13 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         updatePortionChipStyles();
 
         int scaledGrams = Math.max(1, Math.round(baseServingGrams * clamped));
+        if (editableItems.size() == 1 && editableItems.get(0).matched) {
+            editableItems.set(0, editableItems.get(0).withGrams(scaledGrams));
+            renderInteractiveDetectedItems();
+            recomputeTotalsFromEditableItems(true);
+            return;
+        }
+
         int scaledCalories = Math.max(0, (int) Math.round(baseCalories * clamped));
         double scaledProtein = roundOneDecimal(baseProtein * clamped);
         double scaledCarbs = roundOneDecimal(baseCarbs * clamped);
@@ -477,20 +1196,12 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
                 String.format(Locale.US, "%.1fx", clamped),
                 scaledGrams));
 
-        updatingFieldsProgrammatically = true;
-        etFoodName.setText(baseFoodName);
-        etCalories.setText(String.valueOf(scaledCalories));
-        etProtein.setText(formatMacro(scaledProtein));
-        etCarbs.setText(formatMacro(scaledCarbs));
-        etFat.setText(formatMacro(scaledFat));
-        updatingFieldsProgrammatically = false;
-
-        updateMacroRingVisual(scaledProtein, scaledCarbs, scaledFat, scaledCalories, true);
+        writeSummaryFields(baseFoodName, scaledCalories, scaledProtein, scaledCarbs, scaledFat, true);
     }
 
     private void updateMacroRingVisual(double protein, double carbs, double fat,
                                        double calories, boolean animate) {
-        if (!isAdded() || macroRingScan == null) {
+        if (!isViewAlive() || macroRingScan == null) {
             return;
         }
         macroRingScan.setMacros(protein, carbs, fat, calories, animate);
@@ -504,7 +1215,7 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void renderCategoryHeader() {
-        if (!isAdded()) {
+        if (!isViewAlive()) {
             return;
         }
         Context context = requireContext();
@@ -518,11 +1229,8 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         tvScanCategoryLabel.setText(activeCategory.getLabelRes());
     }
 
-    /**
-     * Renders the top 5 visual candidates as fast one-tap selectable Chips.
-     */
     private void renderTopMatchChips() {
-        if (!isAdded() || chipGroupTopMatches == null) {
+        if (!isViewAlive() || chipGroupTopMatches == null) {
             return;
         }
         Context context = requireContext();
@@ -566,14 +1274,14 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
 
             chip.setOnClickListener(v -> {
                 HapticFeedbackHelper.timerAdjusted(context);
-                selectCatalogItem(item);
+                selectCatalogItem(item, false);
             });
             chipGroupTopMatches.addView(chip);
         }
     }
 
     private void renderSearchResults(@NonNull String query) {
-        if (!isAdded() || layoutSearchResults == null) {
+        if (!isViewAlive() || layoutSearchResults == null) {
             return;
         }
         String clean = query.trim();
@@ -600,6 +1308,9 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         int textPrimary = ContextCompat.getColor(context, R.color.text_primary);
         int textSecondary = ContextCompat.getColor(context, R.color.text_secondary);
         int accent = ContextCompat.getColor(context, R.color.accent_nutrition);
+        boolean canAddToPlate = replacingItemIndex < 0
+                && !editableItems.isEmpty()
+                && editableItems.size() < FoodVisionJsonValidator.MAX_ITEMS;
 
         for (int i = 0; i < matches.size(); i++) {
             final FoodCatalogItem item = matches.get(i);
@@ -640,19 +1351,36 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
             col.addView(tvTitle);
             col.addView(tvDetail);
 
-            TextView tvAdd = new TextView(context);
-            tvAdd.setText(R.string.food_scan_search_pick);
-            tvAdd.setTextColor(accent);
-            tvAdd.setTextSize(11.5f);
-            tvAdd.setTypeface(tvAdd.getTypeface(), Typeface.BOLD);
+            TextView tvPick = new TextView(context);
+            tvPick.setText(R.string.food_scan_search_pick);
+            tvPick.setTextColor(accent);
+            tvPick.setTextSize(11.5f);
+            tvPick.setTypeface(tvPick.getTypeface(), Typeface.BOLD);
+            tvPick.setPadding(dp(6), dp(4), dp(4), dp(4));
 
             row.addView(icon);
             row.addView(col);
-            row.addView(tvAdd);
+            row.addView(tvPick);
+
+            if (canAddToPlate) {
+                TextView tvAdd = new TextView(context);
+                tvAdd.setText("+ " + getString(R.string.food_scan_search_add_btn));
+                tvAdd.setTextColor(textPrimary);
+                tvAdd.setTextSize(11.5f);
+                tvAdd.setTypeface(tvAdd.getTypeface(), Typeface.BOLD);
+                tvAdd.setPadding(dp(10), dp(4), dp(4), dp(4));
+                tvAdd.setOnClickListener(v -> {
+                    HapticFeedbackHelper.timerAdjusted(context);
+                    selectCatalogItem(item, true);
+                    etFoodCatalogSearch.setText("");
+                    layoutSearchResults.setVisibility(View.GONE);
+                });
+                row.addView(tvAdd);
+            }
 
             row.setOnClickListener(v -> {
                 HapticFeedbackHelper.timerAdjusted(context);
-                selectCatalogItem(item);
+                selectCatalogItem(item, false);
                 etFoodCatalogSearch.setText("");
                 layoutSearchResults.setVisibility(View.GONE);
             });
@@ -661,48 +1389,8 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         layoutSearchResults.setVisibility(View.VISIBLE);
     }
 
-    private void renderDetectedItemsBreakdown(List<FoodAnalysisResult.DetectedItem> items,
-                                              boolean isCloudMultiItem) {
-        if (!isAdded() || layoutDetectedItems == null) {
-            return;
-        }
-        Context context = requireContext();
-        layoutDetectedItems.removeAllViews();
-        if (!isCloudMultiItem || items == null || items.size() <= 1) {
-            cardDetectedItems.setVisibility(View.GONE);
-            return;
-        }
-
-        cardDetectedItems.setVisibility(View.VISIBLE);
-        for (int i = 0; i < items.size(); i++) {
-            FoodAnalysisResult.DetectedItem item = items.get(i);
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(0, dp(4), 0, i == items.size() - 1 ? 0 : dp(6));
-
-            TextView tvName = new TextView(context);
-            String title = item.portion.isEmpty()
-                    ? "• " + item.name
-                    : "• " + item.name + " (" + item.portion + ")";
-            tvName.setText(title);
-            tvName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-            tvName.setTextSize(13f);
-            tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
-
-            TextView tvMacros = new TextView(context);
-            tvMacros.setText(getString(R.string.nutrition_meal_details,
-                    (double) item.calories, item.proteinGrams, item.carbsGrams, item.fatGrams));
-            tvMacros.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-            tvMacros.setTextSize(11.5f);
-
-            row.addView(tvName);
-            row.addView(tvMacros);
-            layoutDetectedItems.addView(row);
-        }
-    }
-
     private void updatePortionChipStyles() {
-        if (!isAdded() || btnPortionSmall == null) {
+        if (!isViewAlive() || btnPortionSmall == null) {
             return;
         }
         stylePortionChip(btnPortionSmall, Math.abs(currentMultiplier - 0.5f) < 0.05f);
@@ -738,7 +1426,7 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void renderMealTypePills() {
-        if (!isAdded() || layoutMealTypePills == null) {
+        if (!isViewAlive() || layoutMealTypePills == null) {
             return;
         }
         Context context = requireContext();
@@ -765,7 +1453,7 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void renderMealTagPills() {
-        if (!isAdded() || layoutScanMealTags == null) {
+        if (!isViewAlive() || layoutScanMealTags == null) {
             return;
         }
         layoutScanMealTags.removeAllViews();
@@ -804,8 +1492,46 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void saveMeal() {
+        if (!isViewAlive()) {
+            return;
+        }
         Context context = requireContext();
+        boolean english = LocaleHelper.isEnglish(context);
         try {
+            if (!userManuallyEditedSummary && editableItems.size() > 1) {
+                List<FoodAnalysisResult.ResolvedFoodItem> matchedToSave = new ArrayList<>();
+                for (FoodAnalysisResult.ResolvedFoodItem item : editableItems) {
+                    if (item.matched) {
+                        matchedToSave.add(item);
+                    }
+                }
+                if (matchedToSave.isEmpty()) {
+                    UiHelper.showToast(context, getString(R.string.food_scan_unmatched_save_warning));
+                    return;
+                }
+                for (FoodAnalysisResult.ResolvedFoodItem item : matchedToSave) {
+                    String loggedName = item.getDisplayName(english)
+                            + " (~" + item.estimatedGrams + " g)";
+                    nutritionViewModel.addMeal(
+                            selectedMealGroupKey,
+                            loggedName,
+                            item.getCalories(),
+                            item.getProteinGrams(),
+                            item.getCarbsGrams(),
+                            item.getFatGrams(),
+                            targetDateEpoch,
+                            selectedMealTag.getStorageKey()
+                    );
+                }
+                nutritionViewModel.setSelectedDate(targetDateEpoch);
+                HapticFeedbackHelper.setCompleted(context);
+                UiHelper.vibrateSuccess(context);
+                UiHelper.showToast(context,
+                        getString(R.string.food_scan_saved_multi_toast, matchedToSave.size()));
+                dismiss();
+                return;
+            }
+
             String foodName = etFoodName.getText().toString().trim();
             if (foodName.isEmpty()) {
                 throw new IllegalArgumentException(getString(R.string.nutrition_error_food_required));
@@ -814,6 +1540,14 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
             double pro = readNonNegative(etProtein, getString(R.string.nutrition_protein));
             double carb = readNonNegative(etCarbs, getString(R.string.nutrition_carbs));
             double fat = readNonNegative(etFat, getString(R.string.nutrition_fat));
+
+            if (!userManuallyEditedSummary
+                    && editableItems.size() == 1
+                    && !editableItems.get(0).matched
+                    && cal == 0.0 && pro == 0.0 && carb == 0.0 && fat == 0.0) {
+                UiHelper.showToast(context, getString(R.string.food_scan_unmatched_save_warning));
+                return;
+            }
 
             nutritionViewModel.addMeal(
                     selectedMealGroupKey, foodName, cal, pro, carb, fat,
@@ -851,6 +1585,18 @@ public class FoodScanBottomSheet extends BottomSheetDialogFragment {
         try {
             double parsed = Double.parseDouble(raw.trim().replace(',', '.'));
             return Double.isFinite(parsed) && parsed >= 0.0 ? parsed : fallback;
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
+    }
+
+    private static int parsePositiveIntSafe(String raw, int fallback) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return fallback;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.trim());
+            return parsed > 0 ? parsed : fallback;
         } catch (NumberFormatException exception) {
             return fallback;
         }

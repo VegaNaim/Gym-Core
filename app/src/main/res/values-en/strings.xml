@@ -482,4 +482,30 @@
     <string name="debug_nano_download_confirm_title">Download on-device model</string>
     <string name="debug_nano_download_confirm_msg">This will ask Android AICore to download Gemini Nano weights on your phone (may take several hundred MB). Continue?</string>
     <string name="debug_nano_test_inference">Run quick inference test (JSON)</string>
+    <!-- Dual on-device food vision engine (Gemini Nano + Offline standard vision) -->
+    <string name="food_scan_engine_nano">Engine: Gemini Nano (Local AI)</string>
+    <string name="food_scan_engine_labeling">Engine: Standard vision (Offline)</string>
+    <string name="food_scan_engine_checking">Engine: Analyzing on-device…</string>
+    <string name="food_scan_estimated_notice">Estimated quantities · Adjust grams before saving</string>
+    <string name="food_scan_items_header">Detected foods (%1$d/4)</string>
+    <string name="food_scan_item_unmatched">No catalog match</string>
+    <string name="food_scan_item_search_btn">Search catalog</string>
+    <string name="food_scan_item_alternatives_label">Other match?</string>
+    <string name="food_scan_item_grams_unit">g</string>
+    <string name="food_scan_item_remove_cd">Remove item</string>
+    <string name="food_scan_search_replace_hint">Search replacement for "%1$s"…</string>
+    <string name="food_scan_search_add_btn">Add</string>
+    <string name="food_scan_saved_multi_toast">%1$d foods saved to your log</string>
+    <string name="food_scan_unmatched_save_warning">Select a dish from the catalog or enter values before saving.</string>
+    <string name="food_scan_nano_downloadable_title">Local AI available (Gemini Nano)</string>
+    <string name="food_scan_nano_downloadable_desc">Your device supports multi-food recognition with Gemini Nano. You can keep using standard vision while it downloads.</string>
+    <string name="food_scan_nano_download_btn">Download local AI</string>
+    <string name="food_scan_nano_downloading_status">Downloading Gemini Nano in background… You can keep using standard vision.</string>
+    <string name="food_scan_nano_download_progress">Downloading local AI: %1$d%% (%2$.1f MB)</string>
+    <string name="food_scan_nano_download_progress_bytes">Downloading local AI: %1$.1f MB…</string>
+    <string name="food_scan_nano_download_ready">Gemini Nano is ready on your device</string>
+    <string name="food_scan_nano_reanalyze_btn">Re-analyze with Gemini Nano</string>
+    <string name="food_scan_nano_download_failed">Could not download Gemini Nano: %1$s</string>
+    <string name="food_scan_nano_confirm_title">Download Gemini Nano model</string>
+    <string name="food_scan_nano_confirm_msg">Android AICore will download the on-device AI model to identify multiple foods offline. You can keep using standard vision meanwhile. Download now?</string>
 </resources>
