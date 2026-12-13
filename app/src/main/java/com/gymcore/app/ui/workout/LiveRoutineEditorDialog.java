@@ -128,16 +128,18 @@ public final class LiveRoutineEditorDialog {
             row.setLayoutParams(rowParams);
 
             EditText etExercise = new EditText(activity);
-            etExercise.setSingleLine(true);
+            etExercise.setMaxLines(2);
+            etExercise.setEllipsize(android.text.TextUtils.TruncateAt.END);
             etExercise.setText(initialName);
             etExercise.setHint(R.string.hint_exercise_name);
             etExercise.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
             etExercise.setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted));
             etExercise.setTextSize(13.5f);
             etExercise.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded));
-            etExercise.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+            etExercise.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+            etExercise.setMinHeight(dp(activity, 40));
             LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
-                    0, dp(activity, 40), 1f);
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             inputParams.setMargins(0, 0, dp(activity, 6), 0);
             etExercise.setLayoutParams(inputParams);
 
@@ -340,7 +342,7 @@ public final class LiveRoutineEditorDialog {
         button.setStrokeWidth(dp(context, 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 dp(context, 36), dp(context, 36));
-        params.setMargins(0, 0, dp(context, 4), 0);
+        params.setMargins(0, 0, dp(context, 6), 0);
         button.setLayoutParams(params);
         return button;
     }

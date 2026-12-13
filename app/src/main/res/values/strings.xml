@@ -536,7 +536,7 @@
     <string name="weekly_summary_no_sessions">Sin entrenamientos completados en los últimos 7 días.</string>
     <string name="weekly_summary_weight_ma7">Peso: %1$s · Prom. 7d: %2$s</string>
     <string name="weekly_summary_no_weight">Sin pesajes registrados todavía.</string>
-    <string name="weekly_summary_open_measurements">Ir a medidas corporales</string>
+    <string name="weekly_summary_open_measurements">Medidas corporales</string>
     <string name="body_measurements_title">Medidas corporales</string>
     <string name="body_measurements_subtitle">Registra peso, perímetros y % de grasa en kg/lb y cm/in con promedio móvil de 7 días.</string>
     <string name="body_measurements_add_btn">Registrar medidas</string>
@@ -690,4 +690,29 @@
     <string name="weekly_missing_weight">pesajes de las últimas 2 semanas</string>
     <string name="weekly_missing_waist">medidas de cintura en ambas semanas</string>
     <string name="weekly_missing_nutrition">registros de comidas esta semana</string>
+    <!-- Editor completo de sesiones históricas y etiquetas compactas de serie -->
+    <string name="analytics_sessions_history_title">Historial de entrenamientos</string>
+    <string name="analytics_sessions_history_subtitle">Toca cualquier sesión para corregir fecha, duración, ejercicios, series, pesos o notas.</string>
+    <string name="past_session_editor_title">Editar entrenamiento</string>
+    <string name="past_session_editor_subtitle">Corrige cualquier dato de esta sesión; los récords, gráficas y mapa muscular se recalculan automáticamente.</string>
+    <string name="past_session_start_label">Fecha y hora de inicio</string>
+    <string name="past_session_duration_end_label">Duración (hh:mm:ss o minutos) y hora de fin</string>
+    <string name="past_session_duration_hint">01:00:00 o min</string>
+    <string name="past_session_end_time_btn">Fin: %1$s</string>
+    <string name="past_session_exercises_header">Ejercicios y series</string>
+    <string name="past_session_add_exercise_btn">+ Ejercicio</string>
+    <string name="past_session_add_exercise_title">Añadir ejercicio a la sesión</string>
+    <string name="past_session_no_exercises">Sin ejercicios en esta sesión. Toca "+ Ejercicio" para agregar uno.</string>
+    <string name="past_session_col_type">Tipo</string>
+    <string name="past_session_save_btn">Guardar cambios y recalcular</string>
+    <string name="past_session_delete_btn">Eliminar entrenamiento</string>
+    <string name="past_session_delete_confirm_title">Eliminar entrenamiento</string>
+    <string name="past_session_delete_confirm_msg">¿Seguro que deseas eliminar esta sesión del historial? Sus series dejarán de contar en gráficas y PRs.</string>
+    <string name="past_session_saved_toast">Entrenamiento actualizado y analíticas recalculadas</string>
+    <string name="past_session_saved_with_pr_toast">Entrenamiento actualizado · %1$d PR(s) recalculado(s) 🏆</string>
+    <string name="past_session_deleted_toast">Entrenamiento eliminado</string>
+    <string name="set_type_short_normal">Ef.</string>
+    <string name="set_type_short_warmup">Cal.</string>
+    <string name="set_type_short_failure">Fallo</string>
+    <string name="set_type_short_dropset">Drop</string>
 </resources>

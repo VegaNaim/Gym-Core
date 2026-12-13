@@ -204,11 +204,12 @@ public class WorkoutFragment extends Fragment {
         chip.setText(label);
         chip.setTextSize(12f);
         chip.setSingleLine(true);
+        chip.setMaxLines(1);
         chip.setInsetTop(0);
         chip.setInsetBottom(0);
         chip.setMinWidth(0);
         chip.setMinHeight(0);
-        chip.setPadding(dp(12), 0, dp(12), 0);
+        chip.setPadding(dp(14), 0, dp(14), 0);
         chip.setCornerRadius(dp(10));
         styleCategoryPill(chip, active);
 
@@ -508,16 +509,18 @@ public class WorkoutFragment extends Fragment {
             row.setLayoutParams(rowParams);
 
             EditText etExercise = new EditText(context);
-            etExercise.setSingleLine(true);
+            etExercise.setMaxLines(2);
+            etExercise.setEllipsize(android.text.TextUtils.TruncateAt.END);
             etExercise.setText(initialName);
             etExercise.setHint(R.string.hint_exercise_name);
             etExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
             etExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
             etExercise.setTextSize(13.5f);
             etExercise.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-            etExercise.setPadding(dp(10), dp(8), dp(10), dp(8));
+            etExercise.setPadding(dp(12), dp(10), dp(12), dp(10));
+            etExercise.setMinHeight(dp(40));
             LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
-                    0, dp(40), 1f);
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             inputParams.setMargins(0, 0, dp(6), 0);
             etExercise.setLayoutParams(inputParams);
             exerciseInputs.add(etExercise);
@@ -744,8 +747,8 @@ public class WorkoutFragment extends Fragment {
         button.setCornerRadius(dp(10));
         button.setBackgroundTintList(ContextCompat.getColorStateList(context, bgColorRes));
         button.setTextColor(ContextCompat.getColor(context, textColorRes));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(34), dp(36));
-        params.setMargins(dp(3), 0, 0, 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(36), dp(36));
+        params.setMargins(dp(6), 0, 0, 0);
         button.setLayoutParams(params);
         return button;
     }
@@ -1123,7 +1126,13 @@ public class WorkoutFragment extends Fragment {
             editP.setMargins(dp(8), 0, 0, 0);
             btnEditSession.setLayoutParams(editP);
             UiHelper.attachPressAnimation(btnEditSession);
-            btnEditSession.setOnClickListener(v -> showEditSessionDialog(session));
+            View.OnClickListener openFullEditor = v -> {
+                UiHelper.vibrateClick(context);
+                com.gymcore.app.ui.workout.EditPastSessionBottomSheet.newInstance(session.id)
+                        .show(getChildFragmentManager(), "edit_past_session");
+            };
+            card.setOnClickListener(openFullEditor);
+            btnEditSession.setOnClickListener(openFullEditor);
 
             card.addView(infoCol);
             card.addView(btnEditSession);

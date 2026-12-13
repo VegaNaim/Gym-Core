@@ -781,11 +781,12 @@ public final class BodyMeasurementsSectionController {
         chip.setText(label);
         chip.setTextSize(12f);
         chip.setSingleLine(true);
+        chip.setMaxLines(1);
         chip.setInsetTop(0);
         chip.setInsetBottom(0);
         chip.setMinWidth(0);
         chip.setMinHeight(0);
-        chip.setPadding(dp(12), 0, dp(12), 0);
+        chip.setPadding(dp(14), 0, dp(14), 0);
         chip.setCornerRadius(dp(10));
         if (active) {
             chip.setTypeface(chip.getTypeface(), Typeface.BOLD);

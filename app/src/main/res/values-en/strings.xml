@@ -536,7 +536,7 @@
     <string name="weekly_summary_no_sessions">No completed workouts in the last 7 days.</string>
     <string name="weekly_summary_weight_ma7">Weight: %1$s · 7d avg: %2$s</string>
     <string name="weekly_summary_no_weight">No weigh-ins logged yet.</string>
-    <string name="weekly_summary_open_measurements">Go to body measurements</string>
+    <string name="weekly_summary_open_measurements">Body measurements</string>
     <string name="body_measurements_title">Body measurements</string>
     <string name="body_measurements_subtitle">Track weight, circumferences, and body fat % in kg/lb and cm/in with a 7-day moving average.</string>
     <string name="body_measurements_add_btn">Log measurements</string>
@@ -690,4 +690,29 @@
     <string name="weekly_missing_weight">weigh-ins over the last 2 weeks</string>
     <string name="weekly_missing_waist">waist measurements across both weeks</string>
     <string name="weekly_missing_nutrition">meal logs this week</string>
+    <!-- Full past session editor and compact set type labels -->
+    <string name="analytics_sessions_history_title">Workout history</string>
+    <string name="analytics_sessions_history_subtitle">Tap any session to fix date, duration, exercises, sets, weights, or notes.</string>
+    <string name="past_session_editor_title">Edit workout</string>
+    <string name="past_session_editor_subtitle">Correct any detail of this session; PRs, charts, and the muscle map recalculate automatically.</string>
+    <string name="past_session_start_label">Start date &amp; time</string>
+    <string name="past_session_duration_end_label">Duration (hh:mm:ss or minutes) &amp; end time</string>
+    <string name="past_session_duration_hint">01:00:00 or min</string>
+    <string name="past_session_end_time_btn">End: %1$s</string>
+    <string name="past_session_exercises_header">Exercises &amp; sets</string>
+    <string name="past_session_add_exercise_btn">+ Exercise</string>
+    <string name="past_session_add_exercise_title">Add exercise to session</string>
+    <string name="past_session_no_exercises">No exercises in this session. Tap "+ Exercise" to add one.</string>
+    <string name="past_session_col_type">Type</string>
+    <string name="past_session_save_btn">Save changes &amp; recalculate</string>
+    <string name="past_session_delete_btn">Delete workout</string>
+    <string name="past_session_delete_confirm_title">Delete workout</string>
+    <string name="past_session_delete_confirm_msg">Are you sure you want to delete this session from history? Its sets will no longer count toward charts or PRs.</string>
+    <string name="past_session_saved_toast">Workout updated and analytics recalculated</string>
+    <string name="past_session_saved_with_pr_toast">Workout updated · %1$d PR(s) recalculated 🏆</string>
+    <string name="past_session_deleted_toast">Workout deleted</string>
+    <string name="set_type_short_normal">Work</string>
+    <string name="set_type_short_warmup">Warm</string>
+    <string name="set_type_short_failure">Fail</string>
+    <string name="set_type_short_dropset">Drop</string>
 </resources>

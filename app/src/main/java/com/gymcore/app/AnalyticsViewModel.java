@@ -85,4 +85,20 @@ public class AnalyticsViewModel extends AndroidViewModel {
     public void deleteBodyMeasurement(long id) {
         repository.deleteBodyMeasurement(id);
     }
+
+    public void loadSessionForEdit(
+            long sessionId,
+            java.util.function.Consumer<com.gymcore.app.util.PastSessionEditorEngine.LoadedSession> onLoaded) {
+        repository.loadSessionForEdit(sessionId, onLoaded);
+    }
+
+    public void saveEditedPastSession(
+            com.gymcore.app.util.PastSessionEditorEngine.EditedSessionPayload payload,
+            java.util.function.Consumer<com.gymcore.app.util.PastSessionEditorEngine.SaveSummary> onSaved) {
+        repository.saveEditedPastSession(payload, onSaved);
+    }
+
+    public void discardWorkoutSession(long sessionId) {
+        repository.discardWorkoutSession(sessionId);
+    }
 }

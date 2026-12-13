@@ -54,4 +54,10 @@ public interface WorkoutSessionDao {
             "start_timestamp = :startTimestamp, updatedAt = :updatedAt, isSynced = 0 WHERE id = :sessionId")
     void updateSessionMetadata(long sessionId, String sessionName, String category,
                                long startTimestamp, long updatedAt);
+
+    @Query("UPDATE sessions SET session_name = :sessionName, category = :category, " +
+            "start_timestamp = :startTimestamp, duration_seconds = :durationSeconds, " +
+            "updatedAt = :updatedAt, isSynced = 0 WHERE id = :sessionId")
+    void updateFullSessionMetadata(long sessionId, String sessionName, String category,
+                                   long startTimestamp, long durationSeconds, long updatedAt);
 }

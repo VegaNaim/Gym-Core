@@ -51,7 +51,9 @@ import com.gymcore.app.models.SetLog;
 import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.analytics.BodyMeasurementsSectionController;
 import com.gymcore.app.ui.analytics.MuscleAnalysisSectionController;
+import com.gymcore.app.ui.workout.EditPastSessionBottomSheet;
 import com.gymcore.app.util.BodyMeasurementAnalytics;
+import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.util.WeeklyCrossSummaryEngine;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -72,6 +74,10 @@ public class AnalyticsFragment extends Fragment {
     private View layoutWorkoutAnalyticsContent;
     private NestedScrollView scrollAnalytics;
     private View cardMuscleAnalysis;
+    private View cardAnalyticsSessionHistory;
+    private LinearLayout layoutAnalyticsSessionsContainer;
+    private MaterialButton btnAnalyticsToggleSessions;
+    private boolean showAllAnalyticsSessions = false;
     private View cardBodyMeasurements;
     private TextView tvWeeklySessionsSummary;
     private TextView tvWeeklyWeightSummary;
@@ -123,7 +129,18 @@ public class AnalyticsFragment extends Fragment {
         layoutWorkoutAnalyticsContent = view.findViewById(R.id.layoutWorkoutAnalyticsContent);
         scrollAnalytics = view.findViewById(R.id.scrollAnalytics);
         cardMuscleAnalysis = view.findViewById(R.id.cardMuscleAnalysis);
+        cardAnalyticsSessionHistory = view.findViewById(R.id.cardAnalyticsSessionHistory);
+        layoutAnalyticsSessionsContainer = view.findViewById(R.id.layoutAnalyticsSessionsContainer);
+        btnAnalyticsToggleSessions = view.findViewById(R.id.btnAnalyticsToggleSessions);
         cardBodyMeasurements = view.findViewById(R.id.cardBodyMeasurements);
+        if (btnAnalyticsToggleSessions != null) {
+            UiHelper.attachPressAnimation(btnAnalyticsToggleSessions);
+            btnAnalyticsToggleSessions.setOnClickListener(v -> {
+                UiHelper.vibrateClick(requireContext());
+                showAllAnalyticsSessions = !showAllAnalyticsSessions;
+                renderAnalyticsSessionHistory();
+            });
+        }
         tvWeeklySessionsSummary = view.findViewById(R.id.tvWeeklySessionsSummary);
         tvWeeklyWeightSummary = view.findViewById(R.id.tvWeeklyWeightSummary);
         layoutWeeklyInsightsContainer = view.findViewById(R.id.layoutWeeklyInsightsContainer);
@@ -173,6 +190,7 @@ public class AnalyticsFragment extends Fragment {
             if (muscleAnalysisController != null) {
                 muscleAnalysisController.setData(latestFinishedSessions, latestAllSetLogs);
             }
+            renderAnalyticsSessionHistory();
             renderWeeklySummaryCard();
         });
         viewModel.getAllSetLogs().observe(getViewLifecycleOwner(), sets -> {
@@ -228,6 +246,103 @@ public class AnalyticsFragment extends Fragment {
             }
             if (muscleAnalysisController != null) {
                 muscleAnalysisController.refreshCustomMappings();
+            }
+        }
+    }
+
+    private void renderAnalyticsSessionHistory() {
+        if (!isAdded() || cardAnalyticsSessionHistory == null || layoutAnalyticsSessionsContainer == null) {
+            return;
+        }
+        Context context = requireContext();
+        layoutAnalyticsSessionsContainer.removeAllViews();
+        if (latestFinishedSessions.isEmpty()) {
+            cardAnalyticsSessionHistory.setVisibility(View.GONE);
+            return;
+        }
+        cardAnalyticsSessionHistory.setVisibility(View.VISIBLE);
+
+        int limit = showAllAnalyticsSessions
+                ? Math.min(latestFinishedSessions.size(), 30)
+                : Math.min(latestFinishedSessions.size(), 5);
+
+        for (int i = 0; i < limit; i++) {
+            final WorkoutSessionEntity session = latestFinishedSessions.get(i);
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, 0, dp(8));
+            row.setLayoutParams(lp);
+            UiHelper.attachPressAnimation(row);
+
+            LinearLayout info = new LinearLayout(context);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvName = new TextView(context);
+            tvName.setText(session.sessionName != null && !session.sessionName.trim().isEmpty()
+                    ? session.sessionName : getString(R.string.workout_default_session));
+            tvName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+            tvName.setTextSize(13.5f);
+            tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
+
+            long ts = session.startTimestamp != null && session.startTimestamp > 0L
+                    ? session.startTimestamp : session.updatedAt;
+            String dur = UnitConverter.formatDuration(Math.max(0L, session.durationSeconds));
+            TextView tvMeta = new TextView(context);
+            tvMeta.setText(DateTimeFormatHelper.formatDateTime(ts) + " · " + dur);
+            tvMeta.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            tvMeta.setTextSize(11.5f);
+            tvMeta.setPadding(0, dp(3), 0, 0);
+
+            info.addView(tvName);
+            info.addView(tvMeta);
+
+            MaterialButton btnEdit = new MaterialButton(context);
+            btnEdit.setAllCaps(false);
+            btnEdit.setText(R.string.common_edit);
+            btnEdit.setTextSize(12f);
+            btnEdit.setInsetTop(0);
+            btnEdit.setInsetBottom(0);
+            btnEdit.setMinWidth(0);
+            btnEdit.setMinHeight(0);
+            btnEdit.setPadding(dp(12), 0, dp(12), 0);
+            btnEdit.setCornerRadius(dp(10));
+            btnEdit.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+            btnEdit.setTextColor(ContextCompat.getColor(context, R.color.accent_analytics));
+            btnEdit.setStrokeColorResource(R.color.accent_analytics);
+            btnEdit.setStrokeWidth(dp(1));
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+            editLp.setMargins(dp(8), 0, 0, 0);
+            btnEdit.setLayoutParams(editLp);
+
+            View.OnClickListener openEditor = v -> {
+                UiHelper.vibrateClick(context);
+                EditPastSessionBottomSheet.newInstance(session.id)
+                        .show(getChildFragmentManager(), "edit_past_session");
+            };
+            row.setOnClickListener(openEditor);
+            btnEdit.setOnClickListener(openEditor);
+
+            row.addView(info);
+            row.addView(btnEdit);
+            layoutAnalyticsSessionsContainer.addView(row);
+        }
+
+        if (btnAnalyticsToggleSessions != null) {
+            if (latestFinishedSessions.size() > 5) {
+                btnAnalyticsToggleSessions.setVisibility(View.VISIBLE);
+                btnAnalyticsToggleSessions.setText(showAllAnalyticsSessions
+                        ? getString(R.string.body_measurements_show_less)
+                        : getString(R.string.body_measurements_show_all, latestFinishedSessions.size()));
+            } else {
+                btnAnalyticsToggleSessions.setVisibility(View.GONE);
             }
         }
     }

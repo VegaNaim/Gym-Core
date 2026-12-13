@@ -1190,18 +1190,34 @@ public final class WorkoutExerciseListController {
         row.setLayoutParams(rowParams);
         row.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_card_rounded));
 
+        final LinearLayout setColContainer = new LinearLayout(activity);
+        setColContainer.setOrientation(LinearLayout.VERTICAL);
+        setColContainer.setGravity(Gravity.CENTER);
+        setColContainer.setLayoutParams(SetColumnSpec.cellParams(
+                dp(38), SetColumnSpec.WEIGHT_SET, marginHPx));
+
         final TextView tvSetNum = new TextView(activity);
         tvSetNum.setTag("set_number_tv");
         tvSetNum.setText(String.valueOf(initialSetNumber));
         tvSetNum.setGravity(Gravity.CENTER);
         tvSetNum.setMaxLines(1);
+        tvSetNum.setIncludeFontPadding(false);
         tvSetNum.setTextColor(ContextCompat.getColor(activity, R.color.text_white));
-        tvSetNum.setTextSize(13f);
+        tvSetNum.setTextSize(12.5f);
         tvSetNum.setTypeface(tvSetNum.getTypeface(), Typeface.BOLD);
-        tvSetNum.setLayoutParams(SetColumnSpec.cellParams(
-                dp(38), SetColumnSpec.WEIGHT_SET, marginHPx));
 
-        enableSetDrag(tvSetNum, row, block);
+        final TextView tvSetType = new TextView(activity);
+        tvSetType.setGravity(Gravity.CENTER);
+        tvSetType.setMaxLines(1);
+        tvSetType.setSingleLine(true);
+        tvSetType.setIncludeFontPadding(false);
+        tvSetType.setTextSize(8.5f);
+        tvSetType.setTypeface(tvSetType.getTypeface(), Typeface.BOLD);
+        tvSetType.setPadding(dp(2), 0, dp(2), 0);
+
+        setColContainer.addView(tvSetNum);
+        setColContainer.addView(tvSetType);
+        enableSetDrag(setColContainer, row, block);
 
         final TextView tvPrev = new TextView(activity);
         tvPrev.setGravity(Gravity.CENTER);
@@ -1285,32 +1301,47 @@ public final class WorkoutExerciseListController {
 
         LinearLayout statusRow = new LinearLayout(activity);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         statusRow.setPadding(dp(4), dp(2), dp(4), 0);
-
-        TextView tvSetType = new TextView(activity);
-        tvSetType.setText(selectedSetType[0].getLabelRes());
-        tvSetType.setTextColor(ContextCompat.getColor(activity, R.color.text_secondary));
-        tvSetType.setTextSize(12f);
-        tvSetType.setGravity(Gravity.CENTER_VERTICAL);
-        tvSetType.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ));
+        statusRow.setVisibility(View.GONE);
 
         TextView tvPrBadge = new TextView(activity);
         tvPrBadge.setText(R.string.pr_badge);
         tvPrBadge.setTextColor(ContextCompat.getColor(activity, R.color.accent_pro));
-        tvPrBadge.setTextSize(12f);
+        tvPrBadge.setTextSize(11.5f);
         tvPrBadge.setTypeface(tvPrBadge.getTypeface(), Typeface.BOLD);
         tvPrBadge.setVisibility(View.GONE);
 
-        tvSetType.setOnClickListener(v -> {
+        Runnable applySetTypeStyle = () -> {
+            tvSetType.setText(shortSetTypeLabel(selectedSetType[0]));
+            int colorRes;
+            switch (selectedSetType[0]) {
+                case WARMUP:
+                    colorRes = R.color.text_muted;
+                    break;
+                case FAILURE:
+                    colorRes = R.color.negative_drop;
+                    break;
+                case DROPSET:
+                    colorRes = R.color.accent_pro;
+                    break;
+                case NORMAL:
+                default:
+                    colorRes = R.color.accent_workout;
+                    break;
+            }
+            tvSetType.setTextColor(ContextCompat.getColor(activity, colorRes));
+        };
+        applySetTypeStyle.run();
+
+        setColContainer.setOnClickListener(v -> {
             UiHelper.vibrateClick(activity);
             WorkoutDialogsHelper.showSetTypePickerDialog(activity, selectedSetType[0], pickedType -> {
                 selectedSetType[0] = pickedType;
-                tvSetType.setText(selectedSetType[0].getLabelRes());
-                tvPrBadge.setVisibility(rowPersonalRecords[0].hasAny()
-                        && selectedSetType[0] != SetType.WARMUP ? View.VISIBLE : View.GONE);
+                applySetTypeStyle.run();
+                boolean showPr = rowPersonalRecords[0].hasAny() && selectedSetType[0] != SetType.WARMUP;
+                tvPrBadge.setVisibility(showPr ? View.VISIBLE : View.GONE);
+                statusRow.setVisibility(showPr ? View.VISIBLE : View.GONE);
                 Object tag = row.getTag();
                 if (isCompleted[0] && tag instanceof Long && (Long) tag > 0) {
                     viewModel.updateSetType((Long) tag, selectedSetType[0].name());
@@ -1376,6 +1407,7 @@ public final class WorkoutExerciseListController {
                                 if (result.id > 0 && result.personalRecords.hasAny()
                                         && selectedSetType[0] != SetType.WARMUP) {
                                     tvPrBadge.setVisibility(View.VISIBLE);
+                                    statusRow.setVisibility(View.VISIBLE);
                                     host.onPersonalRecord(result.personalRecords);
                                 }
                                 notifyDraftChanged();
@@ -1474,12 +1506,11 @@ public final class WorkoutExerciseListController {
         LinearLayout inputRow = new LinearLayout(activity);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
-        inputRow.addView(tvSetNum);
+        inputRow.addView(setColContainer);
         inputRow.addView(tvPrev);
         inputRow.addView(etWeight);
         inputRow.addView(etReps);
         inputRow.addView(checkTapContainer);
-        statusRow.addView(tvSetType);
         statusRow.addView(tvPrBadge);
         row.addView(inputRow);
         row.addView(statusRow);
@@ -1560,5 +1591,19 @@ public final class WorkoutExerciseListController {
             }
         }
         return rests;
+    }
+
+    private int shortSetTypeLabel(@NonNull SetType type) {
+        switch (type) {
+            case WARMUP:
+                return R.string.set_type_short_warmup;
+            case FAILURE:
+                return R.string.set_type_short_failure;
+            case DROPSET:
+                return R.string.set_type_short_dropset;
+            case NORMAL:
+            default:
+                return R.string.set_type_short_normal;
+        }
     }
 }

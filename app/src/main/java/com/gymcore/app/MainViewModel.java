@@ -68,6 +68,16 @@ public class MainViewModel extends AndroidViewModel {
         repository.updateWorkoutSessionMetadata(sessionId, sessionName, category, startTimestamp);
     }
 
+    public void loadSessionForEdit(long sessionId,
+                                   Consumer<com.gymcore.app.util.PastSessionEditorEngine.LoadedSession> onLoaded) {
+        repository.loadSessionForEdit(sessionId, onLoaded);
+    }
+
+    public void saveEditedPastSession(com.gymcore.app.util.PastSessionEditorEngine.EditedSessionPayload payload,
+                                      Consumer<com.gymcore.app.util.PastSessionEditorEngine.SaveSummary> onSaved) {
+        repository.saveEditedPastSession(payload, onSaved);
+    }
+
     public void discardWorkoutSession(long sessionId) {
         repository.discardWorkoutSession(sessionId);
     }

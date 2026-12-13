@@ -1017,6 +1017,115 @@ public class GymRepository {
         });
     }
 
+    public void loadSessionForEdit(
+            long sessionId,
+            Consumer<com.gymcore.app.util.PastSessionEditorEngine.LoadedSession> onLoaded) {
+        writeExecutor.execute(() -> {
+            WorkoutSessionEntity session = workoutSessionDao.getById(sessionId);
+            if (session == null || session.isDeleted) {
+                if (onLoaded != null) {
+                    mainHandler.post(() -> onLoaded.accept(null));
+                }
+                return;
+            }
+            List<SetLogEntity> sets = setLogDao.getForSessionSync(sessionId);
+            List<com.gymcore.app.util.PastSessionEditorEngine.EditedExerciseBlock> blocks =
+                    com.gymcore.app.util.PastSessionEditorEngine.groupSetsIntoExerciseBlocks(sets);
+            com.gymcore.app.util.PastSessionEditorEngine.LoadedSession loaded =
+                    new com.gymcore.app.util.PastSessionEditorEngine.LoadedSession(session, blocks);
+            if (onLoaded != null) {
+                mainHandler.post(() -> onLoaded.accept(loaded));
+            }
+        });
+    }
+
+    public void saveEditedPastSession(
+            com.gymcore.app.util.PastSessionEditorEngine.EditedSessionPayload payload,
+            Consumer<com.gymcore.app.util.PastSessionEditorEngine.SaveSummary> onSaved) {
+        if (payload == null || payload.sessionId <= 0L) {
+            return;
+        }
+        writeExecutor.execute(() -> {
+            long now = System.currentTimeMillis();
+            WorkoutSessionEntity existingSession = workoutSessionDao.getById(payload.sessionId);
+            if (existingSession == null || existingSession.isDeleted) {
+                if (onSaved != null) {
+                    mainHandler.post(() -> onSaved.accept(null));
+                }
+                return;
+            }
+            String cleanName = payload.sessionName.isEmpty() ? existingSession.sessionName : payload.sessionName;
+            String cleanCategory = RoutineCategory.fromRaw(payload.category).getStorageValue();
+            long safeStart = payload.startTimestamp > 0L ? payload.startTimestamp
+                    : (existingSession.startTimestamp != null && existingSession.startTimestamp > 0L
+                    ? existingSession.startTimestamp : now);
+            long safeDuration = com.gymcore.app.util.PastSessionEditorEngine.clampDuration(payload.durationSeconds);
+
+            List<SetLogEntity> existingSets = setLogDao.getForSessionSync(payload.sessionId);
+            com.gymcore.app.util.PastSessionEditorEngine.SessionDiffPlan plan =
+                    com.gymcore.app.util.PastSessionEditorEngine.planDiff(existingSets, payload);
+
+            database.runInTransaction(() -> {
+                workoutSessionDao.updateFullSessionMetadata(
+                        payload.sessionId, cleanName, cleanCategory, safeStart, safeDuration, now);
+
+                for (Long delId : plan.softDeleteSetIds) {
+                    setLogDao.markDeleted(delId, now);
+                }
+                for (com.gymcore.app.util.PastSessionEditorEngine.PlannedSetUpdate upd : plan.updates) {
+                    setLogDao.updateFullSet(
+                            upd.setId, upd.exerciseName, upd.setNumber,
+                            upd.weightKg, upd.reps, upd.setType, upd.isCompleted, upd.notes, now);
+                }
+                for (com.gymcore.app.util.PastSessionEditorEngine.PlannedSetInsert ins : plan.inserts) {
+                    SetLogEntity entity = new SetLogEntity();
+                    entity.sessionId = payload.sessionId;
+                    entity.sessionUuid = existingSession.uuid;
+                    entity.exerciseName = ins.exerciseName;
+                    entity.setNumber = ins.setNumber;
+                    entity.weightKg = ins.weightKg;
+                    entity.reps = ins.reps;
+                    entity.setType = ins.setType;
+                    entity.isCompleted = ins.isCompleted;
+                    entity.notes = ins.notes;
+                    entity.updatedAt = now;
+                    entity.isSynced = false;
+                    entity.isDeleted = false;
+                    setLogDao.insert(entity);
+                }
+            });
+
+            // Recalculate PRs for every affected exercise across all finished sessions
+            List<com.gymcore.app.util.PastSessionEditorEngine.ExercisePrSummary> prSummaries = new ArrayList<>();
+            int prsInSession = 0;
+            for (String exName : plan.affectedExercises) {
+                List<SetLogEntity> historySets = setLogDao.getCompletedSetsForPrComparison(
+                        exName, payload.sessionId);
+                com.gymcore.app.util.PastSessionEditorEngine.ExercisePrSummary summary =
+                        com.gymcore.app.util.PastSessionEditorEngine.recomputeExercisePrSummary(
+                                exName, payload.sessionId, historySets);
+                prSummaries.add(summary);
+                if (summary.sessionHoldsPr) {
+                    prsInSession++;
+                }
+            }
+
+            syncManager.syncAll(null);
+
+            com.gymcore.app.util.PastSessionEditorEngine.SaveSummary result =
+                    new com.gymcore.app.util.PastSessionEditorEngine.SaveSummary(
+                            plan.updates.size(),
+                            plan.inserts.size(),
+                            plan.softDeleteSetIds.size(),
+                            prsInSession,
+                            prSummaries
+                    );
+            if (onSaved != null) {
+                mainHandler.post(() -> onSaved.accept(result));
+            }
+        });
+    }
+
     public void deleteRoutine(long routineId) {
         writeExecutor.execute(() -> {
             routineDao.markDeleted(routineId, System.currentTimeMillis());

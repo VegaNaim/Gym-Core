@@ -69,6 +69,12 @@ public interface SetLogDao {
     @Query("UPDATE set_logs SET set_type = :setType, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void updateSetType(long id, String setType, long updatedAt);
 
+    @Query("UPDATE set_logs SET exercise_name = :exerciseName, set_number = :setNumber, " +
+            "weight_kg = :weightKg, reps = :reps, set_type = :setType, is_completed = :isCompleted, " +
+            "notes = :notes, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateFullSet(long id, String exerciseName, int setNumber, double weightKg, int reps,
+                       String setType, boolean isCompleted, String notes, long updatedAt);
+
     @Query("UPDATE set_logs SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void markDeleted(long id, long updatedAt);
 
