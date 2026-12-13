@@ -1,6 +1,6 @@
 # Gym Core (`com.gymcore.app`)
 
-**Versión actual:** `2.19` (`versionCode: 21`)  
+**Versión actual:** `2.20` (`versionCode: 22`)  
 **Plataforma:** Android Nativo (Java 11 · `minSdk 24` · `compileSdk 37` · `targetSdk 37`)  
 **Arquitectura:** Offline-First · MVVM · Room (`gym_core.db`, esquema `v12`) · Material Components  
 
@@ -8,20 +8,24 @@
 
 ## 1. Resumen General
 
-**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas, sesiones en vivo con minibarra persistente, temporizador de descanso en segundo plano, récords personales (PRs), guía técnica biomecánica 1-a-1, mapa anatómico interactivo Frente/Espalda con series efectivas normalizadas, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg), resumen semanal cruzado determinista sin IA y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
+**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas, sesiones en vivo con minibarra persistente, editor total de sesiones históricas con recálculo automático de PRs, temporizador de descanso en segundo plano, récords personales (PRs), guía técnica biomecánica 1-a-1, mapa anatómico interactivo Frente/Espalda con series efectivas normalizadas, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg), resumen semanal cruzado determinista sin IA y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
 
 ---
 
 ## 2. Módulos y Funcionalidades Completas
 
-### Entrenar y Sesión en Vivo (`WorkoutFragment`, `WorkoutActivity`, `WorkoutExerciseListController`, `WorkoutTimerController`, `LiveRoutineEditorDialog`, `ActiveWorkoutDraftStore`, `RestTimerService`, `ExploreRoutinesActivity`)
+### Entrenar, Sesión en Vivo y Editor de Historial (`WorkoutFragment`, `WorkoutActivity`, `WorkoutExerciseListController`, `WorkoutTimerController`, `LiveRoutineEditorDialog`, `EditPastSessionBottomSheet`, `PastSessionEditorEngine`, `ActiveWorkoutDraftStore`, `RestTimerService`, `ExploreRoutinesActivity`)
 - **Gestión CRUD de rutinas con categorías y fecha/hora:** Crear, editar, renombrar, reordenar y eliminar rutinas con clasificación (`RoutineCategory`: *Fuerza*, *Hipertrofia*, *Push/Pull/Legs*, *Full Body*, *Cardio*, *Casa*), chips de filtro y fecha/hora editable (`dd MMM yyyy · HH:mm` mediante `DateTimeFormatHelper`).
 - **Catálogo de rutinas precargadas (`ExploreRoutinesActivity`):** Explora **11 rutinas** en **5 categorías** (`assets/preset_routines.json`) con clonación a tu biblioteca local en un toque.
-- **Sesiones en vivo, encabezado desplegable y alineación exacta (`WorkoutActivity`, `WorkoutExerciseListController`):**
+- **Sesiones en vivo, encabezado desplegable y filas compactas (`WorkoutActivity`, `WorkoutExerciseListController`):**
   - Sesiones guiadas por rutina o sesiones libres, con edición de metadatos (`WorkoutSessionMetadataDialog`) y drag & drop de ejercicios y series.
   - **Encabezado desplegable sin saltos de teclado:** Al deslizar hacia abajo en `NestedScrollView`, el encabezado grande se recorre suavemente hacia una barra compacta fija con nombre, cronómetro en vivo y botón **Terminar**; las transiciones de colapso se congelan mientras `WindowInsetsCompat.Type.ime()` está visible para evitar saltos al abrir el teclado.
-  - **Alineación exacta (`SetColumnSpec`):** Encabezados (`Serie`, `Ant.`, `kg/lb`, `Reps`, `✓`) y filas de series comparten pesos, márgenes y paddings idénticos con auto-ajuste uniforme (`8sp–11sp`) apto para fuentes grandes (`1.3x`).
+  - **Alineación exacta (`SetColumnSpec`) y filas compactas:** Encabezados (`Serie`, `Ant.`, `kg/lb`, `Reps`, `✓`) y filas de series comparten pesos, márgenes y paddings idénticos con auto-ajuste uniforme (`8sp–11sp`) apto para fuentes grandes (`1.3x`). El número de serie y la etiqueta compacta de tipo (`Ef.`/`Cal.`/`Fallo`/`Drop`) se integran verticalmente centrados dentro de la columna `Serie` (`38dp`) para mantener la misma altura limpia en todos los renglones.
 - **Edición de rutina en vivo sin pérdida de datos (`LiveRoutineEditorDialog`):** Permite renombrar la sesión y ejercicios, añadir, quitar y reordenar (`↑`/`↓`) durante el entrenamiento preservando bloques por `blockId` sin perder series registradas en Room ni valores escritos sin marcar. Solicita confirmación antes de quitar ejercicios con series registradas y, al finalizar, pregunta si actualizar la rutina base o guardar solo la sesión actual.
+- **Editor Total de Sesiones Históricas (`EditPastSessionBottomSheet`, `PastSessionEditorEngine`):**
+  - Accesible directamente desde el historial de sesiones en **Entrenar** (`WorkoutFragment`) y desde la tarjeta de historial editable en **Análisis** (`AnalyticsFragment`).
+  - Permite corregir cualquier sesión completada con guardado atómico en Room (`updatedAt`, `isSynced = false`): nombre, categoría, fecha/hora de inicio, duración (`hh:mm:ss` o minutos) y hora de fin; renombrar, reordenar (`↑`/`↓`), eliminar con confirmación o añadir ejercicios nuevos (con autocompletado del catálogo y selector de grupo muscular para ejercicios personalizados); y editar/agregar/quitar series (peso en `KG`/`LB`, repeticiones, tipo de serie, estado completado `✓` y notas).
+  - Al guardar, recalcula automáticamente los récords personales (`PrCalculator`) de los ejercicios afectados y refresca en vivo las gráficas de `Análisis`, el mapa anatómico de músculos y el resumen semanal cruzado.
 - **Minibarra persistente y supervivencia ante cierre o reinicio (`ActiveWorkoutDraftStore`, `MainActivity`):**
   - El botón **Atrás** minimiza la sesión activa sin terminarla ni descartarla (**Terminar** y **Descartar** permanecen como acciones explícitas separadas).
   - La minibarra se muestra sobre `BottomNavigationView` en las 4 pestañas principales con nombre de sesión, cronómetro en vivo, botón **Pausar / Continuar** y regreso directo con un toque.
@@ -52,7 +56,7 @@
   - Regla explícita y visible en pantalla sobre los **15 grupos musculares normalizados (`MuscleGroup`)**: serie de trabajo del grupo **primario = `1.0`**, **secundario = `0.5`** y calentamiento (`WARMUP`) = **`0.0`**, filtrable por `7D`, `30D`, `3M` y `Todo`.
   - Siluetas vectoriales nativas de **Frente y Espalda** adaptadas a Modo Claro/Oscuro y coloreadas según la intensidad de series efectivas; tocar cualquier músculo (o barra del `HorizontalBarChart`) abre `MuscleDetailBottomSheet` con el desglose de ejercicios realizados y su evolución histórica por sesión.
   - Si existen ejercicios personalizados aún sin clasificar, muestra chips rápidos para asignarles grupo principal y secundarios al instante.
-- **Analítica de entrenamiento (`MPAndroidChart`):** Gráfica de barras de volumen por sesión (`BarChart`), curvas de peso máximo y 1RM estimado por ejercicio (`LineChart`), filtros por periodo (`DAY`, `WEEK`, `MONTH`, `YEAR`), historial de PRs y edición/borrado directo.
+- **Analítica de entrenamiento e historial editable (`MPAndroidChart`, `EditPastSessionBottomSheet`):** Gráfica de barras de volumen por sesión (`BarChart`), curvas de peso máximo y 1RM estimado por ejercicio (`LineChart`), filtros por periodo (`DAY`, `WEEK`, `MONTH`, `YEAR`), historial de PRs, edición/borrado directo y sección de historial de entrenamientos completados con acceso directo al editor completo de sesiones.
 - **Medidas corporales bilaterales y cálculo de % de grasa (`BodyMeasurementEntity`, `BodyMeasurementDao`, `BodyFatCalculator`, `AnthropometricProfileStore`):**
   - Registro, edición y borrado confirmado de **peso**, **cuello**, **cintura**, **pecho**, **cadera**, extremidades bilaterales (**brazo izq./der.**, **antebrazo izq./der.**, **muslo izq./der.**, **pantorrilla izq./der.**), **% de grasa corporal** (manual y automático) y notas, con fecha/hora editable y almacenamiento canónico en **kg** y **cm** (`UnitConverter`: `KG`/`LB` y `CM`/`IN`).
   - **Perfil antropométrico editable (`AnthropometricProfileStore`):** Género (`Masculino`/`Femenino`), estatura (`cm` o `ft/in`) y edad en años dentro del modal de medidas para calcular en tiempo real dos fórmulas explícitas de % de grasa corporal (`BodyFatCalculator`):
@@ -71,9 +75,12 @@
   - **6 colecciones aisladas por usuario:** `users/{userId}/routines`, `sessions`, `set_logs`, `meals`, `meal_groups` y `body_measurements` (incluyendo los 11 campos bilaterales, cuello y % grasa Navy/Clásica de `v12`).
   - Cada documento guarda `updatedAt` (resolución de conflictos *Last-Write-Wins*: `remote.updatedAt > local.updatedAt`) y `serverUpdatedAt: FieldValue.serverTimestamp()` como cursor autoritativo del servidor independiente del reloj local.
 
-### Identidad Visual, Scroll y Multi-idioma
-- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **645 claves sincronizadas** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración, `textAllCaps="false"`).
-- **Scroll cómodo y espaciado respirable:** Todas las pantallas principales (`Entrenar`, `Nutrición`, `Análisis`, `Pro`, `Explorar rutinas`, `Entrenamiento activo`) y hojas inferiores integran encabezados, subtítulos y filtros dentro de `NestedScrollView` con márgenes laterales `18dp–20dp`, `lineSpacingMultiplier="1.15"`, `clipToPadding="false"` en chips horizontales y `paddingBottom="96dp"` para despejar holgadamente la minibarra y la navegación inferior.
+### Identidad Visual, Uniformidad UI y Multi-idioma
+- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **669 claves sincronizadas** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración, `textAllCaps="false"`).
+- **Scroll cómodo y uniformidad visual en toda la app:**
+  - Todas las pantallas principales (`Entrenar`, `Nutrición`, `Análisis`, `Pro`, `Explorar rutinas`, `Entrenamiento activo`) y hojas inferiores integran encabezados, subtítulos y filtros dentro de `NestedScrollView` con márgenes laterales `18dp–20dp`, `lineSpacingMultiplier="1.15"` y `paddingBottom="96dp"` para despejar holgadamente la minibarra y la navegación inferior.
+  - **Botones lado a lado y chips sin recortes:** Pares horizontales (p. ej. `Ver músculos` / `Medidas corporales`) estandarizados con altura flexible (`minHeight="46dp–48dp"`, `paddingVertical="10dp"`, `maxLines="2"`, `ellipsize="end"`, `gravity="center"`); todos los `HorizontalScrollView` de chips usan `clipToPadding="false"`, `paddingStart="2dp"`, `paddingEnd="20dp"` y chips con `14dp` de padding horizontal.
+  - **Cajas de ejercicios y controles uniformes:** En `Editar rutina`, `LiveRoutineEditorDialog` y `EditPastSessionBottomSheet`, recuadros de nombre de ejercicio con `12dp` horizontal / `10dp` vertical (`maxLines="2"`) y botones `↑`/`↓`/`✕` de `36dp × 36dp` separados `6dp`, junto con íconos de cabecera estandarizados (`24dp` logo / `20dp` pestaña).
 - **Temas adaptativos Claro / Oscuro**, navegación `ViewPager2` + `BottomNavigationView` con acentos semánticos y retroalimentación háptica global (`HapticFeedbackHelper`).
 
 ---
@@ -129,7 +136,7 @@ app/src/main/
 │   ├── share/ (ShareLinkCodec)
 │   ├── ui/
 │   │   ├── analytics/ (BodyMeasurementsSectionController, BodyMeasurementEditorDialog, MuscleAnalysisSectionController, MuscleDetailBottomSheet)
-│   │   ├── workout/ (ActiveWorkoutDraftStore, CustomExerciseMusclePickerDialog, LiveRoutineEditorDialog, WorkoutExerciseListController, WorkoutSessionMetadataDialog)
+│   │   ├── workout/ (ActiveWorkoutDraftStore, CustomExerciseMusclePickerDialog, EditPastSessionBottomSheet, LiveRoutineEditorDialog, WorkoutExerciseListController, WorkoutSessionMetadataDialog)
 │   │   ├── view/ (BodyMuscleMapView, ExerciseVectorMotionView, ExerciseBiomechanicsRenderer, MacroRingView)
 │   │   └── WorkoutFragment, NutritionFragment, AnalyticsFragment, ProFragment,
 │   │       ExerciseGuideBottomSheet, FoodScanBottomSheet, WeeklyMealPlanBottomSheet,
@@ -137,13 +144,13 @@ app/src/main/
 │   │       WorkoutTimerController, WorkoutDialogsHelper, MainPagerAdapter
 │   ├── util/ (AnthropometricProfileStore, BackupManager, BodyFatCalculator, BodyMeasurementAnalytics,
 │   │          CustomExerciseMuscleStore, DateTimeFormatHelper, ExerciseCatalogMatcher, ExerciseMuscleResolver,
-│   │          MuscleVolumeCalculator, NutritionCalculator, PlateCalculator, PrCalculator,
-│   │          PresetRoutineLoader, WeeklyCrossSummaryEngine)
+│   │          MuscleVolumeCalculator, NutritionCalculator, PastSessionEditorEngine, PlateCalculator,
+│   │          PrCalculator, PresetRoutineLoader, WeeklyCrossSummaryEngine)
 │   └── utils/ (BottomNavigationHelper, HapticFeedbackHelper, LocaleHelper, LottieThemeHelper, UiHelper, UnitConverter)
 └── res/
-    ├── values/strings.xml           # 645 claves sincronizadas
-    ├── values-es/strings.xml        # 645 claves sincronizadas
-    └── values-en/strings.xml        # 645 claves sincronizadas
+    ├── values/strings.xml           # 669 claves sincronizadas
+    ├── values-es/strings.xml        # 669 claves sincronizadas
+    └── values-en/strings.xml        # 669 claves sincronizadas
 ```
 
 ---
@@ -160,8 +167,9 @@ app/src/main/
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
 
-El proyecto ejecuta **23 suites de pruebas unitarias (90 pruebas)** con 0 fallos:
+El proyecto ejecuta **24 suites de pruebas unitarias (93 pruebas)** con 0 fallos:
 - **`RoomMigrationTest`:** Valida sobre SQLite real (`sqlite-jdbc`) la cadena completa de migraciones de `gym_core.db` desde `v3` hasta `v12` (9 migraciones), asegurando cero `DROP TABLE`, preservación total de registros previos (incluyendo `armCm` y `thighCm` de `v11`) y verificación exacta de las 26 columnas y 2 índices de `body_measurements`.
+- **`PastSessionEditorEngineTest`:** Valida parseo/formato de duración (`hh:mm:ss`, `mm:ss`, minutos y hora de fin), diff atómico de edición/agregado/borrado/renombrado de ejercicios y series, y recálculo automático de PRs excluyendo calentamiento (`WARMUP`).
 - **`MuscleVolumeCalculatorTest`, `BodyFatCalculatorTest` y `WeeklyCrossSummaryEngineTest`:** Validan series efectivas (`1.0` primario / `0.5` secundario / `0.0` `WARMUP`), mapeo de ejercicios personalizados, ecuaciones exactas U.S. Navy SEAL (`log10`) y Clásica (Deurenberg) con protección ante dominios inválidos, conversiones `ft/in`, observaciones semanales cruzadas y reporte honesto de datos faltantes sin IA.
 - **`ActiveWorkoutDraftStoreTest` y `WorkoutTimerControllerTest`:** Validan edición/reordenamiento en vivo sin pérdida de series ni borradores sin marcar, pausa/reanudación, minimizado/restauración ante cierre y reinicio del dispositivo, y formato/parseo `mm:ss`.
 - **`BodyMeasurementAnalyticsTest` y `BodyMeasurementSyncTest`:** Validan el promedio móvil real de 7 días calendario, múltiples pesajes el mismo día, ventana previa de frontera, conversiones `kg/lb` y `cm/in`, y serialización Firestore de todos los campos bilaterales y de % grasa con `serverUpdatedAt`.
