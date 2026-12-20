@@ -614,6 +614,16 @@
     <string name="muscle_map_tap_hint">Tap a muscle</string>
     <string name="muscle_analysis_title">Muscles worked</string>
     <string name="muscle_analysis_rule_note">Effective sets: primary group = 1.0 · secondary = 0.5 · warmup = 0.</string>
+    <string name="muscle_effective_sets_subtitle">Effective sets</string>
+    <string name="muscle_rule_primary_label">Primary</string>
+    <string name="muscle_rule_secondary_label">Secondary</string>
+    <string name="muscle_rule_warmup_label">Warmup</string>
+    <string name="weekly_metric_current_weight">Current weight</string>
+    <string name="weekly_metric_avg_7d">7d avg</string>
+    <string name="weekly_metric_waist">Waist</string>
+    <string name="weekly_metric_volume_7d">7d volume</string>
+    <string name="weekly_metric_calories_day">Calories / day</string>
+    <string name="weekly_metric_protein_day">Protein / day</string>
     <string name="muscle_tier_primary">Primary</string>
     <string name="muscle_tier_secondary">Secondary</string>
     <string name="muscle_tier_low">Low</string>

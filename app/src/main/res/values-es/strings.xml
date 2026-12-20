@@ -614,6 +614,16 @@
     <string name="muscle_map_tap_hint">Toca un músculo</string>
     <string name="muscle_analysis_title">Músculos trabajados</string>
     <string name="muscle_analysis_rule_note">Series efectivas: grupo primario = 1.0 · secundario = 0.5 · calentamiento = 0.</string>
+    <string name="muscle_effective_sets_subtitle">Series efectivas</string>
+    <string name="muscle_rule_primary_label">Primario</string>
+    <string name="muscle_rule_secondary_label">Secundario</string>
+    <string name="muscle_rule_warmup_label">Calentamiento</string>
+    <string name="weekly_metric_current_weight">Peso actual</string>
+    <string name="weekly_metric_avg_7d">Prom. 7d</string>
+    <string name="weekly_metric_waist">Cintura</string>
+    <string name="weekly_metric_volume_7d">Volumen 7d</string>
+    <string name="weekly_metric_calories_day">Calorías / día</string>
+    <string name="weekly_metric_protein_day">Proteína / día</string>
     <string name="muscle_tier_primary">Primario</string>
     <string name="muscle_tier_secondary">Secundario</string>
     <string name="muscle_tier_low">Bajo</string>

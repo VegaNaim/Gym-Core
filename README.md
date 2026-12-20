@@ -1,6 +1,6 @@
 # Gym Core (`com.gymcore.app`)
 
-**Versión actual:** `2.28` (`versionCode: 28`)  
+**Versión actual:** `2.29` (`versionCode: 29`)  
 **Plataforma:** Android Nativo (Java 11 · `minSdk 24` · `compileSdk 37` · `targetSdk 37`)  
 **Arquitectura:** Offline-First · MVVM · Room (`gym_core.db`, esquema `v13`) · Material Components  
 
@@ -8,7 +8,7 @@
 
 ## 1. Resumen General
 
-**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas con configuración de **peso objetivo, series, reps y descanso**, sesiones en vivo con minibarra persistente, editor total de sesiones históricas con sincronización de Inicio/Duración/Fin vía `NumberPicker` y recálculo automático de PRs, temporizador de descanso en segundo plano, **56 demostraciones multimedia remasterizadas (`exercises_media/*.webp`, 18 frames)** con botón **Pausar/Reanudar**, **Ampliar** y respaldo vectorial despejado, vista rediseñada de **Músculos trabajados** (mapa anatómico Frente/Espalda + lista estilizada con badges y barras de progreso), escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg), resumen semanal cruzado determinista con hoja interactiva de detalle y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
+**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas con configuración de **peso objetivo, series, reps y descanso**, sesiones en vivo con minibarra persistente, editor total de sesiones históricas con sincronización de Inicio/Duración/Fin vía `NumberPicker` y recálculo automático de PRs, temporizador de descanso en segundo plano, **56 demostraciones multimedia remasterizadas (`exercises_media/*.webp`, 18 frames)** con botón **Pausar/Reanudar**, **Ampliar** y respaldo vectorial despejado, vista de **Análisis** con cuadrículas limpias de 2 columnas (sin punto medio `·`) en **Resumen de últimos 7 días** y **Series efectivas**, mapa anatómico Frente/Espalda + lista estilizada con badges y barras de progreso, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg) y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
 
 ---
 
@@ -50,11 +50,11 @@
 - **Pipeline de assets y atribución:** Incluye `scripts/build_exercise_gifs.py` (Python 3 + `Pillow`, soporte `--frames 18`, `--size 720`, `--quality 90`), `scripts/exercise_media_map.json` (mapeo exacto 56/56) y `docs/EXERCISE_MEDIA_GUIDE.md`. La atribución requerida **`"Exercise data by RepDB (repdb.co)"`** se muestra de forma discreta al pie de la pestaña **Pro**.
 
 ### Análisis, Mapa Anatómico y Medidas Corporales (`AnalyticsFragment`, `WeeklySummaryDetailBottomSheet`, `MuscleAnalysisSectionController`, `BodyMuscleMapView`, `MuscleDetailBottomSheet`, `BodyMeasurementsSectionController`, `BodyMeasurementDetailActivity`, `BodyMeasurementEditorActivity`, `WeeklyCrossSummaryEngine`)
-- **Resumen semanal cruzado compacto + hoja interactiva (`WeeklyCrossSummaryEngine`, `WeeklySummaryDetailBottomSheet`):**
-  - La tarjeta **Resumen de últimos 7 días** muestra un hallazgo compacto de 1–2 líneas (o el conteo breve de variables faltantes) con el botón **Ver detalle** y toque directo sobre la tarjeta.
-  - Abre `WeeklySummaryDetailBottomSheet` (estilo redondeado con drag handle fijo y `DialogInsetsHelper`) con la lista completa y ordenada de **Variables comparadas** (volumen, 1RM estimado, peso media móvil 7d, cintura, calorías y proteína) y **Datos faltantes**, sin inventar tendencias ni dar diagnósticos.
+- **Resumen semanal cruzado en cuadrícula de 2 columnas + hoja interactiva (`WeeklyCrossSummaryEngine`, `WeeklySummaryDetailBottomSheet`):**
+  - La tarjeta **Resumen de últimos 7 días** organiza automáticamente las métricas disponibles en una **cuadrícula limpia de 2 columnas** (`layoutWeeklyMetricsGrid`, sin punto medio `·` amontonado): **Peso actual**, **Prom. 7d**, **Cintura**, **Volumen 7d**, **Calorías / día** y **Proteína / día**, con el aviso compacto de hallazgo o variables faltantes debajo y el botón **Ver detalle** arriba a la derecha.
+  - Al tocar la tarjeta o **Ver detalle**, abre `WeeklySummaryDetailBottomSheet` (estilo redondeado con drag handle fijo y `DialogInsetsHelper`) con la lista completa y ordenada de **Variables comparadas** y **Datos faltantes**, sin inventar tendencias ni dar diagnósticos.
 - **Músculos trabajados: Mapa anatómico + Lista estructurada (`BodyMuscleMapView`, `MuscleVolumeCalculator`, `MuscleAnalysisSectionController`, `MuscleDetailBottomSheet`):**
-  - **15 grupos musculares normalizados (`MuscleGroup`):** regla concisa en 1 línea (`primario = 1.0 · secundario = 0.5 · calentamiento = 0`).
+  - **15 grupos musculares normalizados (`MuscleGroup`):** subtítulo **Series efectivas** seguido de una **cuadrícula ordenada de 2 columnas** (sin `·`): **Primario** (`1.0`), **Secundario** (`0.5`) y **Calentamiento** (`0`), adaptable a Modo Claro, Modo Oscuro y fuente grande (`1.3x`).
   - **Chips de periodo sin recortes:** `7D`, `30D`, `3M` y `Todo` distribuidos equidistantemente en una sola fila (`LinearLayout` con `weightSum="4"`).
   - **Distribución adaptable (2 columnas en pantallas `>= 560dp` / pila compacta en móvil):**
     - *Mapa anatómico Frente/Espalda (`BodyMuscleMapView`):* siluetas orgánicas con curvas Bézier, escala cromática semántica de 3 niveles (verde esmeralda `#10B981` primario/alto, ámbar `#F59E0B` secundario/medio, índigo/gris bajo/inactivo) y soporte opcional para `muscle_map_front.webp` / `muscle_map_back.webp`.
@@ -81,7 +81,7 @@
 - **Sincronización incremental en Cloud Firestore (`FirebaseSyncManager`):** **6 colecciones aisladas por usuario** (`users/{userId}/routines`, `sessions`, `set_logs`, `meals`, `meal_groups`, `body_measurements`) con resolución *Last-Write-Wins* (`updatedAt`) y cursor autoritativo `serverUpdatedAt: FieldValue.serverTimestamp()`.
 
 ### Identidad Visual y Multi-idioma
-- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **706 claves** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración).
+- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **716 claves** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración).
 - **Temas adaptativos Claro / Oscuro**, navegación `ViewPager2` + `BottomNavigationView`, `WindowInsets` seguros en diálogos y hojas inferiores (`DialogInsetsHelper`) y retroalimentación háptica global (`HapticFeedbackHelper`).
 
 ---
@@ -138,9 +138,9 @@
     │   │          PlateCalculator, PrCalculator, PresetRoutineLoader, WeeklyCrossSummaryEngine)
     │   └── utils/ (BottomNavigationHelper, DialogInsetsHelper, HapticFeedbackHelper, LocaleHelper, LottieThemeHelper, UiHelper, UnitConverter)
     └── res/
-        ├── values/strings.xml       # 706 claves
-        ├── values-es/strings.xml    # 706 claves
-        └── values-en/strings.xml    # 706 claves
+        ├── values/strings.xml       # 716 claves
+        ├── values-es/strings.xml    # 716 claves
+        └── values-en/strings.xml    # 716 claves
 ```
 
 ---

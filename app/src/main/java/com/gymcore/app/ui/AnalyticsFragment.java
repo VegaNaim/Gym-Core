@@ -81,6 +81,7 @@ public class AnalyticsFragment extends Fragment {
     private View cardBodyMeasurements;
     private TextView tvWeeklySessionsSummary;
     private TextView tvWeeklyWeightSummary;
+    private LinearLayout layoutWeeklyMetricsGrid;
     private TextView tvWeeklyCompactHighlight;
     private View cardWeeklySummary;
     private MaterialButton btnWeeklySummaryDetail;
@@ -151,6 +152,7 @@ public class AnalyticsFragment extends Fragment {
         btnWeeklySummaryDetail = view.findViewById(R.id.btnWeeklySummaryDetail);
         tvWeeklySessionsSummary = view.findViewById(R.id.tvWeeklySessionsSummary);
         tvWeeklyWeightSummary = view.findViewById(R.id.tvWeeklyWeightSummary);
+        layoutWeeklyMetricsGrid = view.findViewById(R.id.layoutWeeklyMetricsGrid);
         tvWeeklyCompactHighlight = view.findViewById(R.id.tvWeeklyCompactHighlight);
         MaterialButton btnWeeklyGoToMuscles = view.findViewById(R.id.btnWeeklyGoToMuscles);
         MaterialButton btnWeeklyGoToMeasurements = view.findViewById(R.id.btnWeeklyGoToMeasurements);
@@ -387,16 +389,66 @@ public class AnalyticsFragment extends Fragment {
 
         BodyMeasurementAnalytics.Summary bmSummary =
                 BodyMeasurementAnalytics.computeSummary(latestBodyMeasurements, now);
-        if (bmSummary.latestWeightKg != null && bmSummary.movingAvg7dKg != null) {
-            lastWeeklyWeightText = getString(
-                    R.string.weekly_summary_weight_ma7,
-                    UnitConverter.formatWeight(bmSummary.latestWeightKg, currentUnit),
-                    UnitConverter.formatWeight(bmSummary.movingAvg7dKg, currentUnit)
-            );
-        } else {
-            lastWeeklyWeightText = getString(R.string.weekly_summary_no_weight);
+        List<String[]> metrics = new ArrayList<>();
+        String lenUnit = UnitConverter.getPreferredLengthUnit(context);
+        String wSuffix = UnitConverter.UNIT_LB.equals(currentUnit) ? "lb" : "kg";
+
+        if (bmSummary.latestWeightKg != null) {
+            metrics.add(new String[]{
+                    getString(R.string.weekly_metric_current_weight),
+                    UnitConverter.formatWeight(bmSummary.latestWeightKg, currentUnit)
+            });
         }
-        tvWeeklyWeightSummary.setText(lastWeeklyWeightText);
+        if (bmSummary.movingAvg7dKg != null) {
+            metrics.add(new String[]{
+                    getString(R.string.weekly_metric_avg_7d),
+                    UnitConverter.formatWeight(bmSummary.movingAvg7dKg, currentUnit)
+            });
+        }
+        if (report.currentWaistCm != null) {
+            metrics.add(new String[]{
+                    getString(R.string.weekly_metric_waist),
+                    UnitConverter.formatLength(report.currentWaistCm, lenUnit)
+            });
+        }
+        if (report.currentVolumeKg > 0.0) {
+            metrics.add(new String[]{
+                    getString(R.string.weekly_metric_volume_7d),
+                    String.format(Locale.US, "%.0f %s",
+                            UnitConverter.fromStorageKg(report.currentVolumeKg, currentUnit), wSuffix)
+            });
+        }
+        if (report.currentAvgDailyCalories != null) {
+            metrics.add(new String[]{
+                    getString(R.string.weekly_metric_calories_day),
+                    Math.round(report.currentAvgDailyCalories) + " kcal"
+            });
+        }
+        if (report.currentAvgDailyProteinG != null) {
+            metrics.add(new String[]{
+                    getString(R.string.weekly_metric_protein_day),
+                    Math.round(report.currentAvgDailyProteinG) + " g"
+            });
+        }
+
+        if (metrics.isEmpty()) {
+            lastWeeklyWeightText = getString(R.string.weekly_summary_no_weight);
+            tvWeeklyWeightSummary.setText(lastWeeklyWeightText);
+            tvWeeklyWeightSummary.setVisibility(View.VISIBLE);
+            if (layoutWeeklyMetricsGrid != null) {
+                layoutWeeklyMetricsGrid.removeAllViews();
+                layoutWeeklyMetricsGrid.setVisibility(View.GONE);
+            }
+        } else {
+            StringBuilder detailSummary = new StringBuilder();
+            for (int i = 0; i < metrics.size(); i++) {
+                if (i > 0) detailSummary.append("\n");
+                detailSummary.append(metrics.get(i)[0]).append(": ").append(metrics.get(i)[1]);
+            }
+            lastWeeklyWeightText = detailSummary.toString();
+            tvWeeklyWeightSummary.setVisibility(View.GONE);
+            renderWeeklyMetricsGrid(context, metrics);
+        }
 
         lastWeeklyInsightTexts.clear();
         List<Integer> colorList = new ArrayList<>();
@@ -434,6 +486,83 @@ public class AnalyticsFragment extends Fragment {
                 tvWeeklyCompactHighlight.setVisibility(View.GONE);
             }
         }
+    }
+
+    private void renderWeeklyMetricsGrid(@NonNull Context context, @NonNull List<String[]> metrics) {
+        if (layoutWeeklyMetricsGrid == null) {
+            return;
+        }
+        layoutWeeklyMetricsGrid.removeAllViews();
+        layoutWeeklyMetricsGrid.setVisibility(View.VISIBLE);
+
+        int textMuted = ContextCompat.getColor(context, R.color.text_muted);
+        int textPrimary = ContextCompat.getColor(context, R.color.text_primary);
+        int gapHalf = dp(4);
+        int rowGap = dp(8);
+
+        for (int i = 0; i < metrics.size(); i += 2) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setWeightSum(2f);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) {
+                rowLp.setMargins(0, rowGap, 0, 0);
+            }
+            row.setLayoutParams(rowLp);
+
+            row.addView(createWeeklyMetricCell(context, metrics.get(i)[0], metrics.get(i)[1],
+                    textMuted, textPrimary, 0, gapHalf));
+
+            if (i + 1 < metrics.size()) {
+                row.addView(createWeeklyMetricCell(context, metrics.get(i + 1)[0], metrics.get(i + 1)[1],
+                        textMuted, textPrimary, gapHalf, 0));
+            } else {
+                View spacer = new View(context);
+                LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, 1, 1f);
+                spLp.setMargins(gapHalf, 0, 0, 0);
+                spacer.setLayoutParams(spLp);
+                row.addView(spacer);
+            }
+            layoutWeeklyMetricsGrid.addView(row);
+        }
+    }
+
+    private LinearLayout createWeeklyMetricCell(@NonNull Context context,
+                                                @NonNull String label,
+                                                @NonNull String value,
+                                                int labelColor,
+                                                int valueColor,
+                                                int marginStart,
+                                                int marginEnd) {
+        LinearLayout cell = new LinearLayout(context);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+        cell.setPadding(dp(11), dp(8), dp(11), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(marginStart, 0, marginEnd, 0);
+        cell.setLayoutParams(lp);
+
+        TextView tvLabel = new TextView(context);
+        tvLabel.setText(label);
+        tvLabel.setTextColor(labelColor);
+        tvLabel.setTextSize(11.5f);
+        tvLabel.setMaxLines(1);
+        tvLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+
+        TextView tvValue = new TextView(context);
+        tvValue.setText(value);
+        tvValue.setTextColor(valueColor);
+        tvValue.setTextSize(14f);
+        tvValue.setTypeface(Typeface.DEFAULT_BOLD);
+        tvValue.setMaxLines(1);
+        tvValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tvValue.setPadding(0, dp(2), 0, 0);
+
+        cell.addView(tvLabel);
+        cell.addView(tvValue);
+        return cell;
     }
 
     @Nullable
