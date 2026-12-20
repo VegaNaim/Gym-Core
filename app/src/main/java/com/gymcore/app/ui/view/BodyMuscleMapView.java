@@ -436,18 +436,26 @@ public class BodyMuscleMapView extends View {
 
     private int colorForRatio(float ratio) {
         if (ratio <= 0.01f) {
-            return ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.16f);
+            return ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.20f);
         }
-        if (ratio < 0.65f) {
-            float t = ratio / 0.65f;
-            int low = ColorUtils.blendARGB(colorSurfaceElevated, colorAccentHeat, 0.30f);
-            int mid = ColorUtils.blendARGB(colorSurfaceElevated, colorAccentHeat, 0.82f);
-            return ColorUtils.blendARGB(low, mid, t);
+        // 3-tier semantic scale: Low (indigo/slate) -> Secondary (amber) -> Primary (emerald)
+        int lowTier = 0xFF6366F1;       // Indigo/slate accent for low volume
+        int secondaryTier = 0xFFF59E0B; // Warm amber for secondary/medium volume
+        int primaryTier = 0xFF10B981;   // Emerald green for primary/high volume
+        if (ratio < 0.30f) {
+            float t = ratio / 0.30f;
+            int softLow = ColorUtils.blendARGB(colorSurfaceElevated, lowTier, 0.32f);
+            int fullLow = ColorUtils.blendARGB(colorSurfaceElevated, lowTier, 0.72f);
+            return ColorUtils.blendARGB(softLow, fullLow, t);
+        } else if (ratio < 0.65f) {
+            float t = (ratio - 0.30f) / 0.35f;
+            int softAmber = ColorUtils.blendARGB(colorSurfaceElevated, secondaryTier, 0.58f);
+            int fullAmber = ColorUtils.blendARGB(colorSurfaceElevated, secondaryTier, 0.90f);
+            return ColorUtils.blendARGB(softAmber, fullAmber, t);
         } else {
             float t = (ratio - 0.65f) / 0.35f;
-            int mid = ColorUtils.blendARGB(colorSurfaceElevated, colorAccentHeat, 0.82f);
-            int high = ColorUtils.blendARGB(colorAccentHeat, colorAccentHigh, 0.45f);
-            return ColorUtils.blendARGB(mid, high, t);
+            int softEmerald = ColorUtils.blendARGB(colorSurfaceElevated, primaryTier, 0.72f);
+            return ColorUtils.blendARGB(softEmerald, primaryTier, t);
         }
     }
 

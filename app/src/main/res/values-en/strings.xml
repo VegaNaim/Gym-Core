@@ -613,7 +613,13 @@
     <string name="muscle_map_legend_high">Max</string>
     <string name="muscle_map_tap_hint">Tap a muscle</string>
     <string name="muscle_analysis_title">Muscles worked</string>
-    <string name="muscle_analysis_rule_note">Effective sets: primary group = 1.0 · secondary = 0.5 · warmup = 0. Tap any muscle on the map or chart to view details.</string>
+    <string name="muscle_analysis_rule_note">Effective sets: primary group = 1.0 · secondary = 0.5 · warmup = 0.</string>
+    <string name="muscle_tier_primary">Primary</string>
+    <string name="muscle_tier_secondary">Secondary</string>
+    <string name="muscle_tier_low">Low</string>
+    <string name="muscle_row_sets_percent">%1$s sets · %2$d%%</string>
+    <string name="guide_media_pause">Pause</string>
+    <string name="guide_media_resume">Resume</string>
     <string name="muscle_analysis_empty">No effective sets logged in this period. Complete working sets during a workout to light up your body map.</string>
     <string name="muscle_analysis_unmapped_hint">Custom exercises without an assigned muscle group (tap to classify):</string>
     <string name="muscle_detail_period_subtitle">Period analyzed: %1$s</string>

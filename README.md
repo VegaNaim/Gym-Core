@@ -1,6 +1,6 @@
 # Gym Core (`com.gymcore.app`)
 
-**Versión actual:** `2.27` (`versionCode: 27`)  
+**Versión actual:** `2.28` (`versionCode: 28`)  
 **Plataforma:** Android Nativo (Java 11 · `minSdk 24` · `compileSdk 37` · `targetSdk 37`)  
 **Arquitectura:** Offline-First · MVVM · Room (`gym_core.db`, esquema `v13`) · Material Components  
 
@@ -8,7 +8,7 @@
 
 ## 1. Resumen General
 
-**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas con configuración de **peso objetivo, series, reps y descanso**, sesiones en vivo con minibarra persistente, editor total de sesiones históricas con sincronización de Inicio/Duración/Fin vía `NumberPicker` y recálculo automático de PRs, temporizador de descanso en segundo plano, **56 demostraciones multimedia embebidas (`exercises_media/*.webp`)** con respaldo vectorial despejado, mapa anatómico interactivo Frente/Espalda con series efectivas normalizadas, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg), resumen semanal cruzado determinista con hoja interactiva de detalle y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
+**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas con configuración de **peso objetivo, series, reps y descanso**, sesiones en vivo con minibarra persistente, editor total de sesiones históricas con sincronización de Inicio/Duración/Fin vía `NumberPicker` y recálculo automático de PRs, temporizador de descanso en segundo plano, **56 demostraciones multimedia remasterizadas (`exercises_media/*.webp`, 18 frames)** con botón **Pausar/Reanudar**, **Ampliar** y respaldo vectorial despejado, vista rediseñada de **Músculos trabajados** (mapa anatómico Frente/Espalda + lista estilizada con badges y barras de progreso), escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg), resumen semanal cruzado determinista con hoja interactiva de detalle y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
 
 ---
 
@@ -41,21 +41,24 @@
 
 ### Guías de Ejercicios y Multimedia 56/56 (`ExerciseGuideBottomSheet`, `ExerciseMediaLoader`, `ExerciseFullscreenDialogFragment`, `ZoomableFrameLayout`, `ExerciseVectorMotionView`, `ExerciseBiomechanicsRenderer`)
 - **Catálogo bilingüe offline (`assets/exercises_catalog.json`, `v5`):** **56 ejercicios fundamentales** normalizados en **15 grupos musculares canónicos** (`MuscleGroup`), con búsqueda tolerante a acentos y alias (`ExerciseCatalogMatcher`), pasos numerados de ejecución y consejos anti-lesiones.
-- **56/56 WebPs embebidos en `app/src/main/assets/exercises_media/` (`7.87 MB`):** **55 WebPs animados** (bucle `crossfade` fluido de 8 frames generado desde `RepDB/exercise-dataset`) + **1 WebP estático** (`core_plank.webp` para plancha isométrica).
+- **56/56 WebPs embebidos en `app/src/main/assets/exercises_media/` (`13.81 MB`):** **55 WebPs animados de 18 frames** (generados desde `tools/repdb/images/flat/` con normalización de escala compartida y anclaje inferior fijo para evitar efecto zoom/salto, transición *ease-in-out* con doble *smoothstep* anti-ghosting y verificación/elevación vertical de pila de pesas en poleas como `face_pull`, `seated_cable_row` y `cable_crunch`) + **1 WebP estático alineado** (`core_plank.webp`).
 - **Reproductor universal (`ExerciseGuideBottomSheet` + `ExerciseMediaLoader`):**
   1. Prioriza `<motionType>.webp` / `<motionType>.gif` (y `<id>`) cargados con **Glide** en resolución original (`Target.SIZE_ORIGINAL`, `DiskCacheStrategy.NONE`, `dontTransform()`, `fitCenter` y promoción `ImageDecoder` para WebP animado en API 28+).
   2. `<motionType>.json` (Lottie opcional) solo si existe.
   3. Respaldo vectorial **`ExerciseVectorMotionView`** con siluetas orgánicas de Bézier, sombreado estilo 3D (`floorShadowShader`, `padVolumeShader`, `barMetallicShader`, `plateBevelShader`, `jointSphereShader`), músculo activo en degradado rojo/coral (`#FCA5A5` → `#EF4444` → `#B91C1C`) y **carriles de trayectoria despejados** (`MOTION_LANE_RIGHT`, `MOTION_LANE_TOP`) para que ninguna flecha se encime sobre el cuerpo o equipo.
-- **Visor táctil a pantalla completa (`ExerciseFullscreenDialogFragment`, `ZoomableFrameLayout`):** Contenedor redondeado (`16dp`) con botón **Ampliar**, zoom por pellizco (`1.0x–4.0x`), doble toque (`1.0x ↔ 2.5x`), paneo acotado y `resetZoom()`.
-- **Pipeline de assets y atribución:** Incluye `scripts/build_exercise_gifs.py` (Python 3 + `Pillow`), `scripts/exercise_media_map.json` (mapeo exacto 56/56) y `docs/EXERCISE_MEDIA_GUIDE.md`. La atribución requerida **`"Exercise data by RepDB (repdb.co)"`** se muestra de forma discreta al pie de la pestaña **Pro**.
+- **Controles de reproducción y visor táctil a pantalla completa (`ExerciseFullscreenDialogFragment`, `ZoomableFrameLayout`):** Contenedor redondeado (`16dp`) con botón **Pausar / Reanudar** (`btnTogglePlayExerciseMedia`) y botón **Ampliar**, zoom por pellizco (`1.0x–4.0x`), doble toque (`1.0x ↔ 2.5x`), paneo acotado y `resetZoom()`.
+- **Pipeline de assets y atribución:** Incluye `scripts/build_exercise_gifs.py` (Python 3 + `Pillow`, soporte `--frames 18`, `--size 720`, `--quality 90`), `scripts/exercise_media_map.json` (mapeo exacto 56/56) y `docs/EXERCISE_MEDIA_GUIDE.md`. La atribución requerida **`"Exercise data by RepDB (repdb.co)"`** se muestra de forma discreta al pie de la pestaña **Pro**.
 
 ### Análisis, Mapa Anatómico y Medidas Corporales (`AnalyticsFragment`, `WeeklySummaryDetailBottomSheet`, `MuscleAnalysisSectionController`, `BodyMuscleMapView`, `MuscleDetailBottomSheet`, `BodyMeasurementsSectionController`, `BodyMeasurementDetailActivity`, `BodyMeasurementEditorActivity`, `WeeklyCrossSummaryEngine`)
 - **Resumen semanal cruzado compacto + hoja interactiva (`WeeklyCrossSummaryEngine`, `WeeklySummaryDetailBottomSheet`):**
   - La tarjeta **Resumen de últimos 7 días** muestra un hallazgo compacto de 1–2 líneas (o el conteo breve de variables faltantes) con el botón **Ver detalle** y toque directo sobre la tarjeta.
   - Abre `WeeklySummaryDetailBottomSheet` (estilo redondeado con drag handle fijo y `DialogInsetsHelper`) con la lista completa y ordenada de **Variables comparadas** (volumen, 1RM estimado, peso media móvil 7d, cintura, calorías y proteína) y **Datos faltantes**, sin inventar tendencias ni dar diagnósticos.
-- **Mapa anatómico interactivo Frente/Espalda y series efectivas (`BodyMuscleMapView`, `MuscleVolumeCalculator`, `MuscleDetailBottomSheet`):**
-  - **15 grupos musculares normalizados (`MuscleGroup`):** serie de trabajo **primaria = `1.0`**, **secundaria = `0.5`** y calentamiento (`WARMUP`) = **`0.0`**, filtrable por `7D`, `30D`, `3M` y `Todo`.
-  - Siluetas humanas orgánicas unificadas con curvas Bézier continuas y soporte automático para renders base opcionales (`muscle_map_front.webp` y `muscle_map_back.webp` en `assets/exercises_media/`). Tocar cualquier músculo (o barra del `HorizontalBarChart`) abre `MuscleDetailBottomSheet` con ejercicios y evolución histórica.
+- **Músculos trabajados: Mapa anatómico + Lista estructurada (`BodyMuscleMapView`, `MuscleVolumeCalculator`, `MuscleAnalysisSectionController`, `MuscleDetailBottomSheet`):**
+  - **15 grupos musculares normalizados (`MuscleGroup`):** regla concisa en 1 línea (`primario = 1.0 · secundario = 0.5 · calentamiento = 0`).
+  - **Chips de periodo sin recortes:** `7D`, `30D`, `3M` y `Todo` distribuidos equidistantemente en una sola fila (`LinearLayout` con `weightSum="4"`).
+  - **Distribución adaptable (2 columnas en pantallas `>= 560dp` / pila compacta en móvil):**
+    - *Mapa anatómico Frente/Espalda (`BodyMuscleMapView`):* siluetas orgánicas con curvas Bézier, escala cromática semántica de 3 niveles (verde esmeralda `#10B981` primario/alto, ámbar `#F59E0B` secundario/medio, índigo/gris bajo/inactivo) y soporte opcional para `muscle_map_front.webp` / `muscle_map_back.webp`.
+    - *Lista vertical estilizada (`layoutMuscleRankedList`):* ordenada de mayor a menor volumen efectivo con badge circular semántico, nombre del músculo, subtítulo (`X series · Y%`), píldora de nivel (**Primario** / **Secundario** / **Bajo**) y barra de progreso horizontal redondeada. Tocar cualquier músculo del mapa o cualquier fila abre `MuscleDetailBottomSheet` con ejercicios y curva de evolución.
 - **Analítica de entrenamiento e historial editable (`MPAndroidChart`):** Gráficas de volumen por sesión (`BarChart`), peso máximo y 1RM estimado (`LineChart`), filtros (`DAY`, `WEEK`, `MONTH`, `YEAR`), historial de PRs y acceso directo al editor completo de sesiones pasadas.
 - **Medidas corporales bilaterales y % de grasa (`BodyMeasurementEntity`, `BodyMeasurementDao`, `BodyFatCalculator`, `AnthropometricProfileStore`):**
   - Registro, edición y borrado en pantallas dedicadas (`BodyMeasurementEditorActivity`, `BodyMeasurementDetailActivity`) de **peso**, **cuello**, **cintura**, **pecho**, **cadera**, extremidades bilaterales (**brazo izq./der.**, **antebrazo izq./der.**, **muslo izq./der.**, **pantorrilla izq./der.**), **% de grasa corporal** (manual y automático) y notas, con almacenamiento canónico en **kg** y **cm** (`KG`/`LB` y `CM`/`IN`).
@@ -78,7 +81,7 @@
 - **Sincronización incremental en Cloud Firestore (`FirebaseSyncManager`):** **6 colecciones aisladas por usuario** (`users/{userId}/routines`, `sessions`, `set_logs`, `meals`, `meal_groups`, `body_measurements`) con resolución *Last-Write-Wins* (`updatedAt`) y cursor autoritativo `serverUpdatedAt: FieldValue.serverTimestamp()`.
 
 ### Identidad Visual y Multi-idioma
-- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **700 claves** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración).
+- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **706 claves** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración).
 - **Temas adaptativos Claro / Oscuro**, navegación `ViewPager2` + `BottomNavigationView`, `WindowInsets` seguros en diálogos y hojas inferiores (`DialogInsetsHelper`) y retroalimentación háptica global (`HapticFeedbackHelper`).
 
 ---
@@ -101,12 +104,12 @@
 ├── docs/
 │   └── EXERCISE_MEDIA_GUIDE.md      # Guía exacta de los 56 assets, script y renders opcionales del mapa muscular
 ├── scripts/
-│   ├── build_exercise_gifs.py       # Generador Python/Pillow de WebPs/GIFs animados en bucle (8 frames) e isométricos
+│   ├── build_exercise_gifs.py       # Generador Python/Pillow de WebPs/GIFs remasterizados (18 frames, anti-zoom, poleas)
 │   └── exercise_media_map.json      # Mapa exacto 56/56 vinculado a pares RepDB (-start/-peak/-main)
 └── app/src/main/
     ├── assets/
     │   ├── animations/              # 12 animaciones Lottie (PR, escáner, patrones y estados vacíos)
-    │   ├── exercises_media/         # 56 WebPs (55 animados + core_plank.webp, 7.87 MB)
+    │   ├── exercises_media/         # 56 WebPs (55 animados de 18 frames + core_plank.webp, 13.81 MB)
     │   ├── exercises_catalog.json   # v5: 56 ejercicios bilingües con 15 grupos normalizados y 56 motionTypes 1-a-1
     │   ├── foods_nutrition_db.json  # 390 alimentos/platillos bilingües con colorProfile HSV
     │   └── preset_routines.json     # 11 rutinas precargadas en 5 categorías
@@ -135,9 +138,9 @@
     │   │          PlateCalculator, PrCalculator, PresetRoutineLoader, WeeklyCrossSummaryEngine)
     │   └── utils/ (BottomNavigationHelper, DialogInsetsHelper, HapticFeedbackHelper, LocaleHelper, LottieThemeHelper, UiHelper, UnitConverter)
     └── res/
-        ├── values/strings.xml       # 700 claves
-        ├── values-es/strings.xml    # 700 claves
-        └── values-en/strings.xml    # 700 claves
+        ├── values/strings.xml       # 706 claves
+        ├── values-es/strings.xml    # 706 claves
+        └── values-en/strings.xml    # 706 claves
 ```
 
 ---

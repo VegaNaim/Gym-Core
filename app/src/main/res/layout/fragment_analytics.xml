@@ -249,58 +249,67 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
 
-            <!-- Rango temporal (7D, 30D, 3M, Todo) -->
-            <HorizontalScrollView
+            <!-- Rango temporal equidistante (7D, 30D, 3M, Todo — sin recortes) -->
+            <LinearLayout
+                android:id="@+id/layoutMuscleRangeChips"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:clipToPadding="false"
-                android:paddingStart="2dp"
-                android:paddingEnd="20dp"
-                android:scrollbars="none">
+                android:orientation="horizontal"
+                android:weightSum="4" />
 
-                <LinearLayout
-                    android:id="@+id/layoutMuscleRangeChips"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
-
-            <!-- Mapa anatómico interactivo Frente y Espalda -->
-            <FrameLayout
+            <!-- Contenedor adaptable: Mapa anatómico + Lista estructurada (2 columnas en pantallas anchas / pila compacta en móvil) -->
+            <LinearLayout
+                android:id="@+id/layoutMuscleContentSplit"
                 android:layout_width="match_parent"
-                android:layout_height="290dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:background="@drawable/bg_input_rounded"
-                android:padding="6dp">
+                android:orientation="vertical">
 
-                <com.gymcore.app.ui.view.BodyMuscleMapView
-                    android:id="@+id/viewBodyMuscleMap"
+                <!-- Mapa anatómico interactivo Frente y Espalda -->
+                <FrameLayout
+                    android:id="@+id/frameMuscleMapWrapper"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-            </FrameLayout>
+                    android:layout_height="248dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:padding="6dp">
 
-            <!-- Estado vacío útil -->
-            <TextView
-                android:id="@+id/tvMuscleAnalysisEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_input_rounded"
-                android:gravity="center"
-                android:lineSpacingMultiplier="1.15"
-                android:padding="14dp"
-                android:text="@string/muscle_analysis_empty"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp"
-                android:visibility="gone" />
+                    <com.gymcore.app.ui.view.BodyMuscleMapView
+                        android:id="@+id/viewBodyMuscleMap"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+                </FrameLayout>
 
-            <!-- Gráfica de series efectivas por grupo muscular -->
+                <!-- Estado vacío útil -->
+                <TextView
+                    android:id="@+id/tvMuscleAnalysisEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_input_rounded"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.15"
+                    android:padding="14dp"
+                    android:text="@string/muscle_analysis_empty"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <!-- Lista estructurada ordenada por series efectivas -->
+                <LinearLayout
+                    android:id="@+id/layoutMuscleRankedList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Gráfica heredada oculta (reemplazada por la lista estructurada) -->
             <com.github.mikephil.charting.charts.HorizontalBarChart
                 android:id="@+id/chartMuscleEffectiveSets"
                 android:layout_width="match_parent"
-                android:layout_height="220dp"
-                android:layout_marginTop="12dp"
+                android:layout_height="1dp"
                 android:visibility="gone" />
 
             <!-- Ejercicios personalizados sin grupo asignado -->

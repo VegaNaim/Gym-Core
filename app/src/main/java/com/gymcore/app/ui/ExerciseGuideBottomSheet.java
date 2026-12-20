@@ -97,6 +97,7 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
         TextView tvTitle = view.findViewById(R.id.tvGuideTitle);
         TextView tvSubtitle = view.findViewById(R.id.tvGuideSubtitle);
         View frameMedia = view.findViewById(R.id.frameExerciseMediaContainer);
+        MaterialButton btnTogglePlay = view.findViewById(R.id.btnTogglePlayExerciseMedia);
         MaterialButton btnExpand = view.findViewById(R.id.btnExpandExerciseMedia);
         ExerciseVectorMotionView motionView = view.findViewById(R.id.viewExerciseVectorMotion);
         LottieAnimationView lottieMedia = view.findViewById(R.id.lottieExerciseMedia);
@@ -180,6 +181,39 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
 
         bindExerciseMediaPlayer(this, context, guide, resolvedMovement,
                 lottieMedia, ivAnimatedMedia, motionView, progressMedia);
+
+        final boolean[] mediaPaused = {false};
+        if (btnTogglePlay != null) {
+            UiHelper.attachPressAnimation(btnTogglePlay);
+            btnTogglePlay.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                mediaPaused[0] = !mediaPaused[0];
+                btnTogglePlay.setText(mediaPaused[0]
+                        ? R.string.guide_media_resume : R.string.guide_media_pause);
+                if (lottieMedia.getVisibility() == View.VISIBLE) {
+                    if (mediaPaused[0]) {
+                        lottieMedia.pauseAnimation();
+                    } else {
+                        lottieMedia.resumeAnimation();
+                    }
+                } else if (ivAnimatedMedia.getVisibility() == View.VISIBLE) {
+                    Drawable d = ivAnimatedMedia.getDrawable();
+                    if (d instanceof Animatable) {
+                        if (mediaPaused[0]) {
+                            ((Animatable) d).stop();
+                        } else {
+                            ((Animatable) d).start();
+                        }
+                    }
+                } else if (motionView.getVisibility() == View.VISIBLE) {
+                    if (mediaPaused[0]) {
+                        motionView.stopAnimation();
+                    } else {
+                        motionView.startAnimation();
+                    }
+                }
+            });
+        }
 
         View.OnClickListener openFullscreen = v -> {
             UiHelper.vibrateClick(context);

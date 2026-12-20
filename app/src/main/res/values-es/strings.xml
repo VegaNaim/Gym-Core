@@ -613,7 +613,13 @@
     <string name="muscle_map_legend_high">Máx</string>
     <string name="muscle_map_tap_hint">Toca un músculo</string>
     <string name="muscle_analysis_title">Músculos trabajados</string>
-    <string name="muscle_analysis_rule_note">Series efectivas: grupo primario = 1.0 · secundario = 0.5 · calentamiento = 0. Toca cualquier músculo del mapa o la gráfica para ver su detalle.</string>
+    <string name="muscle_analysis_rule_note">Series efectivas: grupo primario = 1.0 · secundario = 0.5 · calentamiento = 0.</string>
+    <string name="muscle_tier_primary">Primario</string>
+    <string name="muscle_tier_secondary">Secundario</string>
+    <string name="muscle_tier_low">Bajo</string>
+    <string name="muscle_row_sets_percent">%1$s series · %2$d%%</string>
+    <string name="guide_media_pause">Pausar</string>
+    <string name="guide_media_resume">Reanudar</string>
     <string name="muscle_analysis_empty">Sin series efectivas registradas en este periodo. Completa series de trabajo en un entrenamiento para iluminar tu mapa corporal.</string>
     <string name="muscle_analysis_unmapped_hint">Ejercicios personalizados sin grupo muscular asignado (toca para clasificar):</string>
     <string name="muscle_detail_period_subtitle">Periodo analizado: %1$s</string>
