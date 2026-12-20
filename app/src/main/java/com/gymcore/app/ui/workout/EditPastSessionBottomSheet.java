@@ -16,11 +16,13 @@ import android.widget.AutoCompleteTextView;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.appcompat.view.ContextThemeWrapper;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -42,6 +44,7 @@ import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.util.ExerciseCatalogMatcher;
 import com.gymcore.app.util.ExerciseMuscleResolver;
 import com.gymcore.app.util.PastSessionEditorEngine;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -53,7 +56,7 @@ import java.util.Locale;
 
 /**
  * Full-featured modal editor for completed workout sessions:
- * - Edits name, category, start date/time, and duration / end time (hh:mm:ss or minutes).
+ * - Edits name, category, start date/time, duration, and end time.
  * - Edits, renames, reorders (↑/↓), deletes (with confirmation), and adds exercises
  *   (with offline catalog autocomplete &amp; custom muscle-group picker).
  * - Edits every set's weight (active KG/LB), reps, set type, completed state, and notes,
@@ -74,15 +77,20 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
 
     private static final class EditableSetModel {
         final long existingSetId;
+        double exactWeightKg;
+        boolean weightEdited;
         String weightText;
         String repsText;
         SetType setType;
         boolean completed;
         String notes;
 
-        EditableSetModel(long existingSetId, String weightText, String repsText,
+        EditableSetModel(long existingSetId, double exactWeightKg, boolean weightEdited,
+                         String weightText, String repsText,
                          SetType setType, boolean completed, String notes) {
             this.existingSetId = existingSetId;
+            this.exactWeightKg = exactWeightKg;
+            this.weightEdited = weightEdited;
             this.weightText = weightText;
             this.repsText = repsText;
             this.setType = setType;
@@ -108,15 +116,17 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
     private LinearLayout layoutCategoryPills;
     private MaterialButton btnStartDate;
     private MaterialButton btnStartTime;
-    private EditText etDuration;
+    private MaterialButton btnDuration;
     private MaterialButton btnEndTime;
     private LinearLayout layoutExercises;
     private MaterialButton btnAddExercise;
+    private MaterialButton btnUnitToggle;
     private MaterialButton btnSave;
     private MaterialButton btnDelete;
 
     private RoutineCategory selectedCategory = RoutineCategory.NONE;
     private long startTimestamp;
+    private long endTimestamp;
     private long durationSeconds;
     private final List<EditableExerciseModel> exercises = new ArrayList<>();
 
@@ -135,15 +145,9 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onStart() {
         super.onStart();
-        if (getDialog() instanceof BottomSheetDialog) {
-            BottomSheetDialog dialog = (BottomSheetDialog) getDialog();
-            View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
-                behavior.setSkipCollapsed(true);
-                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-            }
-        }
+        View root = getView();
+        View inner = root != null ? root.findViewById(R.id.layoutEditSessionInner) : null;
+        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
     }
 
     @Override
@@ -154,29 +158,26 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
         activeUnit = UnitConverter.getPreferredUnit(context);
         sessionId = getArguments() != null ? getArguments().getLong(ARG_SESSION_ID, -1L) : -1L;
 
-        View inner = view.findViewById(R.id.layoutEditSessionInner);
-        if (inner != null) {
-            final int baseBottom = inner.getPaddingBottom();
-            ViewCompat.setOnApplyWindowInsetsListener(inner, (v, windowInsets) -> {
-                Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
-                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
-                        v.getPaddingRight(), baseBottom + navInsets.bottom);
-                return windowInsets;
-            });
-        }
-
         etSessionName = view.findViewById(R.id.etPastSessionName);
         layoutCategoryPills = view.findViewById(R.id.layoutPastSessionCategoryPills);
         btnStartDate = view.findViewById(R.id.btnPastSessionStartDate);
         btnStartTime = view.findViewById(R.id.btnPastSessionStartTime);
-        etDuration = view.findViewById(R.id.etPastSessionDuration);
+        btnDuration = view.findViewById(R.id.btnPastSessionDuration);
         btnEndTime = view.findViewById(R.id.btnPastSessionEndTime);
         layoutExercises = view.findViewById(R.id.layoutPastSessionExercises);
         btnAddExercise = view.findViewById(R.id.btnPastSessionAddExercise);
+        btnUnitToggle = view.findViewById(R.id.btnPastSessionUnit);
         btnSave = view.findViewById(R.id.btnPastSessionSave);
         btnDelete = view.findViewById(R.id.btnPastSessionDelete);
 
-        UiHelper.attachPressAnimation(btnStartDate, btnStartTime, btnEndTime, btnAddExercise, btnSave, btnDelete);
+        if (btnUnitToggle != null) {
+            btnUnitToggle.setText(activeUnit.toLowerCase(Locale.US));
+            btnUnitToggle.setOnClickListener(v -> toggleActiveUnit());
+            UiHelper.attachPressAnimation(btnUnitToggle);
+        }
+
+        UiHelper.attachPressAnimation(
+                btnStartDate, btnStartTime, btnDuration, btnEndTime, btnAddExercise, btnSave, btnDelete);
         UiHelper.enableSmoothLayoutTransitions(layoutExercises);
 
         if (sessionId <= 0L) {
@@ -187,37 +188,29 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
         btnStartDate.setOnClickListener(v -> DateTimeFormatHelper.showDatePicker(
                 context, startTimestamp, updated -> {
                     startTimestamp = updated;
+                    endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
+                            startTimestamp, durationSeconds);
                     refreshDateTimeButtons();
                 }));
 
         btnStartTime.setOnClickListener(v -> DateTimeFormatHelper.showTimePicker(
                 context, startTimestamp, updated -> {
                     startTimestamp = updated;
+                    endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
+                            startTimestamp, durationSeconds);
                     refreshDateTimeButtons();
                 }));
 
         btnEndTime.setOnClickListener(v -> {
-            long currentEnd = startTimestamp + (durationSeconds * 1000L);
-            DateTimeFormatHelper.showTimePicker(context, currentEnd, pickedEnd -> {
-                long newEnd = pickedEnd;
-                if (newEnd < startTimestamp) {
-                    // Assume crossed midnight
-                    newEnd += 24L * 60L * 60L * 1000L;
-                }
-                durationSeconds = PastSessionEditorEngine.computeDurationSecondsFromEnd(startTimestamp, newEnd);
-                etDuration.setText(PastSessionEditorEngine.formatDurationHms(durationSeconds));
+            DateTimeFormatHelper.showTimePicker(context, endTimestamp, pickedEnd -> {
+                endTimestamp = pickedEnd;
+                durationSeconds = PastSessionEditorEngine.computeDurationSecondsFromEnd(
+                        startTimestamp, endTimestamp);
                 refreshDateTimeButtons();
             });
         });
 
-        etDuration.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) {
-                durationSeconds = PastSessionEditorEngine.parseDurationToSeconds(
-                        etDuration.getText().toString(), durationSeconds);
-                etDuration.setText(PastSessionEditorEngine.formatDurationHms(durationSeconds));
-                refreshDateTimeButtons();
-            }
-        });
+        btnDuration.setOnClickListener(v -> showDurationPickerDialog());
 
         btnAddExercise.setOnClickListener(v -> {
             UiHelper.vibrateClick(context);
@@ -244,9 +237,10 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
         selectedCategory = RoutineCategory.fromRaw(loaded.session.category);
         startTimestamp = loaded.session.startTimestamp != null && loaded.session.startTimestamp > 0L
                 ? loaded.session.startTimestamp : loaded.session.updatedAt;
-        durationSeconds = Math.max(0L, loaded.session.durationSeconds);
+        durationSeconds = PastSessionEditorEngine.clampDuration(loaded.session.durationSeconds);
+        endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
+                startTimestamp, durationSeconds);
 
-        etDuration.setText(PastSessionEditorEngine.formatDurationHms(durationSeconds));
         refreshDateTimeButtons();
         renderCategoryPills();
 
@@ -258,7 +252,7 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
                 String wStr = displayW > 0.0 ? String.format(Locale.US, "%.1f", displayW) : "";
                 String rStr = s.reps > 0 ? String.valueOf(s.reps) : "";
                 ex.sets.add(new EditableSetModel(
-                        s.existingSetId, wStr, rStr,
+                        s.existingSetId, s.weightKg, false, wStr, rStr,
                         SetType.fromValue(s.setType), s.isCompleted, s.notes));
             }
             exercises.add(ex);
@@ -270,9 +264,113 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
         if (!isAdded()) return;
         btnStartDate.setText(DateTimeFormatHelper.formatDateOnly(startTimestamp));
         btnStartTime.setText(DateTimeFormatHelper.formatTimeOnly(startTimestamp));
-        long endEpoch = startTimestamp + (durationSeconds * 1000L);
+        btnDuration.setText(PastSessionEditorEngine.formatDurationHms(durationSeconds));
         btnEndTime.setText(getString(R.string.past_session_end_time_btn,
-                DateTimeFormatHelper.formatTimeOnly(endEpoch)));
+                DateTimeFormatHelper.formatTimeOnly(endTimestamp)));
+    }
+
+    private void showDurationPickerDialog() {
+        Context context = requireContext();
+        long currentDuration = PastSessionEditorEngine.clampDuration(durationSeconds);
+        int hours = (int) (currentDuration / 3600L);
+        int minutes = (int) ((currentDuration % 3600L) / 60L);
+        int seconds = (int) (currentDuration % 60L);
+
+        ContextThemeWrapper dialogContext = new ContextThemeWrapper(
+                context, R.style.ThemeOverlay_GymCore_DarkDialog);
+        LinearLayout pickerRow = new LinearLayout(dialogContext);
+        pickerRow.setGravity(Gravity.CENTER);
+        pickerRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        NumberPicker hourPicker = addDurationPickerColumn(
+                dialogContext, pickerRow, R.string.past_session_duration_hours, 72, hours);
+        addDurationPickerSeparator(dialogContext, pickerRow);
+        NumberPicker minutePicker = addDurationPickerColumn(
+                dialogContext, pickerRow, R.string.past_session_duration_minutes, 59, minutes);
+        addDurationPickerSeparator(dialogContext, pickerRow);
+        NumberPicker secondPicker = addDurationPickerColumn(
+                dialogContext, pickerRow, R.string.past_session_duration_seconds, 59, seconds);
+
+        hourPicker.setOnValueChangedListener((picker, oldValue, newValue) ->
+                updateDurationPickerMaximum(hourPicker, minutePicker, secondPicker));
+        minutePicker.setOnValueChangedListener((picker, oldValue, newValue) ->
+                updateDurationPickerMaximum(hourPicker, minutePicker, secondPicker));
+        secondPicker.setOnValueChangedListener((picker, oldValue, newValue) ->
+                updateDurationPickerMaximum(hourPicker, minutePicker, secondPicker));
+
+        int horizontalPadding = dp(context, 20);
+        int verticalPadding = dp(context, 8);
+        pickerRow.setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
+
+        AlertDialog dialog = new AlertDialog.Builder(dialogContext)
+                .setTitle(R.string.past_session_duration_picker_title)
+                .setView(pickerRow)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_ok, (ignored, which) -> {
+                    durationSeconds = (hourPicker.getValue() * 3600L)
+                            + (minutePicker.getValue() * 60L)
+                            + secondPicker.getValue();
+                    startTimestamp = PastSessionEditorEngine.computeStartTimestampFromEnd(
+                            endTimestamp, durationSeconds);
+                    refreshDateTimeButtons();
+                })
+                .create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(
+                ContextCompat.getColor(context, R.color.text_primary));
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(
+                ContextCompat.getColor(context, R.color.text_primary));
+    }
+
+    private NumberPicker addDurationPickerColumn(Context context, LinearLayout row,
+                                                 int labelResource, int maxValue, int initialValue) {
+        LinearLayout column = new LinearLayout(context);
+        column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.setOrientation(LinearLayout.VERTICAL);
+
+        TextView label = new TextView(context);
+        label.setGravity(Gravity.CENTER);
+        label.setText(labelResource);
+        label.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        label.setTextSize(12f);
+        column.addView(label);
+
+        NumberPicker picker = new NumberPicker(context);
+        picker.setMinValue(0);
+        picker.setMaxValue(maxValue);
+        picker.setValue(initialValue);
+        picker.setWrapSelectorWheel(false);
+        picker.setFormatter(value -> String.format(Locale.US, "%02d", value));
+        column.addView(picker);
+
+        row.addView(column, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return picker;
+    }
+
+    private void addDurationPickerSeparator(Context context, LinearLayout row) {
+        TextView separator = new TextView(context);
+        separator.setGravity(Gravity.CENTER);
+        separator.setPadding(dp(context, 4), dp(context, 14), dp(context, 4), 0);
+        separator.setText(":");
+        separator.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        separator.setTextSize(24f);
+        separator.setTypeface(separator.getTypeface(), Typeface.BOLD);
+        row.addView(separator);
+    }
+
+    private void updateDurationPickerMaximum(NumberPicker hourPicker,
+                                             NumberPicker minutePicker,
+                                             NumberPicker secondPicker) {
+        boolean atMaximumHours = hourPicker.getValue() == 72;
+        if (atMaximumHours) {
+            minutePicker.setValue(0);
+            secondPicker.setValue(0);
+        }
+    }
+
+    private int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     private void renderCategoryPills() {
@@ -476,9 +574,10 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             btnAddSet.setLayoutParams(addLp);
             btnAddSet.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
+                double copyKg = ex.sets.isEmpty() ? 0.0 : ex.sets.get(ex.sets.size() - 1).exactWeightKg;
                 String copyW = ex.sets.isEmpty() ? "" : ex.sets.get(ex.sets.size() - 1).weightText;
                 String copyR = ex.sets.isEmpty() ? "" : ex.sets.get(ex.sets.size() - 1).repsText;
-                ex.sets.add(new EditableSetModel(-1L, copyW, copyR, SetType.NORMAL, true, ""));
+                ex.sets.add(new EditableSetModel(-1L, copyKg, true, copyW, copyR, SetType.NORMAL, true, ""));
                 renderExercises();
             });
 
@@ -566,7 +665,11 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
         });
 
         EditText etWeight = createCompactNumericInput(context, set.weightText, true, 1.15f);
-        etWeight.addTextChangedListener(simpleWatcher(s -> set.weightText = s.trim()));
+        etWeight.addTextChangedListener(simpleWatcher(s -> {
+            set.weightText = s.trim();
+            set.weightEdited = true;
+            set.exactWeightKg = UnitConverter.toStorageKg(parseNonNegativeDouble(set.weightText), activeUnit);
+        }));
 
         EditText etReps = createCompactNumericInput(context, set.repsText, false, 0.9f);
         etReps.addTextChangedListener(simpleWatcher(s -> set.repsText = s.trim()));
@@ -695,7 +798,7 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
                         CustomExerciseMuscleStore.save(context, name, chosenPrimary[0], chosenSecondary);
                     }
                     EditableExerciseModel newEx = new EditableExerciseModel(name);
-                    newEx.sets.add(new EditableSetModel(-1L, "", "", SetType.NORMAL, true, ""));
+                    newEx.sets.add(new EditableSetModel(-1L, 0.0, true, "", "", SetType.NORMAL, true, ""));
                     exercises.add(newEx);
                     UiHelper.vibrateSuccess(context);
                     renderExercises();
@@ -711,9 +814,6 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             etSessionName.requestFocus();
             return;
         }
-        durationSeconds = PastSessionEditorEngine.parseDurationToSeconds(
-                etDuration.getText().toString(), durationSeconds);
-
         List<PastSessionEditorEngine.EditedExerciseBlock> blocks = new ArrayList<>();
         for (EditableExerciseModel ex : exercises) {
             String exName = ex.exerciseName == null ? "" : ex.exerciseName.trim();
@@ -725,7 +825,9 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
                 if (wDisplay <= 0.0 && reps <= 0 && s.existingSetId <= 0L) {
                     continue; // skip blank newly added rows
                 }
-                double wKg = UnitConverter.toStorageKg(wDisplay, activeUnit);
+                double wKg = s.weightEdited
+                        ? UnitConverter.toStorageKg(parseNonNegativeDouble(s.weightText), activeUnit)
+                        : s.exactWeightKg;
                 items.add(new PastSessionEditorEngine.EditedSetItem(
                         s.existingSetId, wKg, reps, s.setType.name(), s.completed, s.notes));
             }
@@ -751,6 +853,27 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             }
             dismiss();
         });
+    }
+
+    private void toggleActiveUnit() {
+        if (!isAdded()) return;
+        Context context = requireContext();
+        UiHelper.vibrateClick(context);
+        activeUnit = UnitConverter.UNIT_KG.equals(activeUnit)
+                ? UnitConverter.UNIT_LB : UnitConverter.UNIT_KG;
+        UnitConverter.setPreferredUnit(context, activeUnit);
+        if (btnUnitToggle != null) {
+            btnUnitToggle.setText(activeUnit.toLowerCase(Locale.US));
+        }
+        for (EditableExerciseModel ex : exercises) {
+            for (EditableSetModel s : ex.sets) {
+                double displayW = UnitConverter.fromStorageKg(s.exactWeightKg, activeUnit);
+                s.weightText = displayW > 0.0 ? String.format(Locale.US, "%.1f", displayW) : "";
+            }
+        }
+        renderExercises();
+        UiHelper.showToast(context, getString(R.string.workout_unit_switched_toast,
+                activeUnit.toLowerCase(Locale.US)));
     }
 
     private void confirmDeleteSession() {

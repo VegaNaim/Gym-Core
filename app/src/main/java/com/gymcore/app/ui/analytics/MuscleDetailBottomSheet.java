@@ -33,6 +33,7 @@ import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
 import com.gymcore.app.models.MuscleGroup;
 import com.gymcore.app.util.MuscleVolumeCalculator;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -88,32 +89,15 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onStart() {
         super.onStart();
-        if (getDialog() instanceof BottomSheetDialog) {
-            BottomSheetDialog dialog = (BottomSheetDialog) getDialog();
-            View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
-                behavior.setSkipCollapsed(true);
-                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-            }
-        }
+        View root = getView();
+        View inner = root != null ? root.findViewById(R.id.layoutMuscleDetailInner) : null;
+        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         Context context = requireContext();
-
-        View inner = view.findViewById(R.id.layoutMuscleDetailInner);
-        if (inner != null) {
-            final int baseBottom = inner.getPaddingBottom();
-            ViewCompat.setOnApplyWindowInsetsListener(inner, (v, windowInsets) -> {
-                Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
-                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
-                        v.getPaddingRight(), baseBottom + navInsets.bottom);
-                return windowInsets;
-            });
-        }
 
         Bundle args = getArguments();
         MuscleGroup group = MuscleGroup.fromKey(args != null ? args.getString(ARG_MUSCLE_KEY) : null);

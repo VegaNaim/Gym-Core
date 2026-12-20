@@ -42,4 +42,8 @@ public class RoutineEntity {
 
     @ColumnInfo(name = "scheduledOrCreatedAt", defaultValue = "0")
     public long scheduledOrCreatedAt = System.currentTimeMillis();
+
+    @NonNull
+    @ColumnInfo(name = "exercise_configs_json", defaultValue = "''")
+    public String exerciseConfigsJson = "";
 }

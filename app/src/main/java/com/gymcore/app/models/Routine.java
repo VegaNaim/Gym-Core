@@ -10,6 +10,7 @@ public class Routine {
     public String category;
     public long scheduledOrCreatedAt;
     public List<String> exerciseNames = new ArrayList<>();
+    public List<RoutineExerciseConfig> exerciseConfigs = new ArrayList<>();
 
     public Routine(long id, String name, String notes) {
         this(id, name, notes, "", 0L);

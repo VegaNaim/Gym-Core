@@ -99,6 +99,9 @@ public class RoomMigrationTest {
             // 4d. Execute v11 -> v12 (bilateral limbs, neck & Navy/Classic body fat additive columns)
             Migrations.MIGRATION_11_12.migrate(db);
 
+            // 4e. Execute v12 -> v13 (per-exercise target sets, reps & rest config JSON)
+            Migrations.MIGRATION_12_13.migrate(db);
+
             // 5. Verify ZERO DROP TABLE statements anywhere in the migration chain
             assertFalse("Expected migration SQL statements to be recorded", executedSqlLog.isEmpty());
             for (String sql : executedSqlLog) {
@@ -107,17 +110,17 @@ public class RoomMigrationTest {
                         upper.contains("DROP TABLE"));
             }
 
-            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 11 -> 12)
-            assertEquals(9, Migrations.ALL_MIGRATIONS.length);
+            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 12 -> 13)
+            assertEquals(10, Migrations.ALL_MIGRATIONS.length);
             int expectedVersion = 3;
             for (Migration m : Migrations.ALL_MIGRATIONS) {
                 assertEquals(expectedVersion, m.startVersion);
                 assertEquals(expectedVersion + 1, m.endVersion);
                 expectedVersion++;
             }
-            assertEquals(12, expectedVersion);
+            assertEquals(13, expectedVersion);
 
-            // 7. Verify 100% data preservation of v3 routines -> v9
+            // 7. Verify 100% data preservation of v3 routines -> v13
             String routineUuid;
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT * FROM routines WHERE id = 10")) {
@@ -129,6 +132,7 @@ public class RoomMigrationTest {
                 assertNotNull(routineUuid);
                 assertFalse("Generated UUID must not be empty", routineUuid.trim().isEmpty());
                 assertEquals("", rs.getString("category"));
+                assertEquals("", rs.getString("exercise_configs_json"));
                 assertEquals(0, rs.getInt("isDeleted"));
             }
 
@@ -195,7 +199,8 @@ public class RoomMigrationTest {
             // 12. Verify exact column schemas across all 5 Room tables
             assertColumnsPresent(conn, "routines", Arrays.asList(
                     "id", "name", "notes", "exercise_names", "uuid", "updatedAt",
-                    "isSynced", "isDeleted", "category", "scheduledOrCreatedAt"));
+                    "isSynced", "isDeleted", "category", "scheduledOrCreatedAt",
+                    "exercise_configs_json"));
             assertColumnsPresent(conn, "sessions", Arrays.asList(
                     "id", "routine_id", "routine_uuid", "session_name", "start_timestamp",
                     "duration_seconds", "is_finished", "uuid", "updatedAt",
@@ -221,6 +226,7 @@ public class RoomMigrationTest {
             // 12b. Verify exact types, NOT NULL flags, and Room default values on v9-v11 columns
             assertColumnSpec(conn, "routines", "category", "TEXT", true, "''");
             assertColumnSpec(conn, "routines", "scheduledOrCreatedAt", "INTEGER", true, "0");
+            assertColumnSpec(conn, "routines", "exercise_configs_json", "TEXT", true, "''");
             assertColumnSpec(conn, "sessions", "category", "TEXT", true, "''");
             assertColumnSpec(conn, "meal_logs", "mealTag", "TEXT", true, "''");
             assertColumnSpec(conn, "meal_groups", "id", "INTEGER", true, null);

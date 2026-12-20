@@ -18,10 +18,13 @@ import androidx.annotation.Nullable;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
+import com.gymcore.app.data.local.AppDatabase;
+import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.export.ReportExportManager;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.share.ShareLinkCodec;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -38,6 +41,7 @@ import java.util.concurrent.Executors;
 public class ShareActionBottomSheet extends BottomSheetDialogFragment {
 
     private static final String ARG_TOKEN = "arg_token";
+    private static final String ARG_ROUTINE_ID = "arg_routine_id";
     private static final String ARG_SUBTITLE = "arg_subtitle";
     private static final String ARG_HAS_GOALS = "arg_has_goals";
     private static final String ARG_GOAL_CAL = "arg_goal_cal";
@@ -50,6 +54,7 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private ShareLinkCodec.SharePayload payload;
+    private long routineId = -1L;
     @Nullable
     private NutritionGoals nutritionGoals;
     @Nullable
@@ -69,9 +74,28 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
             @Nullable NutritionGoals goals,
             @Nullable List<AnalyticsData.SessionVolume> volumes
     ) {
+        return newInstanceForRoutine(-1L, payload, subtitle, goals, volumes);
+    }
+
+    public static ShareActionBottomSheet newInstanceForRoutine(
+            long routineId,
+            @NonNull ShareLinkCodec.SharePayload payload,
+            @NonNull String subtitle
+    ) {
+        return newInstanceForRoutine(routineId, payload, subtitle, null, null);
+    }
+
+    private static ShareActionBottomSheet newInstanceForRoutine(
+            long routineId,
+            @NonNull ShareLinkCodec.SharePayload payload,
+            @NonNull String subtitle,
+            @Nullable NutritionGoals goals,
+            @Nullable List<AnalyticsData.SessionVolume> volumes
+    ) {
         ShareActionBottomSheet sheet = new ShareActionBottomSheet();
         Bundle args = new Bundle();
         args.putString(ARG_TOKEN, ShareLinkCodec.encodeToToken(payload));
+        args.putLong(ARG_ROUTINE_ID, routineId);
         args.putString(ARG_SUBTITLE, subtitle);
         if (goals != null) {
             args.putBoolean(ARG_HAS_GOALS, true);
@@ -100,6 +124,14 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        View root = getView();
+        View inner = root != null ? root.findViewById(R.id.layoutShareActionInner) : null;
+        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
+    }
+
+    @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
@@ -108,6 +140,7 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
 
         Bundle args = getArguments();
         String token = args == null ? null : args.getString(ARG_TOKEN);
+        routineId = args == null ? -1L : args.getLong(ARG_ROUTINE_ID, -1L);
         if (token == null || token.isEmpty()) {
             dismiss();
             return;
@@ -155,29 +188,59 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
         btnDownloadExcel.setOnClickListener(v -> runExport(false, true));
     }
 
-    private void sendInteractiveLink() {
-        Context context = requireContext();
-        boolean english = LocaleHelper.isEnglish(context);
-        String message = ShareLinkCodec.buildReadableShareMessage(payload, english);
+    @NonNull
+    private ShareLinkCodec.SharePayload resolveFreshPayload(@NonNull Context appContext) {
+        if (routineId > 0L) {
+            try {
+                RoutineEntity fresh = AppDatabase.getInstance(appContext).routineDao().getById(routineId);
+                if (fresh != null && !fresh.isDeleted) {
+                    return ShareLinkCodec.SharePayload.fromRoutineEntity(fresh);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return payload;
+    }
 
-        Intent sendIntent = new Intent(Intent.ACTION_SEND);
-        sendIntent.setType("text/plain");
-        sendIntent.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_sheet_title));
-        sendIntent.putExtra(Intent.EXTRA_TEXT, message);
-        startActivity(Intent.createChooser(sendIntent, getString(R.string.share_chooser_link)));
-        dismiss();
+    private void sendInteractiveLink() {
+        Context appContext = requireContext().getApplicationContext();
+        boolean english = LocaleHelper.isEnglish(appContext);
+        setBusy(true);
+        EXPORT_EXECUTOR.execute(() -> {
+            ShareLinkCodec.SharePayload freshPayload = resolveFreshPayload(appContext);
+            String message = ShareLinkCodec.buildReadableShareMessage(freshPayload, english);
+            mainHandler.post(() -> {
+                if (!isAdded()) return;
+                setBusy(false);
+                Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                sendIntent.setType("text/plain");
+                sendIntent.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_sheet_title));
+                sendIntent.putExtra(Intent.EXTRA_TEXT, message);
+                startActivity(Intent.createChooser(sendIntent, getString(R.string.share_chooser_link)));
+                dismiss();
+            });
+        });
     }
 
     private void copyInteractiveLink() {
-        Context context = requireContext();
-        String webUrl = ShareLinkCodec.buildWebUrl(payload);
-        ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("Gym Core Share Link", webUrl));
-        }
-        UiHelper.vibrateSuccess(context);
-        UiHelper.showToast(context, getString(R.string.share_link_copied_toast));
-        dismiss();
+        Context appContext = requireContext().getApplicationContext();
+        setBusy(true);
+        EXPORT_EXECUTOR.execute(() -> {
+            ShareLinkCodec.SharePayload freshPayload = resolveFreshPayload(appContext);
+            String webUrl = ShareLinkCodec.buildWebUrl(freshPayload);
+            mainHandler.post(() -> {
+                if (!isAdded()) return;
+                setBusy(false);
+                Context context = requireContext();
+                ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Gym Core Share Link", webUrl));
+                }
+                UiHelper.vibrateSuccess(context);
+                UiHelper.showToast(context, getString(R.string.share_link_copied_toast));
+                dismiss();
+            });
+        });
     }
 
     private void runExport(boolean isPdf, boolean saveToDownloadsOnly) {
@@ -187,11 +250,12 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
 
         EXPORT_EXECUTOR.execute(() -> {
             try {
+                ShareLinkCodec.SharePayload freshPayload = resolveFreshPayload(appContext);
                 File file = isPdf
                         ? ReportExportManager.exportPayloadToPdf(
-                                appContext, payload, nutritionGoals, sessionVolumes, english)
+                                appContext, freshPayload, nutritionGoals, sessionVolumes, english)
                         : ReportExportManager.exportPayloadToXlsx(
-                                appContext, payload, nutritionGoals, sessionVolumes, english);
+                                appContext, freshPayload, nutritionGoals, sessionVolumes, english);
                 String mime = isPdf ? ReportExportManager.MIME_PDF : ReportExportManager.MIME_XLSX;
 
                 if (saveToDownloadsOnly) {

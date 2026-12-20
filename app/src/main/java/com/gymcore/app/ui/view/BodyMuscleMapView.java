@@ -2,12 +2,16 @@ package com.gymcore.app.ui.view;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Region;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
@@ -23,17 +27,17 @@ import com.gymcore.app.R;
 import com.gymcore.app.models.MuscleGroup;
 import com.gymcore.app.utils.UiHelper;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Custom hardware-accelerated anatomical vector map (Front &amp; Back silhouettes side-by-side)
- * shaded proportionally by effective working sets for all 15 canonical {@link MuscleGroup}s.
- *
- * Designed in Gym Core's clean monochromatic identity with semantic accent heat shading,
- * supporting both Light and Dark themes and direct tap hit-testing per muscle region.
+ * Hardware-accelerated organic anatomical vector map (Front &amp; Back athletic silhouettes)
+ * built with smooth cubic Bézier curves ({@link Path#cubicTo}), subtle volumetric shading,
+ * and heat coloring proportional to effective working sets across all 15 {@link MuscleGroup}s.
  */
 public class BodyMuscleMapView extends View {
 
@@ -41,21 +45,26 @@ public class BodyMuscleMapView extends View {
         void onMuscleSelected(@NonNull MuscleGroup muscleGroup);
     }
 
-    private static final float SCENE_WIDTH = 360f;
-    private static final float SCENE_HEIGHT = 276f;
-    private static final float FRONT_CX = 95f;
-    private static final float BACK_CX = 265f;
+    private static final float SCENE_WIDTH = 380f;
+    private static final float SCENE_HEIGHT = 292f;
+    private static final float FRONT_CX = 98f;
+    private static final float BACK_CX = 282f;
+    private static final String ASSET_FRONT_MAP = "exercises_media/muscle_map_front.webp";
+    private static final String ASSET_BACK_MAP = "exercises_media/muscle_map_back.webp";
 
     private static final class MuscleZone {
         final MuscleGroup group;
+        final boolean isFront;
         final Path basePath;
         final Path transformedPath = new Path();
         final Region hitRegion = new Region();
         final float baseCenterX;
         final float baseCenterY;
 
-        MuscleZone(@NonNull MuscleGroup group, @NonNull Path basePath, float cx, float cy) {
+        MuscleZone(@NonNull MuscleGroup group, boolean isFront,
+                   @NonNull Path basePath, float cx, float cy) {
             this.group = group;
+            this.isFront = isFront;
             this.basePath = basePath;
             this.baseCenterX = cx;
             this.baseCenterY = cy;
@@ -63,10 +72,21 @@ public class BodyMuscleMapView extends View {
     }
 
     private final List<MuscleZone> zones = new ArrayList<>();
-    private final List<Path> silhouetteBasePaths = new ArrayList<>();
-    private final List<Path> silhouetteTransformedPaths = new ArrayList<>();
+    private final List<Path> frontSilhouetteBasePaths = new ArrayList<>();
+    private final List<Path> frontSilhouetteTransformedPaths = new ArrayList<>();
+    private final List<Path> backSilhouetteBasePaths = new ArrayList<>();
+    private final List<Path> backSilhouetteTransformedPaths = new ArrayList<>();
     private final List<Path> detailBaseLines = new ArrayList<>();
     private final List<Path> detailTransformedLines = new ArrayList<>();
+
+    @Nullable
+    private Bitmap frontBaseBitmap;
+    @Nullable
+    private Bitmap backBaseBitmap;
+    private boolean baseBitmapsChecked = false;
+    private final RectF frontImageBounds = new RectF();
+    private final RectF backImageBounds = new RectF();
+    private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
     private final Map<MuscleGroup, Double> effectiveSets = new EnumMap<>(MuscleGroup.class);
     private double maxEffectiveSets = 0.0;
@@ -82,6 +102,7 @@ public class BodyMuscleMapView extends View {
     private final Paint silhouetteFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint silhouetteStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint zoneFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint zoneHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint zoneStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectedStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint detailLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -126,19 +147,21 @@ public class BodyMuscleMapView extends View {
         colorAccentHigh = ContextCompat.getColor(context, R.color.accent_nutrition);
 
         silhouetteFillPaint.setStyle(Paint.Style.FILL);
-        silhouetteFillPaint.setColor(ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.35f));
+        silhouetteFillPaint.setColor(ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.30f));
 
         silhouetteStrokePaint.setStyle(Paint.Style.STROKE);
         silhouetteStrokePaint.setStrokeCap(Paint.Cap.ROUND);
         silhouetteStrokePaint.setStrokeJoin(Paint.Join.ROUND);
-        silhouetteStrokePaint.setColor(ColorUtils.blendARGB(colorBorderSubtle, colorTextMuted, 0.45f));
+        silhouetteStrokePaint.setColor(ColorUtils.blendARGB(colorBorderSubtle, colorTextMuted, 0.50f));
 
         zoneFillPaint.setStyle(Paint.Style.FILL);
+
+        zoneHighlightPaint.setStyle(Paint.Style.FILL);
 
         zoneStrokePaint.setStyle(Paint.Style.STROKE);
         zoneStrokePaint.setStrokeCap(Paint.Cap.ROUND);
         zoneStrokePaint.setStrokeJoin(Paint.Join.ROUND);
-        zoneStrokePaint.setColor(ColorUtils.setAlphaComponent(colorTextMuted, 110));
+        zoneStrokePaint.setColor(ColorUtils.setAlphaComponent(colorTextMuted, 105));
 
         selectedStrokePaint.setStyle(Paint.Style.STROKE);
         selectedStrokePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -147,7 +170,7 @@ public class BodyMuscleMapView extends View {
 
         detailLinePaint.setStyle(Paint.Style.STROKE);
         detailLinePaint.setStrokeCap(Paint.Cap.ROUND);
-        detailLinePaint.setColor(ColorUtils.setAlphaComponent(colorTextPrimary, 45));
+        detailLinePaint.setColor(ColorUtils.setAlphaComponent(colorTextPrimary, 42));
 
         labelPaint.setTextAlign(Paint.Align.CENTER);
         labelPaint.setColor(colorTextMuted);
@@ -159,7 +182,26 @@ public class BodyMuscleMapView extends View {
         swatchPaint.setStyle(Paint.Style.FILL);
 
         buildGeometry();
+        loadOptionalBaseBitmaps(context);
         setClickable(true);
+    }
+
+    private void loadOptionalBaseBitmaps(@NonNull Context context) {
+        if (baseBitmapsChecked) {
+            return;
+        }
+        baseBitmapsChecked = true;
+        frontBaseBitmap = tryDecodeAssetBitmap(context, ASSET_FRONT_MAP);
+        backBaseBitmap = tryDecodeAssetBitmap(context, ASSET_BACK_MAP);
+    }
+
+    @Nullable
+    private static Bitmap tryDecodeAssetBitmap(@NonNull Context context, @NonNull String assetPath) {
+        try (InputStream is = context.getAssets().open(assetPath)) {
+            return BitmapFactory.decodeStream(is);
+        } catch (IOException | SecurityException ignored) {
+            return null;
+        }
     }
 
     public void setOnMuscleSelectedListener(@Nullable OnMuscleSelectedListener listener) {
@@ -228,19 +270,42 @@ public class BodyMuscleMapView extends View {
         sceneMatrix.postTranslate(dx, dy);
         sceneBounds.set(dx, dy, dx + SCENE_WIDTH * scale, dy + SCENE_HEIGHT * scale);
 
-        silhouetteStrokePaint.setStrokeWidth(Math.max(1.2f, 1.35f * scale));
-        zoneStrokePaint.setStrokeWidth(Math.max(0.9f, 0.95f * scale));
+        int topTone = ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.16f);
+        int bottomTone = ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.44f);
+        silhouetteFillPaint.setShader(new LinearGradient(
+                0f, sceneBounds.top, 0f, sceneBounds.bottom,
+                topTone, bottomTone, Shader.TileMode.CLAMP));
+
+        zoneHighlightPaint.setShader(new LinearGradient(
+                0f, sceneBounds.top, 0f, sceneBounds.bottom,
+                ColorUtils.setAlphaComponent(0xFFFFFFFF, 26),
+                ColorUtils.setAlphaComponent(0xFF000000, 18),
+                Shader.TileMode.CLAMP));
+
+        silhouetteStrokePaint.setStrokeWidth(Math.max(1.1f, 1.3f * scale));
+        zoneStrokePaint.setStrokeWidth(Math.max(0.85f, 0.9f * scale));
         selectedStrokePaint.setStrokeWidth(Math.max(2.0f, 2.2f * scale));
         detailLinePaint.setStrokeWidth(Math.max(0.8f, 0.85f * scale));
         labelPaint.setTextSize(10.5f * scale);
         legendPaint.setTextSize(9.5f * scale);
 
         Region clip = new Region(0, 0, w, h);
-        silhouetteTransformedPaths.clear();
-        for (Path base : silhouetteBasePaths) {
+        frontImageBounds.set(FRONT_CX - 56f, 22f, FRONT_CX + 56f, 260f);
+        sceneMatrix.mapRect(frontImageBounds);
+        backImageBounds.set(BACK_CX - 56f, 22f, BACK_CX + 56f, 260f);
+        sceneMatrix.mapRect(backImageBounds);
+
+        frontSilhouetteTransformedPaths.clear();
+        for (Path base : frontSilhouetteBasePaths) {
             Path p = new Path();
             base.transform(sceneMatrix, p);
-            silhouetteTransformedPaths.add(p);
+            frontSilhouetteTransformedPaths.add(p);
+        }
+        backSilhouetteTransformedPaths.clear();
+        for (Path base : backSilhouetteBasePaths) {
+            Path p = new Path();
+            base.transform(sceneMatrix, p);
+            backSilhouetteTransformedPaths.add(p);
         }
         detailTransformedLines.clear();
         for (Path base : detailBaseLines) {
@@ -261,30 +326,50 @@ public class BodyMuscleMapView extends View {
             return;
         }
 
-        // Front & Back titles
-        drawSceneText(canvas, getContext().getString(R.string.muscle_map_front), FRONT_CX, 15f, labelPaint);
-        drawSceneText(canvas, getContext().getString(R.string.muscle_map_back), BACK_CX, 15f, labelPaint);
+        drawSceneText(canvas, getContext().getString(R.string.muscle_map_front), FRONT_CX, 16f, labelPaint);
+        drawSceneText(canvas, getContext().getString(R.string.muscle_map_back), BACK_CX, 16f, labelPaint);
 
-        // 1. Base anatomical body silhouettes (head, neck, joints, torso shell, hands, feet)
-        for (Path p : silhouetteTransformedPaths) {
-            canvas.drawPath(p, silhouetteFillPaint);
-            canvas.drawPath(p, silhouetteStrokePaint);
+        if (frontBaseBitmap != null && !frontBaseBitmap.isRecycled()) {
+            canvas.drawBitmap(frontBaseBitmap, null, frontImageBounds, bitmapPaint);
+        } else {
+            for (Path p : frontSilhouetteTransformedPaths) {
+                canvas.drawPath(p, silhouetteFillPaint);
+                canvas.drawPath(p, silhouetteStrokePaint);
+            }
         }
 
-        // 2. Heat-colored muscle zones
+        if (backBaseBitmap != null && !backBaseBitmap.isRecycled()) {
+            canvas.drawBitmap(backBaseBitmap, null, backImageBounds, bitmapPaint);
+        } else {
+            for (Path p : backSilhouetteTransformedPaths) {
+                canvas.drawPath(p, silhouetteFillPaint);
+                canvas.drawPath(p, silhouetteStrokePaint);
+            }
+        }
+
         for (MuscleZone zone : zones) {
             double sets = getEffectiveSets(zone.group);
-            zoneFillPaint.setColor(computeFillColor(sets));
+            boolean hasBaseBitmap = zone.isFront
+                    ? (frontBaseBitmap != null && !frontBaseBitmap.isRecycled())
+                    : (backBaseBitmap != null && !backBaseBitmap.isRecycled());
+            int fillColor = computeFillColor(sets);
+            if (hasBaseBitmap) {
+                fillColor = sets > 0.0
+                        ? ColorUtils.setAlphaComponent(fillColor, 175)
+                        : ColorUtils.setAlphaComponent(fillColor, 28);
+            }
+            zoneFillPaint.setColor(fillColor);
             canvas.drawPath(zone.transformedPath, zoneFillPaint);
+            if (sets > 0.0) {
+                canvas.drawPath(zone.transformedPath, zoneHighlightPaint);
+            }
             canvas.drawPath(zone.transformedPath, zoneStrokePaint);
         }
 
-        // 3. Subtle anatomical detail lines (abs midline / ribs / spine line)
         for (Path line : detailTransformedLines) {
             canvas.drawPath(line, detailLinePaint);
         }
 
-        // 4. Crisp highlight outline on selected muscle group
         if (selectedMuscle != null) {
             for (MuscleZone zone : zones) {
                 if (zone.group == selectedMuscle) {
@@ -293,7 +378,6 @@ public class BodyMuscleMapView extends View {
             }
         }
 
-        // 5. Compact bottom intensity legend
         drawIntensityLegend(canvas);
     }
 
@@ -306,9 +390,9 @@ public class BodyMuscleMapView extends View {
     }
 
     private void drawIntensityLegend(@NonNull Canvas canvas) {
-        float yTop = 258f;
+        float yTop = 272f;
         float boxSize = 9f;
-        float startX = 62f;
+        float startX = 64f;
 
         String lowLabel = getContext().getString(R.string.muscle_map_legend_low);
         String highLabel = getContext().getString(R.string.muscle_map_legend_high);
@@ -323,7 +407,7 @@ public class BodyMuscleMapView extends View {
             swatchPaint.setColor(colorForRatio(lvl));
             r.set(x, yTop, x + boxSize + 6f, yTop + boxSize);
             sceneMatrix.mapRect(r);
-            float rad = r.height() * 0.3f;
+            float rad = r.height() * 0.35f;
             canvas.drawRoundRect(r, rad, rad, swatchPaint);
             canvas.drawRoundRect(r, rad, rad, zoneStrokePaint);
             x += boxSize + 10f;
@@ -332,7 +416,6 @@ public class BodyMuscleMapView extends View {
         legendPaint.setTextAlign(Paint.Align.LEFT);
         drawSceneText(canvas, highLabel, x + 2f, yTop + 8f, legendPaint);
 
-        // Tap prompt on right side
         legendPaint.setTextAlign(Paint.Align.RIGHT);
         drawSceneText(canvas, getContext().getString(R.string.muscle_map_tap_hint),
                 SCENE_WIDTH - 14f, yTop + 8f, legendPaint);
@@ -353,7 +436,7 @@ public class BodyMuscleMapView extends View {
 
     private int colorForRatio(float ratio) {
         if (ratio <= 0.01f) {
-            return ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.18f);
+            return ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.16f);
         }
         if (ratio < 0.65f) {
             float t = ratio / 0.65f;
@@ -406,14 +489,12 @@ public class BodyMuscleMapView extends View {
     private MuscleGroup findMuscleAt(float x, float y) {
         int ix = Math.round(x);
         int iy = Math.round(y);
-        // Check direct hit in reverse draw order so smaller front zones (e.g. adductors/delts) win cleanly
         for (int i = zones.size() - 1; i >= 0; i--) {
             MuscleZone zone = zones.get(i);
             if (zone.hitRegion.contains(ix, iy)) {
                 return zone.group;
             }
         }
-        // Fallback: nearest centroid within 22dp so narrow muscles remain effortless to tap
         float maxDistPx = 22f * getResources().getDisplayMetrics().density;
         float bestDistSq = maxDistPx * maxDistPx;
         MuscleGroup best = null;
@@ -432,311 +513,263 @@ public class BodyMuscleMapView extends View {
         return best;
     }
 
-    // ======================== ANATOMICAL VECTOR GEOMETRY ========================
-
     private void buildGeometry() {
         zones.clear();
-        silhouetteBasePaths.clear();
+        frontSilhouetteBasePaths.clear();
+        backSilhouetteBasePaths.clear();
         detailBaseLines.clear();
 
-        addBaseSilhouette(FRONT_CX);
-        addBaseSilhouette(BACK_CX);
+        addOrganicSilhouette(FRONT_CX, true);
+        addOrganicSilhouette(BACK_CX, false);
 
         buildFrontZones(FRONT_CX);
         buildBackZones(BACK_CX);
     }
 
-    private void addBaseSilhouette(float cx) {
-        // Head
+    private void addOrganicSilhouette(float cx, boolean isFront) {
+        List<Path> target = isFront ? frontSilhouetteBasePaths : backSilhouetteBasePaths;
+
         Path head = new Path();
-        head.addOval(cx - 11.5f, 24f, cx + 11.5f, 50f, Path.Direction.CW);
-        silhouetteBasePaths.add(head);
+        head.moveTo(cx, 23.5f);
+        head.cubicTo(cx + 9.5f, 23.5f, cx + 11.5f, 31.5f, cx + 10.6f, 38.8f);
+        head.cubicTo(cx + 9.8f, 46.2f, cx + 5.6f, 51.2f, cx, 51.8f);
+        head.cubicTo(cx - 5.6f, 51.2f, cx - 9.8f, 46.2f, cx - 10.6f, 38.8f);
+        head.cubicTo(cx - 11.5f, 31.5f, cx - 9.5f, 23.5f, cx, 23.5f);
+        head.close();
+        target.add(head);
 
-        // Neck & upper collar
-        Path neck = poly(
-                cx - 6f, 49f,
-                cx + 6f, 49f,
-                cx + 11f, 62f,
-                cx - 11f, 62f
-        );
-        silhouetteBasePaths.add(neck);
+        // Unified athletic body silhouette (neck -> traps -> delts -> arms -> waist -> hips -> legs)
+        Path body = new Path();
+        body.moveTo(cx - 5.8f, 50f);
+        body.cubicTo(cx - 6.8f, 56.5f, cx - 14f, 58.5f, cx - 25.5f, 63f);
+        body.cubicTo(cx - 35f, 66f, cx - 40.5f, 73f, cx - 41f, 84f);
+        body.cubicTo(cx - 42.5f, 96f, cx - 44f, 108f, cx - 46f, 118f);
+        body.cubicTo(cx - 49.5f, 127f, cx - 50.5f, 137f, cx - 48f, 144f);
+        body.cubicTo(cx - 53.5f, 146f, cx - 55f, 155f, cx - 52.5f, 161f);
+        body.cubicTo(cx - 49.5f, 163.5f, cx - 45f, 161f, cx - 43.5f, 154f);
+        body.cubicTo(cx - 42f, 145f, cx - 39f, 131f, cx - 35.5f, 116f);
+        body.cubicTo(cx - 33f, 106f, cx - 30.5f, 95f, cx - 27f, 88f);
+        body.cubicTo(cx - 24f, 98f, cx - 20f, 115f, cx - 18.5f, 131f);
+        body.cubicTo(cx - 22f, 142f, cx - 25f, 156f, cx - 24.5f, 172f);
+        body.cubicTo(cx - 23.5f, 184f, cx - 20f, 194f, cx - 18.5f, 202f);
+        body.cubicTo(cx - 20.5f, 212f, cx - 19.5f, 226f, cx - 16f, 240f);
+        body.cubicTo(cx - 21f, 249f, cx - 21.5f, 257f, cx - 16.5f, 258.5f);
+        body.cubicTo(cx - 10.5f, 259.5f, cx - 6f, 256f, cx - 5.5f, 244f);
+        body.cubicTo(cx - 5f, 226f, cx - 5f, 211f, cx - 5.8f, 198f);
+        body.cubicTo(cx - 5f, 183f, cx - 3f, 168f, cx - 1.5f, 155f);
+        body.cubicTo(cx - 0.5f, 153f, cx + 0.5f, 153f, cx + 1.5f, 155f);
+        body.cubicTo(cx + 3f, 168f, cx + 5f, 183f, cx + 5.8f, 198f);
+        body.cubicTo(cx + 5f, 211f, cx + 5f, 226f, cx + 5.5f, 244f);
+        body.cubicTo(cx + 6f, 256f, cx + 10.5f, 259.5f, cx + 16.5f, 258.5f);
+        body.cubicTo(cx + 21.5f, 257f, cx + 21f, 249f, cx + 16f, 240f);
+        body.cubicTo(cx + 19.5f, 226f, cx + 20.5f, 212f, cx + 18.5f, 202f);
+        body.cubicTo(cx + 20f, 194f, cx + 23.5f, 184f, cx + 24.5f, 172f);
+        body.cubicTo(cx + 25f, 156f, cx + 22f, 142f, cx + 18.5f, 131f);
+        body.cubicTo(cx + 20f, 115f, cx + 24f, 98f, cx + 27f, 88f);
+        body.cubicTo(cx + 30.5f, 95f, cx + 33f, 106f, cx + 35.5f, 116f);
+        body.cubicTo(cx + 39f, 131f, cx + 42f, 145f, cx + 43.5f, 154f);
+        body.cubicTo(cx + 45f, 161f, cx + 49.5f, 163.5f, cx + 52.5f, 161f);
+        body.cubicTo(cx + 55f, 155f, cx + 53.5f, 146f, cx + 48f, 144f);
+        body.cubicTo(cx + 50.5f, 137f, cx + 49.5f, 127f, cx + 46f, 118f);
+        body.cubicTo(cx + 44f, 108f, cx + 42.5f, 96f, cx + 41f, 84f);
+        body.cubicTo(cx + 40.5f, 73f, cx + 35f, 66f, cx + 25.5f, 63f);
+        body.cubicTo(cx + 14f, 58.5f, cx + 6.8f, 56.5f, cx + 5.8f, 50f);
+        body.close();
+        target.add(body);
 
-        // Full torso base shell (fills tiny seams cleanly)
-        Path torso = poly(
-                cx - 25f, 62f,
-                cx + 25f, 62f,
-                cx + 21f, 102f,
-                cx + 18f, 132f,
-                cx + 22f, 146f,
-                cx - 22f, 146f,
-                cx - 18f, 132f,
-                cx - 21f, 102f
-        );
-        silhouetteBasePaths.add(torso);
-
-        // Symmetric arms/hands/knees/feet base silhouette
-        for (int s : new int[]{-1, 1}) {
-            // Hand
-            Path hand = poly(
-                    cx + s * 44f, 140f,
-                    cx + s * 51f, 142f,
-                    cx + s * 53f, 155f,
-                    cx + s * 46f, 156f,
-                    cx + s * 43f, 148f
-            );
-            silhouetteBasePaths.add(hand);
-
-            // Knee cap / joint bridge
-            Path knee = poly(
-                    cx + s * 6f, 184f,
-                    cx + s * 17.5f, 184f,
-                    cx + s * 16.5f, 194f,
-                    cx + s * 6.5f, 194f
-            );
-            silhouetteBasePaths.add(knee);
-
-            // Ankle & foot
-            Path foot = poly(
-                    cx + s * 7.5f, 227f,
-                    cx + s * 15f, 227f,
-                    cx + s * 18.5f, 240f,
-                    cx + s * 17f, 243f,
-                    cx + s * 6f, 243f,
-                    cx + s * 6.5f, 236f
-            );
-            silhouetteBasePaths.add(foot);
+        if (isFront) {
+            Path clavicles = new Path();
+            clavicles.moveTo(cx - 2f, 63f);
+            clavicles.quadTo(cx - 12f, 61.5f, cx - 22f, 64.5f);
+            clavicles.moveTo(cx + 2f, 63f);
+            clavicles.quadTo(cx + 12f, 61.5f, cx + 22f, 64.5f);
+            detailBaseLines.add(clavicles);
         }
     }
 
     private void buildFrontZones(float cx) {
-        // ABS / CORE (center abdomen + obliques)
-        Path abs = poly(
-                cx - 15.5f, 90f,
-                cx + 15.5f, 90f,
-                cx + 17f, 114f,
-                cx + 13.5f, 135f,
-                cx, 142f,
-                cx - 13.5f, 135f,
-                cx - 17f, 114f
-        );
-        zones.add(new MuscleZone(MuscleGroup.ABS_CORE, abs, cx, 114f));
+        Path abs = new Path();
+        abs.moveTo(cx - 14.5f, 92f);
+        abs.cubicTo(cx - 7f, 94.5f, cx + 7f, 94.5f, cx + 14.5f, 92f);
+        abs.cubicTo(cx + 18.5f, 106f, cx + 17.5f, 124f, cx + 14f, 139f);
+        abs.cubicTo(cx + 9f, 146f, cx + 3f, 149.5f, cx, 150f);
+        abs.cubicTo(cx - 3f, 149.5f, cx - 9f, 146f, cx - 14f, 139f);
+        abs.cubicTo(cx - 17.5f, 124f, cx - 18.5f, 106f, cx - 14.5f, 92f);
+        abs.close();
+        zones.add(new MuscleZone(MuscleGroup.ABS_CORE, true, abs, cx, 118f));
 
-        // Subtle abs midline & horizontal divisions
-        Path midline = new Path();
-        midline.moveTo(cx, 91f);
-        midline.lineTo(cx, 135f);
-        midline.moveTo(cx - 10f, 102f);
-        midline.lineTo(cx + 10f, 102f);
-        midline.moveTo(cx - 9.5f, 114f);
-        midline.lineTo(cx + 9.5f, 114f);
-        midline.moveTo(cx - 8f, 125f);
-        midline.lineTo(cx + 8f, 125f);
-        detailBaseLines.add(midline);
+        Path absLines = new Path();
+        absLines.moveTo(cx, 95f);
+        absLines.lineTo(cx, 144f);
+        absLines.moveTo(cx - 9f, 104f);
+        absLines.quadTo(cx, 106f, cx + 9f, 104f);
+        absLines.moveTo(cx - 8.5f, 116f);
+        absLines.quadTo(cx, 118f, cx + 8.5f, 116f);
+        absLines.moveTo(cx - 7f, 128f);
+        absLines.quadTo(cx, 130f, cx + 7f, 128f);
+        detailBaseLines.add(absLines);
 
         for (int s : new int[]{-1, 1}) {
-            // CHEST (pectoralis major)
-            Path pec = poly(
-                    cx + s * 1.5f, 65f,
-                    cx + s * 22.5f, 65f,
-                    cx + s * 25f, 77f,
-                    cx + s * 20f, 89f,
-                    cx + s * 2f, 88f
-            );
-            zones.add(new MuscleZone(MuscleGroup.CHEST, pec, cx + s * 13f, 77f));
+            Path pec = new Path();
+            pec.moveTo(cx + s * 1.5f, 67f);
+            pec.cubicTo(cx + s * 10f, 64.5f, cx + s * 20f, 66f, cx + s * 24f, 70f);
+            pec.cubicTo(cx + s * 26.5f, 77f, cx + s * 25.5f, 86f, cx + s * 18.5f, 91f);
+            pec.cubicTo(cx + s * 10f, 93.5f, cx + s * 3f, 92f, cx + s * 1.5f, 87f);
+            pec.close();
+            zones.add(new MuscleZone(MuscleGroup.CHEST, true, pec, cx + s * 13f, 79f));
 
-            // FRONT DELTS (anterior deltoid)
-            Path frontDelt = poly(
-                    cx + s * 21.5f, 61.5f,
-                    cx + s * 31.5f, 64f,
-                    cx + s * 32.5f, 77f,
-                    cx + s * 24.5f, 82f,
-                    cx + s * 21.5f, 71f
-            );
-            zones.add(new MuscleZone(MuscleGroup.FRONT_DELTS, frontDelt, cx + s * 26.5f, 72f));
+            Path frontDelt = new Path();
+            frontDelt.moveTo(cx + s * 22f, 63f);
+            frontDelt.cubicTo(cx + s * 29f, 63.5f, cx + s * 33f, 68f, cx + s * 33f, 76f);
+            frontDelt.cubicTo(cx + s * 32.5f, 82f, cx + s * 27.5f, 86f, cx + s * 24.5f, 84f);
+            frontDelt.cubicTo(cx + s * 23f, 76f, cx + s * 22f, 69f, cx + s * 22f, 63f);
+            frontDelt.close();
+            zones.add(new MuscleZone(MuscleGroup.FRONT_DELTS, true, frontDelt, cx + s * 27.5f, 74f));
 
-            // SIDE DELTS (outer deltoid cap)
-            Path sideDelt = poly(
-                    cx + s * 31f, 64f,
-                    cx + s * 37.5f, 70f,
-                    cx + s * 39f, 82f,
-                    cx + s * 32.5f, 85f,
-                    cx + s * 31f, 76f
-            );
-            zones.add(new MuscleZone(MuscleGroup.SIDE_DELTS, sideDelt, cx + s * 35f, 75f));
+            Path sideDelt = new Path();
+            sideDelt.moveTo(cx + s * 31.5f, 65f);
+            sideDelt.cubicTo(cx + s * 37.5f, 67f, cx + s * 40.5f, 74f, cx + s * 39.5f, 83f);
+            sideDelt.cubicTo(cx + s * 38.5f, 87.5f, cx + s * 34f, 89f, cx + s * 32.5f, 86f);
+            sideDelt.cubicTo(cx + s * 32.5f, 78f, cx + s * 32f, 71f, cx + s * 31.5f, 65f);
+            sideDelt.close();
+            zones.add(new MuscleZone(MuscleGroup.SIDE_DELTS, true, sideDelt, cx + s * 36f, 77f));
 
-            // BICEPS (front upper arm)
-            Path bicep = poly(
-                    cx + s * 27f, 83f,
-                    cx + s * 38.5f, 83.5f,
-                    cx + s * 43f, 108f,
-                    cx + s * 35f, 112f,
-                    cx + s * 29.5f, 99f
-            );
-            zones.add(new MuscleZone(MuscleGroup.BICEPS, bicep, cx + s * 35f, 97f));
+            Path bicep = new Path();
+            bicep.moveTo(cx + s * 28f, 85f);
+            bicep.cubicTo(cx + s * 35f, 85f, cx + s * 40f, 88f, cx + s * 41.5f, 96f);
+            bicep.cubicTo(cx + s * 43f, 105f, cx + s * 42f, 112f, cx + s * 38f, 114.5f);
+            bicep.cubicTo(cx + s * 34.5f, 114f, cx + s * 32f, 106f, cx + s * 29.5f, 96f);
+            bicep.close();
+            zones.add(new MuscleZone(MuscleGroup.BICEPS, true, bicep, cx + s * 36f, 100f));
 
-            // FOREARMS (front forearm)
-            Path forearm = poly(
-                    cx + s * 35.5f, 112f,
-                    cx + s * 43.5f, 109.5f,
-                    cx + s * 50.5f, 140f,
-                    cx + s * 43.5f, 141.5f,
-                    cx + s * 36.5f, 125f
-            );
-            zones.add(new MuscleZone(MuscleGroup.FOREARMS, forearm, cx + s * 42.5f, 126f));
+            Path forearm = new Path();
+            forearm.moveTo(cx + s * 36f, 114.5f);
+            forearm.cubicTo(cx + s * 41f, 112.5f, cx + s * 46f, 115f, cx + s * 48.5f, 125f);
+            forearm.cubicTo(cx + s * 50.5f, 134f, cx + s * 50f, 140f, cx + s * 47.5f, 143.5f);
+            forearm.cubicTo(cx + s * 44.5f, 144f, cx + s * 42f, 139f, cx + s * 39f, 130f);
+            forearm.cubicTo(cx + s * 37f, 123f, cx + s * 35.5f, 118f, cx + s * 36f, 114.5f);
+            forearm.close();
+            zones.add(new MuscleZone(MuscleGroup.FOREARMS, true, forearm, cx + s * 43.5f, 129f));
 
-            // QUADS (anterior thigh sweep)
-            Path quad = poly(
-                    cx + s * 10f, 141f,
-                    cx + s * 22.5f, 143f,
-                    cx + s * 23.5f, 165f,
-                    cx + s * 18.5f, 185f,
-                    cx + s * 6.5f, 185f,
-                    cx + s * 9.5f, 166f
-            );
-            zones.add(new MuscleZone(MuscleGroup.QUADS, quad, cx + s * 15.5f, 164f));
+            Path quad = new Path();
+            quad.moveTo(cx + s * 10.5f, 147f);
+            quad.cubicTo(cx + s * 18f, 146f, cx + s * 23f, 149f, cx + s * 24.5f, 159f);
+            quad.cubicTo(cx + s * 26f, 171f, cx + s * 23.5f, 183f, cx + s * 18.5f, 191f);
+            quad.cubicTo(cx + s * 14f, 192.5f, cx + s * 8.5f, 191.5f, cx + s * 6.5f, 188f);
+            quad.cubicTo(cx + s * 6f, 181f, cx + s * 8.5f, 172f, cx + s * 9.5f, 162f);
+            quad.close();
+            zones.add(new MuscleZone(MuscleGroup.QUADS, true, quad, cx + s * 16f, 169f));
 
-            // ADDUCTORS (inner thigh)
-            Path adductor = poly(
-                    cx + s * 1.8f, 143f,
-                    cx + s * 10.5f, 141.5f,
-                    cx + s * 9.2f, 168f,
-                    cx + s * 6.5f, 181f,
-                    cx + s * 2.5f, 173f
-            );
-            zones.add(new MuscleZone(MuscleGroup.ADDUCTORS, adductor, cx + s * 6.2f, 159f));
+            Path adductor = new Path();
+            adductor.moveTo(cx + s * 1.5f, 151f);
+            adductor.cubicTo(cx + s * 6.5f, 149f, cx + s * 10.5f, 149f, cx + s * 10.5f, 154f);
+            adductor.cubicTo(cx + s * 10f, 166f, cx + s * 8.5f, 177f, cx + s * 6.2f, 184f);
+            adductor.cubicTo(cx + s * 3.5f, 180f, cx + s * 2f, 168f, cx + s * 1.5f, 151f);
+            adductor.close();
+            zones.add(new MuscleZone(MuscleGroup.ADDUCTORS, true, adductor, cx + s * 6f, 165f));
 
-            // CALVES (front lower leg contour)
-            Path calf = poly(
-                    cx + s * 6.8f, 193f,
-                    cx + s * 16.8f, 193f,
-                    cx + s * 18.5f, 209f,
-                    cx + s * 15f, 228f,
-                    cx + s * 7.5f, 228f,
-                    cx + s * 6f, 211f
-            );
-            zones.add(new MuscleZone(MuscleGroup.CALVES, calf, cx + s * 12f, 210f));
+            Path calf = new Path();
+            calf.moveTo(cx + s * 6.5f, 203f);
+            calf.cubicTo(cx + s * 11.5f, 202f, cx + s * 16f, 203f, cx + s * 17.5f, 208f);
+            calf.cubicTo(cx + s * 19.5f, 216f, cx + s * 18.5f, 227f, cx + s * 15.5f, 239.5f);
+            calf.cubicTo(cx + s * 12.5f, 240.5f, cx + s * 9f, 240.5f, cx + s * 7.5f, 239f);
+            calf.cubicTo(cx + s * 5.5f, 226f, cx + s * 5f, 214f, cx + s * 6.5f, 203f);
+            calf.close();
+            zones.add(new MuscleZone(MuscleGroup.CALVES, true, calf, cx + s * 12f, 220f));
         }
     }
 
     private void buildBackZones(float cx) {
-        // UPPER BACK & LATS (trapezius + rhomboids + latissimus dorsi V-taper)
-        Path upperBackLats = poly(
-                cx - 10f, 59f,
-                cx + 10f, 59f,
-                cx + 22f, 65f,
-                cx + 25f, 83f,
-                cx + 19.5f, 108f,
-                cx + 13.5f, 113f,
-                cx, 110f,
-                cx - 13.5f, 113f,
-                cx - 19.5f, 108f,
-                cx - 25f, 83f,
-                cx - 22f, 65f
-        );
-        zones.add(new MuscleZone(MuscleGroup.UPPER_BACK_LATS, upperBackLats, cx, 84f));
+        Path upperBackLats = new Path();
+        upperBackLats.moveTo(cx, 56f);
+        upperBackLats.cubicTo(cx + 8f, 57f, cx + 16f, 61f, cx + 22f, 66f);
+        upperBackLats.cubicTo(cx + 26.5f, 75f, cx + 27f, 88f, cx + 22f, 102f);
+        upperBackLats.cubicTo(cx + 19f, 111f, cx + 14.5f, 116f, cx + 12.5f, 118f);
+        upperBackLats.cubicTo(cx + 6f, 115f, cx + 2f, 113f, cx, 112.5f);
+        upperBackLats.cubicTo(cx - 2f, 113f, cx - 6f, 115f, cx - 12.5f, 118f);
+        upperBackLats.cubicTo(cx - 14.5f, 116f, cx - 19f, 111f, cx - 22f, 102f);
+        upperBackLats.cubicTo(cx - 27f, 88f, cx - 26.5f, 75f, cx - 22f, 66f);
+        upperBackLats.cubicTo(cx - 16f, 61f, cx - 8f, 57f, cx, 56f);
+        upperBackLats.close();
+        zones.add(new MuscleZone(MuscleGroup.UPPER_BACK_LATS, false, upperBackLats, cx, 86f));
 
-        // Spine & scapular contour detail
         Path spine = new Path();
-        spine.moveTo(cx, 61f);
-        spine.lineTo(cx, 130f);
+        spine.moveTo(cx, 60f);
+        spine.lineTo(cx, 136f);
+        spine.moveTo(cx - 14f, 73f);
+        spine.quadTo(cx - 9f, 82f, cx - 11f, 92f);
+        spine.moveTo(cx + 14f, 73f);
+        spine.quadTo(cx + 9f, 82f, cx + 11f, 92f);
         detailBaseLines.add(spine);
 
-        // LOWER BACK (erector spinae / lumbar region)
-        Path lowerBack = poly(
-                cx - 13.5f, 112f,
-                cx, 110f,
-                cx + 13.5f, 112f,
-                cx + 15.5f, 131f,
-                cx, 133f,
-                cx - 15.5f, 131f
-        );
-        zones.add(new MuscleZone(MuscleGroup.LOWER_BACK, lowerBack, cx, 122f));
+        Path lowerBack = new Path();
+        lowerBack.moveTo(cx - 12.5f, 118f);
+        lowerBack.cubicTo(cx - 6f, 114.5f, cx + 6f, 114.5f, cx + 12.5f, 118f);
+        lowerBack.cubicTo(cx + 15.5f, 125f, cx + 16f, 132f, cx + 14f, 137f);
+        lowerBack.cubicTo(cx + 6f, 139f, cx - 6f, 139f, cx - 14f, 137f);
+        lowerBack.cubicTo(cx - 16f, 132f, cx - 15.5f, 125f, cx - 12.5f, 118f);
+        lowerBack.close();
+        zones.add(new MuscleZone(MuscleGroup.LOWER_BACK, false, lowerBack, cx, 127f));
 
         for (int s : new int[]{-1, 1}) {
-            // REAR DELTS (posterior deltoid)
-            Path rearDelt = poly(
-                    cx + s * 20.5f, 62f,
-                    cx + s * 31.5f, 64f,
-                    cx + s * 32.5f, 78f,
-                    cx + s * 24.5f, 82f,
-                    cx + s * 20.5f, 73f
-            );
-            zones.add(new MuscleZone(MuscleGroup.REAR_DELTS, rearDelt, cx + s * 26.5f, 72f));
+            Path rearDelt = new Path();
+            rearDelt.moveTo(cx + s * 21f, 64f);
+            rearDelt.cubicTo(cx + s * 28f, 64f, cx + s * 32.5f, 68f, cx + s * 33f, 76f);
+            rearDelt.cubicTo(cx + s * 32.5f, 82.5f, cx + s * 28f, 86f, cx + s * 24.5f, 84f);
+            rearDelt.cubicTo(cx + s * 22.5f, 77f, cx + s * 21.5f, 70f, cx + s * 21f, 64f);
+            rearDelt.close();
+            zones.add(new MuscleZone(MuscleGroup.REAR_DELTS, false, rearDelt, cx + s * 27f, 74f));
 
-            // SIDE DELTS (outer deltoid edge visible from back)
-            Path sideDelt = poly(
-                    cx + s * 31f, 64f,
-                    cx + s * 37.5f, 70f,
-                    cx + s * 39f, 82f,
-                    cx + s * 32.5f, 85f,
-                    cx + s * 31f, 76f
-            );
-            zones.add(new MuscleZone(MuscleGroup.SIDE_DELTS, sideDelt, cx + s * 35f, 75f));
+            Path sideDelt = new Path();
+            sideDelt.moveTo(cx + s * 31.5f, 65f);
+            sideDelt.cubicTo(cx + s * 37.5f, 67f, cx + s * 40.5f, 74f, cx + s * 39.5f, 83f);
+            sideDelt.cubicTo(cx + s * 38.5f, 87.5f, cx + s * 34f, 89f, cx + s * 32.5f, 86f);
+            sideDelt.cubicTo(cx + s * 32.5f, 78f, cx + s * 32f, 71f, cx + s * 31.5f, 65f);
+            sideDelt.close();
+            zones.add(new MuscleZone(MuscleGroup.SIDE_DELTS, false, sideDelt, cx + s * 36f, 77f));
 
-            // TRICEPS (posterior upper arm)
-            Path tricep = poly(
-                    cx + s * 26.5f, 83f,
-                    cx + s * 38.5f, 83.5f,
-                    cx + s * 43f, 108.5f,
-                    cx + s * 34.5f, 112f,
-                    cx + s * 28.5f, 99f
-            );
-            zones.add(new MuscleZone(MuscleGroup.TRICEPS, tricep, cx + s * 34.5f, 97f));
+            Path tricep = new Path();
+            tricep.moveTo(cx + s * 27f, 85f);
+            tricep.cubicTo(cx + s * 34.5f, 84.5f, cx + s * 40f, 88f, cx + s * 41.5f, 96.5f);
+            tricep.cubicTo(cx + s * 43f, 105f, cx + s * 41.5f, 112f, cx + s * 37.5f, 114.5f);
+            tricep.cubicTo(cx + s * 34f, 113.5f, cx + s * 31f, 105f, cx + s * 28.5f, 95f);
+            tricep.close();
+            zones.add(new MuscleZone(MuscleGroup.TRICEPS, false, tricep, cx + s * 35.5f, 100f));
 
-            // FOREARMS (posterior forearm)
-            Path forearm = poly(
-                    cx + s * 35.5f, 112f,
-                    cx + s * 43.5f, 109.5f,
-                    cx + s * 50.5f, 140f,
-                    cx + s * 43.5f, 141.5f,
-                    cx + s * 36.5f, 125f
-            );
-            zones.add(new MuscleZone(MuscleGroup.FOREARMS, forearm, cx + s * 42.5f, 126f));
+            Path forearm = new Path();
+            forearm.moveTo(cx + s * 36f, 114.5f);
+            forearm.cubicTo(cx + s * 41f, 112.5f, cx + s * 46f, 115f, cx + s * 48.5f, 125f);
+            forearm.cubicTo(cx + s * 50.5f, 134f, cx + s * 50f, 140f, cx + s * 47.5f, 143.5f);
+            forearm.cubicTo(cx + s * 44.5f, 144f, cx + s * 42f, 139f, cx + s * 39f, 130f);
+            forearm.cubicTo(cx + s * 37f, 123f, cx + s * 35.5f, 118f, cx + s * 36f, 114.5f);
+            forearm.close();
+            zones.add(new MuscleZone(MuscleGroup.FOREARMS, false, forearm, cx + s * 43.5f, 129f));
 
-            // GLUTES (gluteus maximus)
-            Path glute = poly(
-                    cx + s * 1.2f, 132f,
-                    cx + s * 18.5f, 131.5f,
-                    cx + s * 23f, 144f,
-                    cx + s * 21f, 156f,
-                    cx + s * 8f, 157f,
-                    cx + s * 1.2f, 152f
-            );
-            zones.add(new MuscleZone(MuscleGroup.GLUTES, glute, cx + s * 12f, 144f));
+            Path glute = new Path();
+            glute.moveTo(cx + s * 1f, 138f);
+            glute.cubicTo(cx + s * 8f, 136f, cx + s * 16f, 136.5f, cx + s * 20.5f, 141f);
+            glute.cubicTo(cx + s * 24.5f, 148f, cx + s * 24.5f, 158f, cx + s * 20f, 163.5f);
+            glute.cubicTo(cx + s * 13f, 166.5f, cx + s * 4.5f, 165f, cx + s * 1f, 158f);
+            glute.close();
+            zones.add(new MuscleZone(MuscleGroup.GLUTES, false, glute, cx + s * 12.5f, 151f));
 
-            // HAMSTRINGS (posterior thigh)
-            Path ham = poly(
-                    cx + s * 4f, 156.5f,
-                    cx + s * 21.5f, 156f,
-                    cx + s * 21f, 173f,
-                    cx + s * 17.5f, 185.5f,
-                    cx + s * 6f, 185.5f,
-                    cx + s * 4.5f, 171f
-            );
-            zones.add(new MuscleZone(MuscleGroup.HAMSTRINGS, ham, cx + s * 12.5f, 171f));
+            Path ham = new Path();
+            ham.moveTo(cx + s * 4f, 163f);
+            ham.cubicTo(cx + s * 11f, 164f, cx + s * 18f, 164f, cx + s * 21.5f, 163f);
+            ham.cubicTo(cx + s * 23f, 174f, cx + s * 21f, 184f, cx + s * 18f, 192f);
+            ham.cubicTo(cx + s * 13.5f, 193f, cx + s * 8.5f, 193f, cx + s * 6f, 191f);
+            ham.cubicTo(cx + s * 4f, 182f, cx + s * 3.5f, 172f, cx + s * 4f, 163f);
+            ham.close();
+            zones.add(new MuscleZone(MuscleGroup.HAMSTRINGS, false, ham, cx + s * 13f, 178f));
 
-            // CALVES (gastrocnemius & soleus)
-            Path calf = poly(
-                    cx + s * 6.5f, 192.5f,
-                    cx + s * 17f, 192.5f,
-                    cx + s * 19.5f, 207f,
-                    cx + s * 15f, 228f,
-                    cx + s * 7.5f, 228f,
-                    cx + s * 5.5f, 207f
-            );
-            zones.add(new MuscleZone(MuscleGroup.CALVES, calf, cx + s * 12f, 209f));
+            Path calf = new Path();
+            calf.moveTo(cx + s * 6f, 202.5f);
+            calf.cubicTo(cx + s * 10.5f, 200.5f, cx + s * 15f, 200.5f, cx + s * 18f, 204f);
+            calf.cubicTo(cx + s * 21f, 212f, cx + s * 19.5f, 222f, cx + s * 15.5f, 239.5f);
+            calf.cubicTo(cx + s * 12.5f, 240.5f, cx + s * 9.5f, 240.5f, cx + s * 7.5f, 239.5f);
+            calf.cubicTo(cx + s * 4.5f, 223f, cx + s * 4f, 211f, cx + s * 6f, 202.5f);
+            calf.close();
+            zones.add(new MuscleZone(MuscleGroup.CALVES, false, calf, cx + s * 12f, 218f));
         }
-    }
-
-    private static Path poly(float... coords) {
-        Path p = new Path();
-        if (coords.length >= 2) {
-            p.moveTo(coords[0], coords[1]);
-            for (int i = 2; i < coords.length - 1; i += 2) {
-                p.lineTo(coords[i], coords[i + 1]);
-            }
-            p.close();
-        }
-        return p;
     }
 }

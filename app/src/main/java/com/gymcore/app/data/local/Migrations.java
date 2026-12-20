@@ -163,6 +163,13 @@ public final class Migrations {
         }
     };
 
+    public static final Migration MIGRATION_12_13 = new Migration(12, 13) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE routines ADD COLUMN exercise_configs_json TEXT NOT NULL DEFAULT ''");
+        }
+    };
+
     public static final Migration[] ALL_MIGRATIONS = new Migration[]{
             MIGRATION_3_4,
             MIGRATION_4_5,
@@ -172,7 +179,8 @@ public final class Migrations {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
-            MIGRATION_11_12
+            MIGRATION_11_12,
+            MIGRATION_12_13
     };
 
     public static void seedDefaultMealGroups(@NonNull SupportSQLiteDatabase database) {

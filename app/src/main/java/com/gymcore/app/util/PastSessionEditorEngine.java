@@ -276,6 +276,14 @@ public final class PastSessionEditorEngine {
         return clampDuration((endEpochMillis - startEpochMillis) / 1000L);
     }
 
+    public static long computeStartTimestampFromEnd(long endEpochMillis, long durationSeconds) {
+        return endEpochMillis - (clampDuration(durationSeconds) * 1000L);
+    }
+
+    public static long computeEndTimestampFromStart(long startEpochMillis, long durationSeconds) {
+        return startEpochMillis + (clampDuration(durationSeconds) * 1000L);
+    }
+
     public static long clampDuration(long seconds) {
         return Math.max(0L, Math.min(MAX_DURATION_SECONDS, seconds));
     }

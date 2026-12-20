@@ -27,7 +27,9 @@ import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.NutritionGoals;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.share.ShareLinkCodec;
+import com.gymcore.app.ui.WorkoutTimerController;
 import com.gymcore.app.util.DateTimeFormatHelper;
 
 import java.io.ByteArrayOutputStream;
@@ -212,7 +214,7 @@ public final class ReportExportManager {
                     cur.drawTableRow(new String[]{
                             r.name,
                             r.category == null || r.category.isEmpty() ? "-" : r.category,
-                            r.exerciseNames == null ? "-" : r.exerciseNames
+                            formatRoutineExercisesSummary(r)
                     }, rCols, rIdx % 2 == 1, rHeaders, COLOR_DARK);
                     rIdx++;
                 }
@@ -289,7 +291,7 @@ public final class ReportExportManager {
                     ExcelCell.str(r.name),
                     ExcelCell.str(r.category == null ? "" : r.category),
                     ExcelCell.str(ts > 0 ? DateTimeFormatHelper.formatDateTime(ts) : ""),
-                    ExcelCell.str(r.exerciseNames == null ? "" : r.exerciseNames)
+                    ExcelCell.str(formatRoutineExercisesSummary(r))
             ), rRow % 2 == 1 ? 3 : 0);
             rRow++;
         }
@@ -566,19 +568,29 @@ public final class ReportExportManager {
             cur.drawCalloutCard(en ? "Routine notes" : "Notas de la rutina", p.notes, COLOR_BLUE);
         }
 
-        float[] colWidths = {44f, 275f, 102f, 102f};
+        float[] colWidths = {30f, 210f, 74f, 56f, 74f, 79f};
+        String unitLabel = "LB".equalsIgnoreCase(p.unit) ? "lb" : "kg";
         String[] headers = en
-                ? new String[]{"#", "Exercise", "Suggested sets", "Rest"}
-                : new String[]{"#", "Ejercicio", "Series sugeridas", "Descanso"};
+                ? new String[]{"#", "Exercise", "Weight (" + unitLabel + ")", "Sets", "Reps", "Rest"}
+                : new String[]{"#", "Ejercicio", "Peso (" + unitLabel + ")", "Series", "Reps", "Descanso"};
         cur.drawTableHeader(headers, colWidths, COLOR_DARK);
 
         for (int i = 0; i < p.exercises.size(); i++) {
             ShareLinkCodec.SharedExercise ex = p.exercises.get(i);
+            String weightText;
+            if (ex.targetWeightKg > 0.0) {
+                double dispW = convertWeight(ex.targetWeightKg, unitLabel);
+                weightText = String.format(Locale.US, "%.1f %s", dispW, unitLabel);
+            } else {
+                weightText = "—";
+            }
             String[] row = {
                     String.valueOf(i + 1),
                     ex.name,
-                    ex.suggestedSets + (en ? " sets" : " series"),
-                    ex.restSeconds + " s"
+                    weightText,
+                    String.valueOf(ex.suggestedSets),
+                    ex.targetReps,
+                    WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)
             };
             cur.drawTableRow(row, colWidths, i % 2 == 1, headers, COLOR_DARK);
         }
@@ -1243,8 +1255,10 @@ public final class ReportExportManager {
                 lines.add("Routine: " + payload.title);
                 for (int i = 0; i < payload.exercises.size(); i++) {
                     ShareLinkCodec.SharedExercise ex = payload.exercises.get(i);
-                    lines.add((i + 1) + ". " + ex.name + " - " + ex.suggestedSets
-                            + " sets - " + ex.restSeconds + "s");
+                    lines.add((i + 1) + ". " + ex.name + " - "
+                            + ex.suggestedSets + (english ? " sets x " : " series x ")
+                            + ex.targetReps + " - "
+                            + WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds));
                 }
                 break;
             case PR:
@@ -1354,41 +1368,50 @@ public final class ReportExportManager {
         switch (p.type) {
             case ROUTINE: {
                 ExcelSheet main = new ExcelSheet(en ? "Routine" : "Rutina",
-                        new double[]{8, 36, 18, 16, 26});
+                        new double[]{8, 34, 12, 14, 16, 26});
                 main.addBannerRow(Collections.singletonList("Gym Core · " + p.title));
                 main.addEmptyRow();
                 main.addHeaderRow(en
-                        ? Arrays.asList("#", "Exercise", "Suggested sets", "Rest (s)", "Notes")
-                        : Arrays.asList("#", "Ejercicio", "Series sugeridas", "Descanso (s)", "Notas"));
+                        ? Arrays.asList("#", "Exercise", "Sets", "Reps", "Rest (mm:ss)", "Notes")
+                        : Arrays.asList("#", "Ejercicio", "Series", "Reps", "Descanso (mm:ss)", "Notas"));
+                int maxSets = 4;
                 for (int i = 0; i < p.exercises.size(); i++) {
                     ShareLinkCodec.SharedExercise ex = p.exercises.get(i);
+                    maxSets = Math.max(maxSets, Math.min(10, ex.suggestedSets));
                     main.addRow(Arrays.asList(
                             ExcelCell.num(i + 1),
                             ExcelCell.str(ex.name),
                             ExcelCell.num(ex.suggestedSets),
-                            ExcelCell.num(ex.restSeconds),
+                            ExcelCell.str(ex.targetReps),
+                            ExcelCell.str(WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)),
                             ExcelCell.str(i == 0 ? p.notes : "")
                     ), i % 2 == 1 ? 3 : 0);
                 }
                 sheets.add(main);
 
-                ExcelSheet tracker = new ExcelSheet(en ? "Training Log" : "Bitacora",
-                        new double[]{34, 14, 14, 14, 14});
+                double[] trackerWidths = new double[1 + maxSets];
+                trackerWidths[0] = 34;
+                for (int s = 1; s <= maxSets; s++) {
+                    trackerWidths[s] = 13;
+                }
+                ExcelSheet tracker = new ExcelSheet(en ? "Training Log" : "Bitacora", trackerWidths);
                 tracker.addBannerRow(Collections.singletonList(
                         (en ? "Printable Workout Log - " : "Hoja de Registro - ") + p.title));
                 tracker.addEmptyRow();
-                tracker.addHeaderRow(en
-                        ? Arrays.asList("Exercise", "Set 1", "Set 2", "Set 3", "Set 4")
-                        : Arrays.asList("Ejercicio", "Serie 1", "Serie 2", "Serie 3", "Serie 4"));
+                List<String> trackerHeaders = new ArrayList<>();
+                trackerHeaders.add(en ? "Exercise" : "Ejercicio");
+                for (int s = 1; s <= maxSets; s++) {
+                    trackerHeaders.add((en ? "Set " : "Serie ") + s);
+                }
+                tracker.addHeaderRow(trackerHeaders);
                 for (int i = 0; i < p.exercises.size(); i++) {
                     ShareLinkCodec.SharedExercise ex = p.exercises.get(i);
-                    tracker.addRow(Arrays.asList(
-                            ExcelCell.str(ex.name),
-                            ExcelCell.str(""),
-                            ExcelCell.str(""),
-                            ExcelCell.str(""),
-                            ExcelCell.str("")
-                    ), i % 2 == 1 ? 3 : 0);
+                    List<ExcelCell> rowCells = new ArrayList<>();
+                    rowCells.add(ExcelCell.str(ex.name + " (" + ex.suggestedSets + "x" + ex.targetReps + ")"));
+                    for (int s = 0; s < maxSets; s++) {
+                        rowCells.add(ExcelCell.str(""));
+                    }
+                    tracker.addRow(rowCells, i % 2 == 1 ? 3 : 0);
                 }
                 sheets.add(tracker);
                 break;
@@ -1827,5 +1850,26 @@ public final class ReportExportManager {
         static ExcelCell num(double value) {
             return new ExcelCell(true, "", value);
         }
+    }
+
+    private static String formatRoutineExercisesSummary(RoutineEntity r) {
+        List<RoutineExerciseConfig> configs = RoutineExerciseConfig.fromEntity(
+                r.exerciseNames, r.exerciseConfigsJson);
+        if (configs.isEmpty()) {
+            return r.exerciseNames == null || r.exerciseNames.isEmpty() ? "-" : r.exerciseNames;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < configs.size(); i++) {
+            RoutineExerciseConfig c = configs.get(i);
+            if (i > 0) sb.append(", ");
+            sb.append(i + 1).append(". ").append(c.name)
+                    .append(" (");
+            if (c.targetWeightKg > 0.0) {
+                sb.append(String.format(Locale.US, "%.1f kg · ", c.targetWeightKg));
+            }
+            sb.append(c.targetSets).append("x").append(c.targetReps)
+                    .append(" · ").append(c.getFormattedRestMmSs()).append(")");
+        }
+        return sb.toString();
     }
 }

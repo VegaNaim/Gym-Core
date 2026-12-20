@@ -5,9 +5,13 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.View;
@@ -35,6 +39,8 @@ public class ExerciseVectorMotionView extends View {
 
     public static final float STAGE_WIDTH = 260f;
     public static final float STAGE_HEIGHT = 176f;
+    private static final float MOTION_LANE_RIGHT = 34f;
+    private static final float MOTION_LANE_TOP = 18f;
     private static final int DASH_FRAME_COUNT = 12;
 
     public enum MovementType {
@@ -167,42 +173,67 @@ public class ExerciseVectorMotionView extends View {
     private boolean concentric = true;
     private ValueAnimator animator;
 
-    // Preallocated paints & reusable geometry (zero allocations in onDraw)
-    final Paint bodyStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint bodySecondaryStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint headFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint jointFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint equipmentStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint equipmentThinStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint equipmentFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint cableStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint floorStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint barStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint weightStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint weightFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint hubFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint guideDash = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint arrowFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint muscleHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint muscleCore = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint focalOuter = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint focalRing = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Paint focalCenter = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final int ANATOMICAL_PAINT_FLAGS =
+            Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG;
 
-    private final Paint legendBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint legendBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint legendTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint legendDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint legendArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    // Preallocated paints & reusable geometry (zero allocations in onDraw)
+    final Paint bodyStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint bodySecondaryStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint bodyFillPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint bodySecondaryFillPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint bodyOutlineStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint bodySecondaryOutlineStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint anatomyDetailStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint headFill = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint jointFill = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint equipmentStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint equipmentThinStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint equipmentFill = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint cableStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint floorStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint barStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint weightStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint weightFill = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint hubFill = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint guideDash = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint arrowFill = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint muscleHalo = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint muscleCore = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint muscleFiberStroke = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint focalOuter = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint focalRing = new Paint(ANATOMICAL_PAINT_FLAGS);
+    final Paint focalCenter = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint floorShadowPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint padFillPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint plateFillPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint jointSpherePaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+
+    private final Paint legendBgPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint legendBorderPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint legendTextPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint legendDotPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
+    private final Paint legendArrowPaint = new Paint(ANATOMICAL_PAINT_FLAGS);
 
     private final DashPathEffect[] dashFrames = new DashPathEffect[DASH_FRAME_COUNT];
     final Path tempPath = new Path();
+    final Path musclePath = new Path();
     final RectF tempRect = new RectF();
     final float[] ikOut = new float[2];
+    private final Matrix shaderMatrix = new Matrix();
+    private LinearGradient primaryBodyShader;
+    private LinearGradient secondaryBodyShader;
+    private RadialGradient headVolumeShader;
+    private RadialGradient muscleCoralShader;
+    private RadialGradient floorShadowShader;
+    private LinearGradient padVolumeShader;
+    private LinearGradient barMetallicShader;
+    private RadialGradient plateBevelShader;
+    private RadialGradient jointSphereShader;
 
     private String legendActiveMuscle = "Músculo activo";
     private String legendMotionPath = "Dirección del movimiento";
     private float density = 1f;
+    private boolean motionCueDrawnThisFrame = false;
 
     public ExerciseVectorMotionView(Context context) {
         super(context);
@@ -231,31 +262,124 @@ public class ExerciseVectorMotionView extends View {
         int borderSubtle = ContextCompat.getColor(context, R.color.border_subtle);
         int textSecondary = ContextCompat.getColor(context, R.color.text_secondary);
 
-        // Adaptive palette:
-        // Light: #3F3F46 apparatus, #09090B silhouette, #10B981 muscle, #2563EB arrows
-        // Dark : #52525B apparatus, #FAFAFA silhouette, #34D399 muscle, #38BDF8 arrows
-        int silhouetteColor = night ? 0xFFFAFAFA : 0xFF09090B;
+        // Adaptive anatomical palette (Light & Dark, zero muddy backgrounds):
+        // Active muscle highlighted in anatomical red/coral (#EF4444 Light / #F87171 Dark)
+        int silhouetteOutline = night ? 0xFFE4E4E7 : 0xFF27272A;
+        int silhouetteSecondaryOutline = night ? 0xFF9CA3AF : 0xFF52525B;
+        int bodyBaseLight = night ? 0xFF71717A : 0xFFFFFFFF;
+        int bodyBaseMid = night ? 0xFF52525B : 0xFFE4E4E7;
+        int bodyBaseDark = night ? 0xFF27272A : 0xFFB4B4BE;
+        int secBaseLight = night ? 0xFF52525B : 0xFFE4E4E7;
+        int secBaseDark = night ? 0xFF27272A : 0xFFA1A1AA;
+
         int apparatusColor = night ? 0xFF52525B : 0xFF3F3F46;
-        int muscleGreen = night ? 0xFF34D399 : 0xFF10B981;
+        int padTopColor = night ? 0xFF52525B : 0xFFD4D4D8;
+        int padMidColor = night ? 0xFF3F3F46 : 0xFFA1A1AA;
+        int padBottomColor = night ? 0xFF27272A : 0xFF71717A;
+        int muscleCoral = 0xFFEF4444;
+        int muscleCoralBright = 0xFFFCA5A5;
+        int muscleCoralDeep = 0xFFB91C1C;
         int motionBlue = night ? 0xFF38BDF8 : 0xFF2563EB;
+        int plateLight = night ? 0xFF7DD3FC : 0xFF60A5FA;
+        int plateDeep = night ? 0xFF0369A1 : 0xFF1E40AF;
 
         bodyStroke.setStyle(Paint.Style.STROKE);
-        bodyStroke.setColor(silhouetteColor);
-        bodyStroke.setStrokeWidth(5.8f);
+        bodyStroke.setColor(silhouetteOutline);
+        bodyStroke.setStrokeWidth(5.4f);
         bodyStroke.setStrokeCap(Paint.Cap.ROUND);
         bodyStroke.setStrokeJoin(Paint.Join.ROUND);
 
         bodySecondaryStroke.setStyle(Paint.Style.STROKE);
-        bodySecondaryStroke.setColor(ColorUtils.setAlphaComponent(silhouetteColor, night ? 128 : 138));
-        bodySecondaryStroke.setStrokeWidth(4.8f);
+        bodySecondaryStroke.setColor(ColorUtils.setAlphaComponent(silhouetteOutline, night ? 132 : 140));
+        bodySecondaryStroke.setStrokeWidth(4.4f);
         bodySecondaryStroke.setStrokeCap(Paint.Cap.ROUND);
         bodySecondaryStroke.setStrokeJoin(Paint.Join.ROUND);
 
+        primaryBodyShader = new LinearGradient(
+                -1f, 0f, 1f, 0f,
+                new int[]{bodyBaseLight, bodyBaseMid, bodyBaseDark},
+                new float[]{0f, 0.5f, 1f},
+                Shader.TileMode.CLAMP);
+        bodyFillPaint.setStyle(Paint.Style.FILL);
+        bodyFillPaint.setShader(primaryBodyShader);
+
+        secondaryBodyShader = new LinearGradient(
+                -1f, 0f, 1f, 0f,
+                new int[]{secBaseLight, secBaseDark},
+                new float[]{0f, 1f},
+                Shader.TileMode.CLAMP);
+        bodySecondaryFillPaint.setStyle(Paint.Style.FILL);
+        bodySecondaryFillPaint.setShader(secondaryBodyShader);
+
+        bodyOutlineStroke.setStyle(Paint.Style.STROKE);
+        bodyOutlineStroke.setColor(ColorUtils.setAlphaComponent(silhouetteOutline, night ? 185 : 195));
+        bodyOutlineStroke.setStrokeWidth(1.55f);
+        bodyOutlineStroke.setStrokeCap(Paint.Cap.ROUND);
+        bodyOutlineStroke.setStrokeJoin(Paint.Join.ROUND);
+
+        bodySecondaryOutlineStroke.setStyle(Paint.Style.STROKE);
+        bodySecondaryOutlineStroke.setColor(ColorUtils.setAlphaComponent(silhouetteSecondaryOutline, night ? 150 : 165));
+        bodySecondaryOutlineStroke.setStrokeWidth(1.25f);
+        bodySecondaryOutlineStroke.setStrokeCap(Paint.Cap.ROUND);
+        bodySecondaryOutlineStroke.setStrokeJoin(Paint.Join.ROUND);
+
+        anatomyDetailStroke.setStyle(Paint.Style.STROKE);
+        anatomyDetailStroke.setColor(ColorUtils.setAlphaComponent(silhouetteOutline, night ? 72 : 58));
+        anatomyDetailStroke.setStrokeWidth(1.05f);
+        anatomyDetailStroke.setStrokeCap(Paint.Cap.ROUND);
+
+        headVolumeShader = new RadialGradient(
+                -0.25f, -0.25f, 1.15f,
+                new int[]{bodyBaseLight, bodyBaseMid, bodyBaseDark},
+                new float[]{0f, 0.6f, 1f},
+                Shader.TileMode.CLAMP);
         headFill.setStyle(Paint.Style.FILL);
-        headFill.setColor(ColorUtils.setAlphaComponent(silhouetteColor, night ? 26 : 20));
+        headFill.setShader(headVolumeShader);
 
         jointFill.setStyle(Paint.Style.FILL);
-        jointFill.setColor(silhouetteColor);
+        jointFill.setColor(silhouetteOutline);
+
+        jointSphereShader = new RadialGradient(
+                -0.3f, -0.3f, 1.15f,
+                new int[]{bodyBaseLight, bodyBaseMid, bodyBaseDark},
+                new float[]{0f, 0.55f, 1f},
+                Shader.TileMode.CLAMP);
+        jointSpherePaint.setStyle(Paint.Style.FILL);
+        jointSpherePaint.setShader(jointSphereShader);
+
+        floorShadowShader = new RadialGradient(
+                0f, 0f, 1f,
+                new int[]{
+                        ColorUtils.setAlphaComponent(0xFF000000, night ? 120 : 54),
+                        ColorUtils.setAlphaComponent(0xFF000000, night ? 48 : 20),
+                        0x00000000
+                },
+                new float[]{0f, 0.55f, 1f},
+                Shader.TileMode.CLAMP);
+        floorShadowPaint.setStyle(Paint.Style.FILL);
+        floorShadowPaint.setShader(floorShadowShader);
+
+        padVolumeShader = new LinearGradient(
+                0f, -0.5f, 0f, 0.5f,
+                new int[]{padTopColor, padMidColor, padBottomColor},
+                new float[]{0f, 0.48f, 1f},
+                Shader.TileMode.CLAMP);
+        padFillPaint.setStyle(Paint.Style.FILL);
+        padFillPaint.setShader(padVolumeShader);
+
+        barMetallicShader = new LinearGradient(
+                0f, -2f, 0f, 2f,
+                new int[]{night ? 0xFFF4F4F5 : 0xFF71717A, night ? 0xFFA1A1AA : 0xFF27272A},
+                new float[]{0f, 1f},
+                Shader.TileMode.CLAMP);
+
+        plateBevelShader = new RadialGradient(
+                -0.28f, -0.28f, 1.2f,
+                new int[]{plateLight, motionBlue, plateDeep},
+                new float[]{0f, 0.55f, 1f},
+                Shader.TileMode.CLAMP);
+        plateFillPaint.setStyle(Paint.Style.FILL);
+        plateFillPaint.setShader(plateBevelShader);
 
         equipmentStroke.setStyle(Paint.Style.STROKE);
         equipmentStroke.setColor(apparatusColor);
@@ -284,7 +408,8 @@ public class ExerciseVectorMotionView extends View {
 
         barStroke.setStyle(Paint.Style.STROKE);
         barStroke.setColor(night ? 0xFFD4D4D8 : 0xFF27272A);
-        barStroke.setStrokeWidth(3.8f);
+        barStroke.setShader(barMetallicShader);
+        barStroke.setStrokeWidth(4.0f);
         barStroke.setStrokeCap(Paint.Cap.ROUND);
 
         weightStroke.setStyle(Paint.Style.STROKE);
@@ -307,11 +432,23 @@ public class ExerciseVectorMotionView extends View {
         arrowFill.setStyle(Paint.Style.FILL);
         arrowFill.setColor(motionBlue);
 
+        muscleCoralShader = new RadialGradient(
+                -0.2f, -0.2f, 1.15f,
+                new int[]{muscleCoralBright, muscleCoral, muscleCoralDeep},
+                new float[]{0f, 0.55f, 1f},
+                Shader.TileMode.CLAMP);
+
         muscleHalo.setStyle(Paint.Style.FILL);
-        muscleHalo.setColor(muscleGreen);
+        muscleHalo.setColor(muscleCoralDeep);
 
         muscleCore.setStyle(Paint.Style.FILL);
-        muscleCore.setColor(muscleGreen);
+        muscleCore.setColor(muscleCoral);
+        muscleCore.setShader(muscleCoralShader);
+
+        muscleFiberStroke.setStyle(Paint.Style.STROKE);
+        muscleFiberStroke.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, night ? 105 : 120));
+        muscleFiberStroke.setStrokeWidth(0.9f);
+        muscleFiberStroke.setStrokeCap(Paint.Cap.ROUND);
 
         focalOuter.setStyle(Paint.Style.FILL);
         focalOuter.setColor(ColorUtils.setAlphaComponent(motionBlue, 55));
@@ -340,7 +477,7 @@ public class ExerciseVectorMotionView extends View {
         legendTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
 
         legendDotPaint.setStyle(Paint.Style.FILL);
-        legendDotPaint.setColor(muscleGreen);
+        legendDotPaint.setColor(muscleCoral);
 
         legendArrowPaint.setStyle(Paint.Style.STROKE);
         legendArrowPaint.setColor(motionBlue);
@@ -413,15 +550,18 @@ public class ExerciseVectorMotionView extends View {
 
         float legendReserve = 28f * density;
         float stageAvailH = Math.max(40f, h - legendReserve);
-        float scale = Math.min(w / STAGE_WIDTH, stageAvailH / STAGE_HEIGHT);
-        float dx = (w - STAGE_WIDTH * scale) * 0.5f;
-        float dy = (stageAvailH - STAGE_HEIGHT * scale) * 0.5f;
+        float totalW = STAGE_WIDTH + MOTION_LANE_RIGHT;
+        float totalH = STAGE_HEIGHT + MOTION_LANE_TOP;
+        float scale = Math.min(w / totalW, stageAvailH / totalH);
+        float dx = (w - totalW * scale) * 0.5f;
+        float dy = (stageAvailH - totalH * scale) * 0.5f + MOTION_LANE_TOP * scale;
 
         int frameIdx = Math.abs((int) (rawCycle * DASH_FRAME_COUNT * 2f)) % DASH_FRAME_COUNT;
         if (concentric) {
             frameIdx = (DASH_FRAME_COUNT - frameIdx) % DASH_FRAME_COUNT;
         }
         guideDash.setPathEffect(dashFrames[frameIdx]);
+        motionCueDrawnThisFrame = false;
 
         canvas.save();
         canvas.translate(dx, dy);
@@ -518,6 +658,17 @@ public class ExerciseVectorMotionView extends View {
     // ================= DEDICATED GYM APPARATUS VECTOR HELPERS =================
 
     void drawFloor(Canvas c, float y) {
+        // Soft radial cast shadow beneath athlete/apparatus for 3D depth
+        float shadowCx = STAGE_WIDTH * 0.5f;
+        float shadowRx = STAGE_WIDTH * 0.36f;
+        float shadowRy = 7.5f;
+        shaderMatrix.reset();
+        shaderMatrix.setScale(shadowRx, shadowRy);
+        shaderMatrix.postTranslate(shadowCx, y + 2.5f);
+        floorShadowShader.setLocalMatrix(shaderMatrix);
+        tempRect.set(shadowCx - shadowRx, y - shadowRy + 2.5f,
+                shadowCx + shadowRx, y + shadowRy + 2.5f);
+        c.drawOval(tempRect, floorShadowPaint);
         c.drawLine(16f, y, STAGE_WIDTH - 16f, y, floorStroke);
     }
 
@@ -774,13 +925,20 @@ public class ExerciseVectorMotionView extends View {
     void drawOlympicBarbell(Canvas c, float x1, float y1, float x2, float y2, float plateRadius) {
         float dist = (float) Math.hypot(x2 - x1, y2 - y1);
         if (dist < 2f) {
-            // Side profile view: outer bumper plate, metallic sleeve & collar ring
-            c.drawCircle(x1, y1, plateRadius, weightFill);
+            // Side profile view: 3D beveled bumper plate, metallic sleeve & collar ring
+            shaderMatrix.reset();
+            shaderMatrix.setScale(plateRadius, plateRadius);
+            shaderMatrix.postTranslate(x1, y1);
+            plateBevelShader.setLocalMatrix(shaderMatrix);
+            c.drawCircle(x1, y1, plateRadius, plateFillPaint);
             c.drawCircle(x1, y1, plateRadius * 0.72f, equipmentThinStroke);
             c.drawCircle(x1, y1, plateRadius * 0.34f, hubFill);
             c.drawCircle(x1, y1, 2.2f, jointFill);
         } else {
             // Front view full Olympic bar with twin stacked plates on each sleeve
+            shaderMatrix.reset();
+            shaderMatrix.postTranslate(0f, (y1 + y2) * 0.5f);
+            barMetallicShader.setLocalMatrix(shaderMatrix);
             c.drawLine(x1, y1, x2, y2, barStroke);
             drawBarbellSleevePlates(c, x1 + 8f, y1, plateRadius);
             drawBarbellSleevePlates(c, x2 - 8f, y2, plateRadius);
@@ -788,8 +946,12 @@ public class ExerciseVectorMotionView extends View {
     }
 
     private void drawBarbellSleevePlates(Canvas c, float cx, float cy, float h) {
+        shaderMatrix.reset();
+        shaderMatrix.setScale(4f, h);
+        shaderMatrix.postTranslate(cx, cy);
+        plateBevelShader.setLocalMatrix(shaderMatrix);
         tempRect.set(cx - 4.5f, cy - h, cx + 1.5f, cy + h);
-        c.drawRoundRect(tempRect, 2f, 2f, weightFill);
+        c.drawRoundRect(tempRect, 2.2f, 2.2f, plateFillPaint);
         tempRect.set(cx + 2.5f, cy - h * 0.74f, cx + 6.5f, cy + h * 0.74f);
         c.drawRoundRect(tempRect, 1.8f, 1.8f, equipmentFill);
         c.drawRoundRect(tempRect, 1.8f, 1.8f, equipmentThinStroke);
@@ -809,55 +971,234 @@ public class ExerciseVectorMotionView extends View {
         if (angleDeg != 0f) {
             c.rotate(angleDeg, cx, cy);
         }
+        shaderMatrix.reset();
+        shaderMatrix.postTranslate(0f, cy);
+        barMetallicShader.setLocalMatrix(shaderMatrix);
         c.drawLine(cx - 8f, cy, cx + 8f, cy, barStroke);
+
+        shaderMatrix.reset();
+        shaderMatrix.setScale(4f, 6.5f);
+        shaderMatrix.postTranslate(cx - 9f, cy);
+        plateBevelShader.setLocalMatrix(shaderMatrix);
         tempRect.set(cx - 12f, cy - 6.5f, cx - 6.5f, cy + 6.5f);
-        c.drawRoundRect(tempRect, 2.2f, 2.2f, weightFill);
+        c.drawRoundRect(tempRect, 2.2f, 2.2f, plateFillPaint);
+
+        shaderMatrix.reset();
+        shaderMatrix.setScale(4f, 6.5f);
+        shaderMatrix.postTranslate(cx + 9f, cy);
+        plateBevelShader.setLocalMatrix(shaderMatrix);
         tempRect.set(cx + 6.5f, cy - 6.5f, cx + 12f, cy + 6.5f);
-        c.drawRoundRect(tempRect, 2.2f, 2.2f, weightFill);
+        c.drawRoundRect(tempRect, 2.2f, 2.2f, plateFillPaint);
         c.restore();
     }
 
     void drawPad(Canvas c, float left, float top, float right, float bottom, float radius) {
+        float h = Math.max(1f, bottom - top);
+        shaderMatrix.reset();
+        shaderMatrix.setScale(1f, h);
+        shaderMatrix.postTranslate(0f, (top + bottom) * 0.5f);
+        padVolumeShader.setLocalMatrix(shaderMatrix);
         tempRect.set(left, top, right, bottom);
-        c.drawRoundRect(tempRect, radius, radius, equipmentFill);
+        c.drawRoundRect(tempRect, radius, radius, padFillPaint);
         c.drawRoundRect(tempRect, radius, radius, equipmentStroke);
     }
 
     void drawPulleyWheel(Canvas c, float cx, float cy, float r) {
-        c.drawCircle(cx, cy, r, equipmentFill);
+        shaderMatrix.reset();
+        shaderMatrix.setScale(r, r);
+        shaderMatrix.postTranslate(cx, cy);
+        padVolumeShader.setLocalMatrix(shaderMatrix);
+        c.drawCircle(cx, cy, r, padFillPaint);
         c.drawCircle(cx, cy, r, equipmentStroke);
         c.drawCircle(cx, cy, r * 0.30f, jointFill);
     }
 
-    // ================= ANATOMICAL SILHOUETTE & BIOMECHANICAL MARKERS =================
+    // ================= ANATOMICAL BEZIER SILHOUETTE & CORAL MUSCLE MARKERS =================
 
     void drawHead(Canvas c, float cx, float cy, float radius) {
-        c.drawCircle(cx, cy, radius, headFill);
-        c.drawCircle(cx, cy, radius, bodyStroke);
+        tempPath.reset();
+        // Organic cranium + subtle jawline chin contour
+        tempPath.moveTo(cx, cy - radius);
+        tempPath.cubicTo(cx + radius * 0.92f, cy - radius, cx + radius * 1.04f, cy - radius * 0.1f,
+                cx + radius * 0.86f, cy + radius * 0.45f);
+        tempPath.cubicTo(cx + radius * 0.65f, cy + radius * 0.92f, cx + radius * 0.28f, cy + radius * 1.05f,
+                cx, cy + radius * 1.05f);
+        tempPath.cubicTo(cx - radius * 0.28f, cy + radius * 1.05f, cx - radius * 0.65f, cy + radius * 0.92f,
+                cx - radius * 0.86f, cy + radius * 0.45f);
+        tempPath.cubicTo(cx - radius * 1.04f, cy - radius * 0.1f, cx - radius * 0.92f, cy - radius,
+                cx, cy - radius);
+        tempPath.close();
+
+        shaderMatrix.reset();
+        shaderMatrix.setScale(radius, radius);
+        shaderMatrix.postTranslate(cx, cy);
+        headVolumeShader.setLocalMatrix(shaderMatrix);
+
+        c.drawPath(tempPath, headFill);
+        c.drawPath(tempPath, bodyOutlineStroke);
+    }
+
+    /** Organic athletic front torso (traps, clavicles, pecs & V-taper waist) using cubic Béziers. */
+    void drawFrontTorso(Canvas c, float cx, float shY, float hipY, float shoulderHalfW) {
+        float waistHalfW = shoulderHalfW * 0.62f;
+        float midY = lerp(shY, hipY, 0.48f);
+
+        tempPath.reset();
+        // Neck & upper trapezius collar
+        tempPath.moveTo(cx - 4.5f, shY - 9f);
+        tempPath.cubicTo(cx - 6f, shY - 4f, cx - shoulderHalfW * 0.55f, shY - 2f,
+                cx - shoulderHalfW, shY + 1f);
+        tempPath.cubicTo(cx - shoulderHalfW * 1.08f, shY + 6f, cx - waistHalfW * 1.15f, midY,
+                cx - waistHalfW, hipY);
+        tempPath.cubicTo(cx - waistHalfW * 0.5f, hipY + 4f, cx + waistHalfW * 0.5f, hipY + 4f,
+                cx + waistHalfW, hipY);
+        tempPath.cubicTo(cx + waistHalfW * 1.15f, midY, cx + shoulderHalfW * 1.08f, shY + 6f,
+                cx + shoulderHalfW, shY + 1f);
+        tempPath.cubicTo(cx + shoulderHalfW * 0.55f, shY - 2f, cx + 6f, shY - 4f,
+                cx + 4.5f, shY - 9f);
+        tempPath.close();
+
+        shaderMatrix.reset();
+        shaderMatrix.setScale(shoulderHalfW, 1f);
+        shaderMatrix.postTranslate(cx, 0f);
+        primaryBodyShader.setLocalMatrix(shaderMatrix);
+
+        c.drawPath(tempPath, bodyFillPaint);
+        c.drawPath(tempPath, bodyOutlineStroke);
+
+        // Subtle anatomical linea alba & pec curves
+        tempPath.reset();
+        tempPath.moveTo(cx, shY + 4f);
+        tempPath.lineTo(cx, hipY - 4f);
+        tempPath.moveTo(cx - shoulderHalfW * 0.72f, shY + 11f);
+        tempPath.quadTo(cx - shoulderHalfW * 0.35f, shY + 15f, cx - 1.5f, shY + 11f);
+        tempPath.moveTo(cx + shoulderHalfW * 0.72f, shY + 11f);
+        tempPath.quadTo(cx + shoulderHalfW * 0.35f, shY + 15f, cx + 1.5f, shY + 11f);
+        c.drawPath(tempPath, anatomyDetailStroke);
     }
 
     void drawLimb(Canvas c, float x1, float y1, float x2, float y2) {
-        c.drawLine(x1, y1, x2, y2, bodyStroke);
+        drawOrganicSegment(c, x1, y1, x2, y2, false);
     }
 
     void drawSecondaryLimb(Canvas c, float x1, float y1, float x2, float y2) {
-        c.drawLine(x1, y1, x2, y2, bodySecondaryStroke);
+        drawOrganicSegment(c, x1, y1, x2, y2, true);
     }
 
     void drawPolyline(Canvas c, float... coords) {
         if (coords.length < 4) {
             return;
         }
-        tempPath.reset();
-        tempPath.moveTo(coords[0], coords[1]);
-        for (int i = 2; i + 1 < coords.length; i += 2) {
-            tempPath.lineTo(coords[i], coords[i + 1]);
+        for (int i = 0; i + 3 < coords.length; i += 2) {
+            drawOrganicSegment(c, coords[i], coords[i + 1], coords[i + 2], coords[i + 3], false);
         }
-        c.drawPath(tempPath, bodyStroke);
+    }
+
+    private void drawOrganicSegment(Canvas c, float x1, float y1, float x2, float y2, boolean secondary) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float len = (float) Math.hypot(dx, dy);
+        if (len < 1.2f) {
+            return;
+        }
+
+        // Proportion muscle fullness naturally by anatomical segment length
+        float rStart;
+        float rBelly;
+        float rEnd;
+        float bellyBias;
+        if (len >= 50f) {
+            // Torso / long thigh contour
+            rStart = 6.2f;
+            rBelly = 7.8f;
+            rEnd = 4.9f;
+            bellyBias = 0.36f;
+        } else if (len >= 34f) {
+            // Upper arm / thigh / calf
+            rStart = 4.3f;
+            rBelly = 5.6f;
+            rEnd = 3.2f;
+            bellyBias = 0.38f;
+        } else {
+            // Forearm / lower segment
+            rStart = 3.5f;
+            rBelly = 4.5f;
+            rEnd = 2.5f;
+            bellyBias = 0.35f;
+        }
+
+        buildOrganicMuscleSegmentPath(tempPath, x1, y1, x2, y2, rStart, rBelly, rEnd, bellyBias);
+
+        float deg = (float) Math.toDegrees(Math.atan2(dy, dx));
+        shaderMatrix.reset();
+        shaderMatrix.setScale(rBelly, 1f);
+        shaderMatrix.postRotate(deg + 90f);
+        shaderMatrix.postTranslate((x1 + x2) * 0.5f, (y1 + y2) * 0.5f);
+
+        if (secondary) {
+            secondaryBodyShader.setLocalMatrix(shaderMatrix);
+            c.drawPath(tempPath, bodySecondaryFillPaint);
+            c.drawPath(tempPath, bodySecondaryOutlineStroke);
+        } else {
+            primaryBodyShader.setLocalMatrix(shaderMatrix);
+            c.drawPath(tempPath, bodyFillPaint);
+            c.drawPath(tempPath, bodyOutlineStroke);
+        }
+    }
+
+    private static void buildOrganicMuscleSegmentPath(
+            Path out, float x1, float y1, float x2, float y2,
+            float rStart, float rBelly, float rEnd, float bellyBias) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float len = (float) Math.hypot(dx, dy);
+        float ux = dx / len;
+        float uy = dy / len;
+        float nx = -uy;
+        float ny = ux;
+
+        float bx = lerp(x1, x2, bellyBias);
+        float by = lerp(y1, y2, bellyBias);
+        float c1t = bellyBias * 0.45f;
+        float c2t = lerp(bellyBias, 1f, 0.52f);
+
+        out.reset();
+        // Start cap (proximal joint)
+        out.moveTo(x1 + nx * rStart, y1 + ny * rStart);
+        // Side A: swell to muscle belly then taper to distal tendon
+        out.cubicTo(
+                lerp(x1, x2, c1t) + nx * rBelly * 1.02f, lerp(y1, y2, c1t) + ny * rBelly * 1.02f,
+                bx + nx * rBelly, by + ny * rBelly,
+                lerp(x1, x2, c2t) + nx * lerp(rBelly, rEnd, 0.45f),
+                lerp(y1, y2, c2t) + ny * lerp(rBelly, rEnd, 0.45f)
+        );
+        out.quadTo(
+                x2 + nx * rEnd * 0.9f, y2 + ny * rEnd * 0.9f,
+                x2 + ux * rEnd, y2 + uy * rEnd
+        );
+        // Distal cap -> Side B
+        out.quadTo(
+                x2 - nx * rEnd * 0.9f, y2 - ny * rEnd * 0.9f,
+                lerp(x1, x2, c2t) - nx * lerp(rBelly, rEnd, 0.45f),
+                lerp(y1, y2, c2t) - ny * lerp(rBelly, rEnd, 0.45f)
+        );
+        out.cubicTo(
+                bx - nx * rBelly * 0.94f, by - ny * rBelly * 0.94f,
+                lerp(x1, x2, c1t) - nx * rBelly * 0.96f, lerp(y1, y2, c1t) - ny * rBelly * 0.96f,
+                x1 - nx * rStart, y1 - ny * rStart
+        );
+        out.quadTo(x1 - ux * rStart, y1 - uy * rStart, x1 + nx * rStart, y1 + ny * rStart);
+        out.close();
     }
 
     void drawJoint(Canvas c, float cx, float cy) {
-        c.drawCircle(cx, cy, 3.4f, jointFill);
+        float r = 3.2f;
+        shaderMatrix.reset();
+        shaderMatrix.setScale(r, r);
+        shaderMatrix.postTranslate(cx, cy);
+        jointSphereShader.setLocalMatrix(shaderMatrix);
+        c.drawCircle(cx, cy, r, jointSpherePaint);
+        c.drawCircle(cx, cy, r, bodyOutlineStroke);
     }
 
     void drawFocalJoint(Canvas c, float cx, float cy, float p) {
@@ -871,36 +1212,117 @@ public class ExerciseVectorMotionView extends View {
     void drawMuscleZone(Canvas c, float cx, float cy, float rx, float ry, float angleDeg,
                         float p, boolean isConcentric) {
         float intensity = clamp01(p * (isConcentric ? 1.0f : 0.78f));
-        float pulseScale = 0.90f + 0.30f * intensity;
+        float pulseScale = 0.92f + 0.28f * intensity;
+        float hRx = rx * 1.48f * pulseScale;
+        float hRy = ry * 1.48f * pulseScale;
+        float cRx = rx * pulseScale;
+        float cRy = ry * pulseScale;
 
         c.save();
         if (angleDeg != 0f) {
             c.rotate(angleDeg, cx, cy);
         }
-        muscleHalo.setAlpha(Math.round(30 + 70 * intensity));
-        tempRect.set(cx - rx * 1.45f * pulseScale, cy - ry * 1.45f * pulseScale,
-                cx + rx * 1.45f * pulseScale, cy + ry * 1.45f * pulseScale);
-        c.drawOval(tempRect, muscleHalo);
 
-        muscleCore.setAlpha(Math.round(82 + 128 * intensity));
-        tempRect.set(cx - rx * pulseScale, cy - ry * pulseScale,
-                cx + rx * pulseScale, cy + ry * pulseScale);
-        c.drawOval(tempRect, muscleCore);
+        // Soft anatomical red/coral outer halo
+        muscleHalo.setAlpha(Math.round(28 + 68 * intensity));
+        buildFusiformMusclePath(musclePath, cx, cy, hRx, hRy);
+        c.drawPath(musclePath, muscleHalo);
+
+        // Volumetric coral muscle belly with radial gradient
+        shaderMatrix.reset();
+        shaderMatrix.setScale(cRx, cRy);
+        shaderMatrix.postTranslate(cx, cy);
+        muscleCoralShader.setLocalMatrix(shaderMatrix);
+        muscleCore.setAlpha(Math.round(135 + 115 * intensity));
+        buildFusiformMusclePath(musclePath, cx, cy, cRx, cRy);
+        c.drawPath(musclePath, muscleCore);
+
+        // Subtle anatomical muscle fiber striations along the belly
+        muscleFiberStroke.setAlpha(Math.round(55 + 75 * intensity));
+        musclePath.reset();
+        musclePath.moveTo(cx - cRx * 0.65f, cy - cRy * 0.28f);
+        musclePath.quadTo(cx, cy - cRy * 0.48f, cx + cRx * 0.65f, cy - cRy * 0.28f);
+        musclePath.moveTo(cx - cRx * 0.72f, cy);
+        musclePath.lineTo(cx + cRx * 0.72f, cy);
+        musclePath.moveTo(cx - cRx * 0.65f, cy + cRy * 0.28f);
+        musclePath.quadTo(cx, cy + cRy * 0.48f, cx + cRx * 0.65f, cy + cRy * 0.28f);
+        c.drawPath(musclePath, muscleFiberStroke);
+
         c.restore();
     }
 
+    private static void buildFusiformMusclePath(Path out, float cx, float cy, float rx, float ry) {
+        out.reset();
+        out.moveTo(cx - rx, cy);
+        out.cubicTo(cx - rx * 0.6f, cy - ry * 1.15f, cx + rx * 0.6f, cy - ry * 1.15f, cx + rx, cy);
+        out.cubicTo(cx + rx * 0.6f, cy + ry * 1.15f, cx - rx * 0.6f, cy + ry * 1.15f, cx - rx, cy);
+        out.close();
+    }
+
     void drawMotionLine(Canvas c, float x1, float y1, float x2, float y2, float p, boolean isConcentric) {
-        c.drawLine(x1, y1, x2, y2, guideDash);
-        float angle = (float) Math.atan2(y2 - y1, x2 - x1);
+        if (motionCueDrawnThisFrame) {
+            return;
+        }
+        float rawDx = x2 - x1;
+        float rawDy = y2 - y1;
+        float rawLen = (float) Math.hypot(rawDx, rawDy);
+        if (rawLen < 0.5f) {
+            return;
+        }
+        motionCueDrawnThisFrame = true;
+        float ux = rawDx / rawLen;
+        float uy = rawDy / rawLen;
+
+        float sx1;
+        float sy1;
+        float sx2;
+        float sy2;
+        if (Math.abs(ux) >= Math.abs(uy)) {
+            // Horizontal-dominant path -> clear top lane above the figure
+            float cx = STAGE_WIDTH * 0.5f;
+            float cy = -MOTION_LANE_TOP * 0.52f;
+            float halfLen = 32f;
+            float dirX = ux >= 0f ? 1f : -1f;
+            sx1 = cx - dirX * halfLen;
+            sx2 = cx + dirX * halfLen;
+            sy1 = cy;
+            sy2 = cy;
+        } else {
+            // Vertical or diagonal path -> clear right lateral lane beside the figure
+            float cx = STAGE_WIDTH + MOTION_LANE_RIGHT * 0.52f;
+            float cy = STAGE_HEIGHT * 0.54f;
+            float halfLen = 30f;
+            float clampedUx = Math.max(-0.34f, Math.min(0.34f, ux));
+            float norm = (float) Math.hypot(clampedUx, uy);
+            float dxUnit = norm > 0.001f ? clampedUx / norm : 0f;
+            float dyUnit = norm > 0.001f ? uy / norm : (uy >= 0f ? 1f : -1f);
+            sx1 = cx - dxUnit * halfLen;
+            sy1 = cy - dyUnit * halfLen;
+            sx2 = cx + dxUnit * halfLen;
+            sy2 = cy + dyUnit * halfLen;
+        }
+
+        c.drawLine(sx1, sy1, sx2, sy2, guideDash);
+        float angle = (float) Math.atan2(sy2 - sy1, sx2 - sx1);
         float dirAngle = isConcentric ? angle : angle + (float) Math.PI;
         float headT = clamp01(isConcentric ? (0.25f + 0.65f * p) : (0.10f + 0.65f * p));
-        drawArrowhead(c, lerp(x1, x2, headT), lerp(y1, y2, headT), dirAngle, 7.2f);
-        drawArrowhead(c, isConcentric ? x2 : x1, isConcentric ? y2 : y1, dirAngle, 5.4f);
+        drawArrowhead(c, lerp(sx1, sx2, headT), lerp(sy1, sy2, headT), dirAngle, 7.2f);
+        drawArrowhead(c, isConcentric ? sx2 : sx1, isConcentric ? sy2 : sy1, dirAngle, 5.4f);
     }
 
     void drawMotionArc(Canvas c, float cx, float cy, float r, float startDeg, float endDeg,
                        float p, boolean isConcentric) {
-        tempRect.set(cx - r, cy - r, cx + r, cy + r);
+        if (motionCueDrawnThisFrame) {
+            return;
+        }
+        motionCueDrawnThisFrame = true;
+
+        // Place arc guide in the clear right lateral lane so it never overlaps body or apparatus
+        float clearCx = STAGE_WIDTH + MOTION_LANE_RIGHT * 0.50f;
+        float clearCy = STAGE_HEIGHT * 0.54f;
+        float clearR = 13.5f;
+
+        tempRect.set(clearCx - clearR, clearCy - clearR, clearCx + clearR, clearCy + clearR);
         c.drawArc(tempRect, startDeg, endDeg - startDeg, false, guideDash);
 
         float sweep = endDeg - startDeg;
@@ -908,15 +1330,15 @@ public class ExerciseVectorMotionView extends View {
         float t = clamp01(isConcentric ? (0.25f + 0.65f * p) : (0.10f + 0.65f * p));
         float deg = lerp(startDeg, endDeg, t);
         double rad = Math.toRadians(deg);
-        float ax = cx + (float) Math.cos(rad) * r;
-        float ay = cy + (float) Math.sin(rad) * r;
+        float ax = clearCx + (float) Math.cos(rad) * clearR;
+        float ay = clearCy + (float) Math.sin(rad) * clearR;
         float tangent = (float) (rad + (isConcentric ? sign : -sign) * Math.PI * 0.5);
         drawArrowhead(c, ax, ay, tangent, 6.8f);
 
         float tipDeg = isConcentric ? endDeg : startDeg;
         double tipRad = Math.toRadians(tipDeg);
-        float tx = cx + (float) Math.cos(tipRad) * r;
-        float ty = cy + (float) Math.sin(tipRad) * r;
+        float tx = clearCx + (float) Math.cos(tipRad) * clearR;
+        float ty = clearCy + (float) Math.sin(tipRad) * clearR;
         float tipTangent = (float) (tipRad + (isConcentric ? sign : -sign) * Math.PI * 0.5);
         drawArrowhead(c, tx, ty, tipTangent, 5.2f);
     }

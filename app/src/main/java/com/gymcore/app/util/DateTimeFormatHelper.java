@@ -3,8 +3,12 @@ package com.gymcore.app.util;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
+import android.view.ContextThemeWrapper;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+
+import com.gymcore.app.R;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -99,8 +103,10 @@ public final class DateTimeFormatHelper {
                                       @NonNull LongConsumer onTimePicked) {
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(currentEpochMillis > 0 ? currentEpochMillis : System.currentTimeMillis());
-        new TimePickerDialog(
-                context,
+        Context themedContext = new ContextThemeWrapper(
+                context, R.style.ThemeOverlay_GymCore_DarkDialog);
+        TimePickerDialog dialog = new TimePickerDialog(
+                themedContext,
                 (picker, hourOfDay, minute) -> {
                     Calendar updated = Calendar.getInstance();
                     updated.setTimeInMillis(cal.getTimeInMillis());
@@ -113,6 +119,11 @@ public final class DateTimeFormatHelper {
                 cal.get(Calendar.HOUR_OF_DAY),
                 cal.get(Calendar.MINUTE),
                 true
-        ).show();
+        );
+        dialog.show();
+        dialog.getButton(TimePickerDialog.BUTTON_POSITIVE).setTextColor(
+                ContextCompat.getColor(context, R.color.text_primary));
+        dialog.getButton(TimePickerDialog.BUTTON_NEGATIVE).setTextColor(
+                ContextCompat.getColor(context, R.color.text_primary));
     }
 }

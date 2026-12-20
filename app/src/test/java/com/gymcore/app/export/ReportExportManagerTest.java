@@ -11,6 +11,7 @@ import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.models.AnalyticsData;
 import com.gymcore.app.models.NutritionGoals;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.share.ShareLinkCodec;
 
 import org.junit.Rule;
@@ -59,6 +60,36 @@ public class ReportExportManagerTest {
         File pdf = tempFolder.newFile("routine.pdf");
         ReportExportManager.writePayloadPdf(pdf, routine, null, null, false);
         assertValidPdf(pdf, "Press banca");
+    }
+
+    @Test
+    public void routinePdfAndXlsxReflectLatestEditedSetsRepsAndMmSsRest() throws Exception {
+        RoutineEntity freshEntity = new RoutineEntity();
+        freshEntity.id = 7L;
+        freshEntity.name = "Torso Actualizado";
+        freshEntity.notes = "Editado";
+        java.util.List<RoutineExerciseConfig> configs = Arrays.asList(
+                new RoutineExerciseConfig("Press inclinado", 4, "6-8", 120),
+                new RoutineExerciseConfig("Dominadas lastradas", 5, "5", 150)
+        );
+        freshEntity.exerciseNames = RoutineExerciseConfig.toCsvNames(configs);
+        freshEntity.exerciseConfigsJson = RoutineExerciseConfig.toJson(configs);
+
+        ShareLinkCodec.SharePayload freshPayload = ShareLinkCodec.SharePayload.fromRoutineEntity(freshEntity);
+
+        File pdf = tempFolder.newFile("fresh_routine.pdf");
+        ReportExportManager.writePayloadPdf(pdf, freshPayload, null, null, false);
+        assertValidPdf(pdf, "4 series x 6-8 - 2:00");
+        assertValidPdf(pdf, "Dominadas lastradas - 5 series x 5 - 2:30");
+
+        File xlsx = tempFolder.newFile("fresh_routine.xlsx");
+        ReportExportManager.writePayloadXlsx(xlsx, freshPayload, null, null, false);
+        Map<String, String> entries = readAndValidateXlsx(xlsx, 2);
+        String sheet1 = entries.get("xl/worksheets/sheet1.xml");
+        assertTrue(sheet1.contains("Torso Actualizado"));
+        assertTrue(sheet1.contains("6-8"));
+        assertTrue(sheet1.contains("2:00"));
+        assertTrue(sheet1.contains("2:30"));
     }
 
     @Test

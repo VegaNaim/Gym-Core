@@ -50,9 +50,8 @@
     <string name="sync_error_toast">No se pudo sincronizar. Se reintentará al volver a conectarse.</string>
 
     <!-- Pestaña Entrenar -->
-    <string name="workout_unit_active">Unidad activa: %1$s</string>
-    <string name="workout_toggle_unit">Cambiar unidad (kg / lb)</string>
-    <string name="workout_unit_changed_toast">Sistema cambiado a %1$s</string>
+    <string name="cd_toggle_weight_unit">Cambiar unidad de peso</string>
+    <string name="routine_exercise_count_singular">1 ejercicio</string>
     <string name="workout_sign_out">Salir</string>
     <string name="workout_new_routine">Nueva rutina</string>
     <string name="workout_free_session">Sesión libre</string>
@@ -532,6 +531,14 @@
     <string name="workout_minimized_toast">Entrenamiento minimizado</string>
     <!-- Medidas corporales y resumen semanal -->
     <string name="weekly_summary_title">Resumen de últimos 7 días</string>
+    <string name="weekly_summary_view_detail">Ver detalle</string>
+    <string name="weekly_summary_missing_compact">Faltan datos en %1$d variables para comparar esta semana.</string>
+    <string name="weekly_summary_missing_compact_one">Falta 1 variable para comparar esta semana.</string>
+    <string name="weekly_summary_detail_subtitle">Comparativa determinista de los últimos 7 días frente a la semana anterior.</string>
+    <string name="weekly_summary_detail_compared_title">Variables comparadas</string>
+    <string name="weekly_summary_detail_missing_title">Datos faltantes</string>
+    <string name="weekly_summary_detail_no_comparisons">Aún no hay suficientes pares de semanas para comparar tendencias.</string>
+    <string name="weekly_summary_detail_all_complete">Todas las variables clave tienen datos registrados esta semana.</string>
     <string name="weekly_summary_sessions">%1$d entrenamiento(s) completado(s)</string>
     <string name="weekly_summary_no_sessions">Sin entrenamientos completados en los últimos 7 días.</string>
     <string name="weekly_summary_weight_ma7">Peso: %1$s · Prom. 7d: %2$s</string>
@@ -696,8 +703,11 @@
     <string name="past_session_editor_title">Editar entrenamiento</string>
     <string name="past_session_editor_subtitle">Corrige cualquier dato de esta sesión; los récords, gráficas y mapa muscular se recalculan automáticamente.</string>
     <string name="past_session_start_label">Fecha y hora de inicio</string>
-    <string name="past_session_duration_end_label">Duración (hh:mm:ss o minutos) y hora de fin</string>
-    <string name="past_session_duration_hint">01:00:00 o min</string>
+    <string name="past_session_duration_end_label">Duración y hora de fin</string>
+    <string name="past_session_duration_picker_title">Duración de la sesión</string>
+    <string name="past_session_duration_hours">Horas</string>
+    <string name="past_session_duration_minutes">Minutos</string>
+    <string name="past_session_duration_seconds">Segundos</string>
     <string name="past_session_end_time_btn">Fin: %1$s</string>
     <string name="past_session_exercises_header">Ejercicios y series</string>
     <string name="past_session_add_exercise_btn">+ Ejercicio</string>
@@ -715,4 +725,26 @@
     <string name="set_type_short_warmup">Cal.</string>
     <string name="set_type_short_failure">Fallo</string>
     <string name="set_type_short_dropset">Drop</string>
+    <!-- Configuración de ejercicios en rutinas y pantallas dedicadas de medidas -->
+    <string name="routine_field_weight">Peso (%1$s)</string>
+    <string name="routine_field_sets">Series</string>
+    <string name="routine_field_reps">Reps</string>
+    <string name="routine_field_rest">Descanso (mm:ss)</string>
+    <string name="body_measurements_view_detail">Ver detalle ›</string>
+    <string name="body_detail_title">Detalle de medidas</string>
+    <string name="body_detail_section_composition">Composición corporal</string>
+    <string name="body_detail_section_torso">Torso</string>
+    <string name="body_detail_section_limbs">Extremidades y simetría bilateral</string>
+    <string name="body_detail_bmi">IMC estimado</string>
+    <string name="body_detail_col_zone">Zona</string>
+    <string name="body_editor_tab_base">1. Base y peso</string>
+    <string name="body_editor_tab_torso">2. Torso</string>
+    <string name="body_editor_tab_limbs">3. Extremidades</string>
+    <string name="body_editor_next_section">Siguiente sección</string>
+    <string name="body_editor_back_to_start">Volver al paso 1</string>
+    <string name="guide_expand_fullscreen">Ampliar</string>
+    <string name="guide_fullscreen_zoom_hint">Pellizca o toca dos veces para hacer zoom · Arrastra para mover</string>
+    <string name="guide_fullscreen_reset_zoom">1×</string>
+    <string name="cd_expand_exercise_animation">Ver animación en pantalla completa con zoom</string>
+    <string name="credits_repdb_attribution">Exercise data by RepDB (repdb.co)</string>
 </resources>

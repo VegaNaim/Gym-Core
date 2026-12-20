@@ -1,6 +1,7 @@
 package com.gymcore.app.ui.analytics;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
@@ -166,6 +167,7 @@ public final class BodyMeasurementsSectionController {
         if (allRecords.isEmpty()) {
             return;
         }
+        layoutKpiStrip.setOrientation(LinearLayout.VERTICAL);
         BodyMeasurementAnalytics.Summary summary =
                 BodyMeasurementAnalytics.computeSummary(allRecords, System.currentTimeMillis());
 
@@ -175,30 +177,43 @@ public final class BodyMeasurementsSectionController {
                 ? UnitConverter.formatWeight(summary.movingAvg7dKg, weightUnit) : "—";
         String waistText = summary.latestWaistCm != null
                 ? UnitConverter.formatLength(summary.latestWaistCm, lengthUnit) : "—";
+        String bodyFatText = summary.latestBodyFatPercent != null
+                ? String.format(Locale.US, "%.1f %%", summary.latestBodyFatPercent) : "—";
 
-        layoutKpiStrip.addView(createKpiCard(
+        LinearLayout row1 = new LinearLayout(context);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams r1p = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        r1p.setMargins(0, 0, 0, dp(8));
+        row1.setLayoutParams(r1p);
+        row1.addView(createKpiCard(
                 context.getString(R.string.body_measurements_kpi_weight),
                 weightText,
                 R.color.text_primary,
                 true));
-        layoutKpiStrip.addView(createKpiCard(
+        row1.addView(createKpiCard(
                 context.getString(R.string.body_measurements_kpi_ma7),
                 ma7Text,
                 R.color.accent_analytics,
+                false));
+
+        LinearLayout row2 = new LinearLayout(context);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row2.addView(createKpiCard(
+                context.getString(R.string.body_measurements_kpi_waist),
+                waistText,
+                R.color.accent_nutrition,
                 true));
-        if (summary.latestBodyFatPercent != null && summary.latestWaistCm == null) {
-            layoutKpiStrip.addView(createKpiCard(
-                    context.getString(R.string.body_measurements_kpi_body_fat),
-                    String.format(Locale.US, "%.1f %%", summary.latestBodyFatPercent),
-                    R.color.accent_pro,
-                    false));
-        } else {
-            layoutKpiStrip.addView(createKpiCard(
-                    context.getString(R.string.body_measurements_kpi_waist),
-                    waistText,
-                    R.color.accent_nutrition,
-                    false));
-        }
+        row2.addView(createKpiCard(
+                context.getString(R.string.body_measurements_kpi_body_fat),
+                bodyFatText,
+                R.color.accent_pro,
+                false));
+
+        layoutKpiStrip.addView(row1);
+        layoutKpiStrip.addView(row2);
     }
 
     private LinearLayout createKpiCard(@NonNull String label, @NonNull String value,
@@ -617,7 +632,9 @@ public final class BodyMeasurementsSectionController {
         UiHelper.attachPressAnimation(row);
         row.setOnClickListener(v -> {
             UiHelper.vibrateClick(context);
-            openEditorDialog(entry);
+            Intent intent = new Intent(context, BodyMeasurementDetailActivity.class);
+            intent.putExtra(BodyMeasurementDetailActivity.EXTRA_MEASUREMENT_ID, entry.id);
+            context.startActivity(intent);
         });
 
         LinearLayout topRow = new LinearLayout(context);
@@ -632,75 +649,63 @@ public final class BodyMeasurementsSectionController {
         tvDate.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView tvEditHint = new TextView(context);
-        tvEditHint.setText(R.string.common_edit);
-        tvEditHint.setTextColor(ContextCompat.getColor(context, R.color.accent_analytics));
-        tvEditHint.setTextSize(12f);
-        tvEditHint.setTypeface(tvEditHint.getTypeface(), Typeface.BOLD);
+        TextView tvDetailHint = new TextView(context);
+        tvDetailHint.setText(R.string.body_measurements_view_detail);
+        tvDetailHint.setTextColor(ContextCompat.getColor(context, R.color.accent_analytics));
+        tvDetailHint.setTextSize(12f);
+        tvDetailHint.setTypeface(tvDetailHint.getTypeface(), Typeface.BOLD);
 
         topRow.addView(tvDate);
-        topRow.addView(tvEditHint);
+        topRow.addView(tvDetailHint);
         row.addView(topRow);
 
-        List<String> parts = new ArrayList<>();
-        if (entry.weightKg != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_weight)
-                    + ": " + UnitConverter.formatWeight(entry.weightKg, weightUnit));
-        }
-        if (entry.neckCm != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_neck)
-                    + ": " + UnitConverter.formatLength(entry.neckCm, lengthUnit));
-        }
-        if (entry.waistCm != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_waist)
-                    + ": " + UnitConverter.formatLength(entry.waistCm, lengthUnit));
-        }
-        if (entry.chestCm != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_chest)
-                    + ": " + UnitConverter.formatLength(entry.chestCm, lengthUnit));
-        }
-        if (entry.hipCm != null) {
-            parts.add(context.getString(R.string.body_measurements_metric_hip)
-                    + ": " + UnitConverter.formatLength(entry.hipCm, lengthUnit));
-        }
-        appendBilateralPart(parts, R.string.body_measurements_metric_arm,
-                entry.leftArmCm, entry.rightArmCm, entry.armCm);
-        appendBilateralPart(parts, R.string.body_measurements_metric_forearm,
-                entry.leftForearmCm, entry.rightForearmCm, null);
-        appendBilateralPart(parts, R.string.body_measurements_metric_thigh,
-                entry.leftThighCm, entry.rightThighCm, entry.thighCm);
-        appendBilateralPart(parts, R.string.body_measurements_metric_calf,
-                entry.leftCalfCm, entry.rightCalfCm, null);
+        // 3 uniform compact metric columns: Weight · Waist · % Body Fat
+        LinearLayout summaryRow = new LinearLayout(context);
+        summaryRow.setOrientation(LinearLayout.HORIZONTAL);
+        summaryRow.setPadding(0, dp(8), 0, 0);
 
-        if (entry.navyBodyFatPercent != null) {
-            parts.add(context.getString(R.string.body_fat_short_navy, entry.navyBodyFatPercent));
-        }
-        if (entry.classicBodyFatPercent != null) {
-            parts.add(context.getString(R.string.body_fat_short_classic, entry.classicBodyFatPercent));
-        }
-        if (entry.bodyFatPercent != null) {
-            parts.add(context.getString(R.string.body_fat_short_manual, entry.bodyFatPercent));
-        }
+        String wStr = entry.weightKg != null
+                ? UnitConverter.formatWeight(entry.weightKg, weightUnit) : "—";
+        String waistStr = entry.waistCm != null
+                ? UnitConverter.formatLength(entry.waistCm, lengthUnit) : "—";
+        Double bf = entry.effectiveBodyFatPercent();
+        String bfStr = bf != null ? String.format(Locale.US, "%.1f %%", bf) : "—";
 
-        TextView tvMetrics = new TextView(context);
-        tvMetrics.setText(String.join("  ·  ", parts));
-        tvMetrics.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-        tvMetrics.setTextSize(12.5f);
-        tvMetrics.setLineSpacing(0f, 1.15f);
-        tvMetrics.setPadding(0, dp(5), 0, 0);
-        row.addView(tvMetrics);
+        summaryRow.addView(createCompactHistoryCell(
+                context.getString(R.string.body_measurements_metric_weight), wStr, Gravity.START));
+        summaryRow.addView(createCompactHistoryCell(
+                context.getString(R.string.body_measurements_metric_waist), waistStr, Gravity.CENTER));
+        summaryRow.addView(createCompactHistoryCell(
+                context.getString(R.string.body_measurements_kpi_body_fat), bfStr, Gravity.END));
 
-        if (entry.notes != null && !entry.notes.trim().isEmpty()) {
-            TextView tvNotes = new TextView(context);
-            tvNotes.setText(entry.notes.trim());
-            tvNotes.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
-            tvNotes.setTextSize(12f);
-            tvNotes.setLineSpacing(0f, 1.15f);
-            tvNotes.setPadding(0, dp(4), 0, 0);
-            row.addView(tvNotes);
-        }
-
+        row.addView(summaryRow);
         return row;
+    }
+
+    private LinearLayout createCompactHistoryCell(@NonNull String label, @NonNull String value, int gravity) {
+        LinearLayout col = new LinearLayout(context);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(gravity);
+        col.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tvLbl = new TextView(context);
+        tvLbl.setText(label);
+        tvLbl.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        tvLbl.setTextSize(10.5f);
+        tvLbl.setMaxLines(1);
+
+        TextView tvVal = new TextView(context);
+        tvVal.setText(value);
+        tvVal.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        tvVal.setTextSize(13f);
+        tvVal.setTypeface(tvVal.getTypeface(), Typeface.BOLD);
+        tvVal.setMaxLines(1);
+        tvVal.setPadding(0, dp(2), 0, 0);
+
+        col.addView(tvLbl);
+        col.addView(tvVal);
+        return col;
     }
 
     private void appendBilateralPart(@NonNull List<String> parts, int labelRes,
@@ -724,6 +729,14 @@ public final class BodyMeasurementsSectionController {
     }
 
     private void openEditorDialog(@Nullable BodyMeasurementEntity existing) {
+        if (context instanceof android.app.Activity) {
+            Intent intent = new Intent(context, BodyMeasurementEditorActivity.class);
+            if (existing != null) {
+                intent.putExtra(BodyMeasurementEditorActivity.EXTRA_MEASUREMENT_ID, existing.id);
+            }
+            context.startActivity(intent);
+            return;
+        }
         BodyMeasurementEditorDialog.show(
                 context,
                 existing,

@@ -21,8 +21,10 @@ import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.models.PresetRoutine;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.ui.ExerciseGuideBottomSheet;
 import com.gymcore.app.util.PresetRoutineLoader;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -376,14 +378,16 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
             content.addView(row);
         }
 
-        new AlertDialog.Builder(this)
+        AlertDialog previewDialog = new AlertDialog.Builder(this)
                 .setTitle(routine.getLocalizedName(isEnglish))
                 .setView(scrollView)
                 .setNegativeButton(R.string.common_close, (d, w) -> UiHelper.vibrateClick(this))
                 .setPositiveButton(R.string.explore_save_button, (d, w) -> {
                     clonePresetRoutine(routine, null);
                 })
-                .show();
+                .create();
+        previewDialog.show();
+        DialogInsetsHelper.configureCenteredAlertDialog(previewDialog);
     }
 
     private void clonePresetRoutine(PresetRoutine routine, MaterialButton targetButton) {
@@ -394,13 +398,16 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
         String notes = routine.getLocalizedCategory(isEnglish)
                 + " • " + getLocalizedLevel(routine.level)
                 + " • " + getString(R.string.explore_days_per_week, routine.daysPerWeek);
-        List<String> exerciseNames = routine.getLocalizedExerciseNames(isEnglish);
+        List<RoutineExerciseConfig> configs = new ArrayList<>(routine.exercises.size());
+        for (PresetRoutine.PresetExercise pe : routine.exercises) {
+            configs.add(parsePresetExerciseConfig(pe, isEnglish));
+        }
         RoutineCategory mappedCategory = RoutineCategory.fromRaw(routine.categoryId);
         if (mappedCategory == RoutineCategory.NONE) {
             mappedCategory = RoutineCategory.fromRaw(routine.getLocalizedCategory(isEnglish));
         }
 
-        viewModel.createRoutine(localizedName, notes, exerciseNames,
+        viewModel.createRoutineWithConfigs(localizedName, notes, configs,
                 mappedCategory.getStorageValue(), System.currentTimeMillis(), id -> {
             if (isFinishing()) {
                 return;
@@ -458,6 +465,28 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
             return getString(R.string.explore_level_advanced);
         }
         return getString(R.string.explore_level_intermediate);
+    }
+
+    private static RoutineExerciseConfig parsePresetExerciseConfig(
+            PresetRoutine.PresetExercise pe, boolean english) {
+        String name = pe.getLocalizedName(english);
+        int sets = RoutineExerciseConfig.DEFAULT_TARGET_SETS;
+        String reps = RoutineExerciseConfig.DEFAULT_TARGET_REPS;
+        if (pe.sets != null && !pe.sets.trim().isEmpty()) {
+            String raw = pe.sets.trim().replace("×", "x");
+            int xIdx = raw.toLowerCase(java.util.Locale.US).indexOf('x');
+            if (xIdx > 0) {
+                try {
+                    sets = Integer.parseInt(raw.substring(0, xIdx).trim());
+                } catch (NumberFormatException ignored) {
+                }
+                String right = raw.substring(xIdx + 1).trim();
+                if (!right.isEmpty()) {
+                    reps = right;
+                }
+            }
+        }
+        return new RoutineExerciseConfig(name, sets, reps, pe.restSeconds);
     }
 
     private int dp(int value) {

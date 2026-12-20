@@ -9,6 +9,7 @@ import androidx.lifecycle.LiveData;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.repository.GymRepository;
 import com.gymcore.app.data.repository.GymRepository.LoggedSetResult;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.models.SetLog;
 
 import java.util.List;
@@ -84,6 +85,10 @@ public class WorkoutViewModel extends AndroidViewModel {
 
     public void updateRoutineExercises(long routineId, List<String> exercises) {
         repository.updateRoutineExercises(routineId, exercises);
+    }
+
+    public void updateRoutineExerciseConfigs(long routineId, List<RoutineExerciseConfig> configs) {
+        repository.updateRoutineExerciseConfigs(routineId, configs);
     }
 
     public void renameRoutineExercise(long routineId, String oldName, String newName) {

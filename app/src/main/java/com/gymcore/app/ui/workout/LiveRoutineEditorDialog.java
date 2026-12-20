@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.UiHelper;
 
 import java.util.ArrayList;
@@ -128,8 +129,9 @@ public final class LiveRoutineEditorDialog {
             row.setLayoutParams(rowParams);
 
             EditText etExercise = new EditText(activity);
+            etExercise.setSingleLine(false);
+            etExercise.setHorizontallyScrolling(false);
             etExercise.setMaxLines(2);
-            etExercise.setEllipsize(android.text.TextUtils.TruncateAt.END);
             etExercise.setText(initialName);
             etExercise.setHint(R.string.hint_exercise_name);
             etExercise.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
@@ -315,6 +317,7 @@ public final class LiveRoutineEditorDialog {
                 }));
 
         dialog.show();
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog);
     }
 
     private interface RowAdder {
@@ -341,8 +344,8 @@ public final class LiveRoutineEditorDialog {
         button.setStrokeColorResource(R.color.btn_secondary_stroke);
         button.setStrokeWidth(dp(context, 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                dp(context, 36), dp(context, 36));
-        params.setMargins(0, 0, dp(context, 6), 0);
+                dp(context, 32), dp(context, 32));
+        params.setMargins(0, 0, dp(context, 4), 0);
         button.setLayoutParams(params);
         return button;
     }

@@ -1,5 +1,9 @@
 package com.gymcore.app.share;
 
+import com.gymcore.app.data.local.RoutineEntity;
+import com.gymcore.app.models.RoutineExerciseConfig;
+import com.gymcore.app.ui.WorkoutTimerController;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -148,8 +152,9 @@ public final class ShareLinkCodec {
                     SharedExercise ex = payload.exercises.get(i);
                     sb.append(i + 1).append(". ").append(ex.name)
                             .append(" (").append(ex.suggestedSets)
-                            .append(english ? " sets · " : " series · ")
-                            .append(ex.restSeconds).append("s)\n");
+                            .append(" × ").append(ex.targetReps)
+                            .append(" · ").append(WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds))
+                            .append(")\n");
                 }
                 break;
 
@@ -228,7 +233,11 @@ public final class ShareLinkCodec {
                     JSONObject obj = new JSONObject();
                     obj.put("n", ex.name);
                     obj.put("s", ex.suggestedSets);
+                    obj.put("rp", ex.targetReps);
                     obj.put("r", ex.restSeconds);
+                    if (ex.targetWeightKg > 0.0) {
+                        obj.put("w", Math.round(ex.targetWeightKg * 100.0) / 100.0);
+                    }
                     arr.put(obj);
                 }
                 root.put("ex", arr);
@@ -305,8 +314,10 @@ public final class ShareLinkCodec {
                         String exName = obj.optString("n", "").trim();
                         if (exName.isEmpty()) continue;
                         int sets = Math.max(1, obj.optInt("s", 3));
-                        int rest = Math.max(15, obj.optInt("r", 90));
-                        exercises.add(new SharedExercise(exName, sets, rest));
+                        String targetReps = obj.optString("rp", RoutineExerciseConfig.DEFAULT_TARGET_REPS);
+                        int rest = Math.max(5, obj.optInt("r", 90));
+                        double weightKg = obj.optDouble("w", 0.0);
+                        exercises.add(new SharedExercise(exName, sets, targetReps, rest, weightKg));
                     }
                 }
                 return SharePayload.forRoutine(title, notes, exercises);
@@ -468,12 +479,25 @@ public final class ShareLinkCodec {
     public static final class SharedExercise {
         public final String name;
         public final int suggestedSets;
+        public final String targetReps;
         public final int restSeconds;
+        public final double targetWeightKg;
 
         public SharedExercise(String name, int suggestedSets, int restSeconds) {
+            this(name, suggestedSets, RoutineExerciseConfig.DEFAULT_TARGET_REPS, restSeconds, 0.0);
+        }
+
+        public SharedExercise(String name, int suggestedSets, String targetReps, int restSeconds) {
+            this(name, suggestedSets, targetReps, restSeconds, 0.0);
+        }
+
+        public SharedExercise(String name, int suggestedSets, String targetReps,
+                              int restSeconds, double targetWeightKg) {
             this.name = name == null ? "" : name.trim();
-            this.suggestedSets = Math.max(1, suggestedSets);
-            this.restSeconds = Math.max(15, restSeconds);
+            this.suggestedSets = RoutineExerciseConfig.clampSets(suggestedSets);
+            this.targetReps = RoutineExerciseConfig.sanitizeReps(targetReps);
+            this.restSeconds = RoutineExerciseConfig.clampRestSeconds(restSeconds);
+            this.targetWeightKg = RoutineExerciseConfig.sanitizeWeightKg(targetWeightKg);
         }
     }
 
@@ -565,6 +589,20 @@ public final class ShareLinkCodec {
                     exercises == null ? Collections.emptyList() : exercises,
                     0, 0, 0, 0, 0, 0, 0, Collections.emptyList(),
                     "", 0, 0, Collections.emptyList());
+        }
+
+        public static SharePayload fromRoutineEntity(RoutineEntity entity) {
+            if (entity == null) {
+                return forRoutine("", "", Collections.emptyList());
+            }
+            List<RoutineExerciseConfig> configs = RoutineExerciseConfig.fromEntity(
+                    entity.exerciseNames, entity.exerciseConfigsJson);
+            List<SharedExercise> shared = new ArrayList<>(configs.size());
+            for (RoutineExerciseConfig c : configs) {
+                shared.add(new SharedExercise(
+                        c.name, c.targetSets, c.targetReps, c.restSeconds, c.targetWeightKg));
+            }
+            return forRoutine(entity.name, entity.notes == null ? "" : entity.notes, shared);
         }
 
         public static SharePayload forPr(String exerciseName, double weightKg, int reps,

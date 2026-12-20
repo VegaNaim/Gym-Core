@@ -103,16 +103,21 @@
 
                     <Button
                         android:id="@+id/btnWorkoutUnit"
-                        android:layout_width="38dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="38dp"
                         android:layout_marginStart="6dp"
+                        android:contentDescription="@string/cd_toggle_weight_unit"
                         android:gravity="center"
                         android:includeFontPadding="false"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:minWidth="0dp"
+                        android:maxLines="1"
+                        android:minWidth="40dp"
                         android:minHeight="0dp"
-                        android:padding="0dp"
+                        android:paddingStart="10dp"
+                        android:paddingTop="0dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="0dp"
                         android:text="kg"
                         android:textAllCaps="false"
                         android:textColor="@color/btn_secondary_text"
@@ -162,6 +167,29 @@
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCompactUnit"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:contentDescription="@string/cd_toggle_weight_unit"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="1"
+                        android:minWidth="40dp"
+                        android:minHeight="0dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="kg"
+                        android:textAllCaps="false"
+                        android:textColor="@color/btn_secondary_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/btn_secondary_bg"
+                        app:cornerRadius="12dp"
+                        app:strokeColor="@color/btn_secondary_stroke"
+                        app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCompactFinish"

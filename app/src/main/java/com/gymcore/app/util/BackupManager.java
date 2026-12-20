@@ -146,6 +146,7 @@ public final class BackupManager {
                 }
             }
             item.put("exercises", exercises);
+            item.put("exerciseConfigsJson", text(routine.exerciseConfigsJson));
             item.put("category", text(routine.category));
             item.put("scheduledOrCreatedAt", routine.scheduledOrCreatedAt);
             item.put("isDeleted", routine.isDeleted);
@@ -282,6 +283,7 @@ public final class BackupManager {
                 names.add(exercises.getString(exerciseIndex));
             }
             routine.exerciseNames = String.join(", ", names);
+            routine.exerciseConfigsJson = item.optString("exerciseConfigsJson", "");
             routine.category = RoutineCategory.fromRaw(item.optString("category", "")).getStorageValue();
             routine.scheduledOrCreatedAt = item.optLong("scheduledOrCreatedAt", routine.updatedAt);
             routine.isDeleted = item.optBoolean("isDeleted", false);

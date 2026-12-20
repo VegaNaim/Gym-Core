@@ -50,9 +50,8 @@
     <string name="sync_error_toast">Could not sync. Will retry when back online.</string>
 
     <!-- Workout tab -->
-    <string name="workout_unit_active">Active unit: %1$s</string>
-    <string name="workout_toggle_unit">Switch unit (kg / lb)</string>
-    <string name="workout_unit_changed_toast">Unit system switched to %1$s</string>
+    <string name="cd_toggle_weight_unit">Switch weight unit</string>
+    <string name="routine_exercise_count_singular">1 exercise</string>
     <string name="workout_sign_out">Sign out</string>
     <string name="workout_new_routine">New routine</string>
     <string name="workout_free_session">Free session</string>
@@ -532,6 +531,14 @@
     <string name="workout_minimized_toast">Workout minimized</string>
     <!-- Body measurements and weekly summary -->
     <string name="weekly_summary_title">Last 7 days summary</string>
+    <string name="weekly_summary_view_detail">View details</string>
+    <string name="weekly_summary_missing_compact">Missing data in %1$d variables to compare this week.</string>
+    <string name="weekly_summary_missing_compact_one">Missing 1 variable to compare this week.</string>
+    <string name="weekly_summary_detail_subtitle">Deterministic comparison of the last 7 days against the previous week.</string>
+    <string name="weekly_summary_detail_compared_title">Compared variables</string>
+    <string name="weekly_summary_detail_missing_title">Missing data</string>
+    <string name="weekly_summary_detail_no_comparisons">Not enough paired weeks yet to compare trends.</string>
+    <string name="weekly_summary_detail_all_complete">All key variables have recorded data this week.</string>
     <string name="weekly_summary_sessions">%1$d completed workout(s)</string>
     <string name="weekly_summary_no_sessions">No completed workouts in the last 7 days.</string>
     <string name="weekly_summary_weight_ma7">Weight: %1$s · 7d avg: %2$s</string>
@@ -696,8 +703,11 @@
     <string name="past_session_editor_title">Edit workout</string>
     <string name="past_session_editor_subtitle">Correct any detail of this session; PRs, charts, and the muscle map recalculate automatically.</string>
     <string name="past_session_start_label">Start date &amp; time</string>
-    <string name="past_session_duration_end_label">Duration (hh:mm:ss or minutes) &amp; end time</string>
-    <string name="past_session_duration_hint">01:00:00 or min</string>
+    <string name="past_session_duration_end_label">Duration &amp; end time</string>
+    <string name="past_session_duration_picker_title">Session duration</string>
+    <string name="past_session_duration_hours">Hours</string>
+    <string name="past_session_duration_minutes">Minutes</string>
+    <string name="past_session_duration_seconds">Seconds</string>
     <string name="past_session_end_time_btn">End: %1$s</string>
     <string name="past_session_exercises_header">Exercises &amp; sets</string>
     <string name="past_session_add_exercise_btn">+ Exercise</string>
@@ -715,4 +725,26 @@
     <string name="set_type_short_warmup">Warm</string>
     <string name="set_type_short_failure">Fail</string>
     <string name="set_type_short_dropset">Drop</string>
+    <!-- Routine exercise target config and dedicated body measurement screens -->
+    <string name="routine_field_weight">Weight (%1$s)</string>
+    <string name="routine_field_sets">Sets</string>
+    <string name="routine_field_reps">Reps</string>
+    <string name="routine_field_rest">Rest (mm:ss)</string>
+    <string name="body_measurements_view_detail">View detail ›</string>
+    <string name="body_detail_title">Measurement details</string>
+    <string name="body_detail_section_composition">Body composition</string>
+    <string name="body_detail_section_torso">Torso</string>
+    <string name="body_detail_section_limbs">Limbs &amp; bilateral symmetry</string>
+    <string name="body_detail_bmi">Estimated BMI</string>
+    <string name="body_detail_col_zone">Zone</string>
+    <string name="body_editor_tab_base">1. Base &amp; weight</string>
+    <string name="body_editor_tab_torso">2. Torso</string>
+    <string name="body_editor_tab_limbs">3. Limbs</string>
+    <string name="body_editor_next_section">Next section</string>
+    <string name="body_editor_back_to_start">Back to step 1</string>
+    <string name="guide_expand_fullscreen">Expand</string>
+    <string name="guide_fullscreen_zoom_hint">Pinch or double-tap to zoom · Drag to pan</string>
+    <string name="guide_fullscreen_reset_zoom">1×</string>
+    <string name="cd_expand_exercise_animation">View animation fullscreen with zoom</string>
+    <string name="credits_repdb_attribution">Exercise data by RepDB (repdb.co)</string>
 </resources>

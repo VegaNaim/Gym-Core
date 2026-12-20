@@ -26,6 +26,9 @@ public interface BodyMeasurementDao {
     @Query("SELECT * FROM body_measurements WHERE id = :id LIMIT 1")
     BodyMeasurementEntity getById(long id);
 
+    @Query("SELECT * FROM body_measurements WHERE id = :id AND isDeleted = 0 LIMIT 1")
+    LiveData<BodyMeasurementEntity> observeById(long id);
+
     @Insert
     long insert(BodyMeasurementEntity entity);
 

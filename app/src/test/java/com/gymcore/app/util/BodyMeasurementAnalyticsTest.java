@@ -139,6 +139,14 @@ public class BodyMeasurementAnalyticsTest {
         assertEquals("33.5 in", UnitConverter.formatLength(waistCm, UnitConverter.UNIT_IN));
     }
 
+    @Test
+    public void computesBilateralSymmetryDeltaAccurately() {
+        assertEquals(-0.5, BodyMeasurementAnalytics.computeSymmetryDelta(38.0, 38.5), 0.001);
+        assertEquals(0.0, BodyMeasurementAnalytics.computeSymmetryDelta(60.0, 60.0), 0.001);
+        assertNull(BodyMeasurementAnalytics.computeSymmetryDelta(38.0, null));
+        assertNull(BodyMeasurementAnalytics.computeSymmetryDelta(null, 38.5));
+    }
+
     private static BodyMeasurementEntity weightEntry(long ts, double weightKg) {
         BodyMeasurementEntity e = new BodyMeasurementEntity();
         e.dateEpochMillis = ts;

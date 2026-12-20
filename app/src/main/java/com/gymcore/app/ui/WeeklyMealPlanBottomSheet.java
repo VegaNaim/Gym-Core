@@ -25,6 +25,7 @@ import com.gymcore.app.data.local.MealLogEntity;
 import com.gymcore.app.nutrition.WeeklyMealPlanCatalog;
 import com.gymcore.app.nutrition.WeeklyMealPlanStore;
 import com.gymcore.app.util.DateTimeFormatHelper;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -81,6 +82,14 @@ public class WeeklyMealPlanBottomSheet extends BottomSheetDialogFragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         return inflater.inflate(R.layout.bottom_sheet_weekly_meal_plan, container, false);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        View root = getView();
+        View inner = root != null ? root.findViewById(R.id.layoutWeeklyPlanInner) : null;
+        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
     }
 
     @Override

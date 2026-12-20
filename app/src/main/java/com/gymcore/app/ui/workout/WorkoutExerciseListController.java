@@ -36,6 +36,7 @@ import com.gymcore.app.R;
 import com.gymcore.app.WorkoutViewModel;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.local.SetType;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.ui.ExerciseGuideBottomSheet;
 import com.gymcore.app.ui.WorkoutDialogsHelper;
@@ -164,6 +165,8 @@ public final class WorkoutExerciseListController {
     private static final class ExerciseBlockHandle {
         final String blockId;
         final String[] exerciseName;
+        final String targetReps;
+        final double targetWeightKg;
         final LinearLayout card;
         final TextView tvTitle;
         final EditText etRest;
@@ -174,6 +177,8 @@ public final class WorkoutExerciseListController {
 
         ExerciseBlockHandle(@NonNull String blockId,
                             @NonNull String[] exerciseName,
+                            @NonNull String targetReps,
+                            double targetWeightKg,
                             @NonNull LinearLayout card,
                             @NonNull TextView tvTitle,
                             @NonNull EditText etRest,
@@ -181,6 +186,8 @@ public final class WorkoutExerciseListController {
                             boolean restoredFromDraft) {
             this.blockId = blockId;
             this.exerciseName = exerciseName;
+            this.targetReps = targetReps;
+            this.targetWeightKg = targetWeightKg;
             this.card = card;
             this.tvTitle = tvTitle;
             this.etRest = etRest;
@@ -774,6 +781,36 @@ public final class WorkoutExerciseListController {
 
     public void loadExerciseBlock(String exerciseName, String initialRest,
                                   @NonNull List<SetLogEntity> restoredSets) {
+        loadExerciseBlock(
+                exerciseName,
+                initialRest,
+                RoutineExerciseConfig.DEFAULT_TARGET_SETS,
+                RoutineExerciseConfig.DEFAULT_TARGET_REPS,
+                restoredSets
+        );
+    }
+
+    public void loadConfiguredExerciseBlock(@NonNull RoutineExerciseConfig config) {
+        loadExerciseBlock(
+                config.name,
+                config.getFormattedRestMmSs(),
+                config.targetSets,
+                config.targetReps,
+                config.targetWeightKg,
+                Collections.emptyList()
+        );
+    }
+
+    public void loadExerciseBlock(String exerciseName, String initialRest,
+                                  int targetSets, @Nullable String targetReps,
+                                  @NonNull List<SetLogEntity> restoredSets) {
+        loadExerciseBlock(exerciseName, initialRest, targetSets, targetReps, 0.0, restoredSets);
+    }
+
+    public void loadExerciseBlock(String exerciseName, String initialRest,
+                                  int targetSets, @Nullable String targetReps,
+                                  double targetWeightKg,
+                                  @NonNull List<SetLogEntity> restoredSets) {
         List<ActiveWorkoutDraftStore.SetRowDraft> rowDrafts = new ArrayList<>();
         for (SetLogEntity s : restoredSets) {
             rowDrafts.add(setLogEntityToDraft(s));
@@ -783,6 +820,9 @@ public final class WorkoutExerciseListController {
                 UUID.randomUUID().toString(),
                 exerciseName,
                 restSec,
+                RoutineExerciseConfig.clampSets(targetSets),
+                RoutineExerciseConfig.sanitizeReps(targetReps),
+                targetWeightKg,
                 rowDrafts,
                 !rowDrafts.isEmpty(),
                 -1
@@ -796,8 +836,31 @@ public final class WorkoutExerciseListController {
                                           @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> initialRowsData,
                                           boolean restoredFromDraft,
                                           int insertIndex) {
+        addExerciseBlockInternal(
+                blockId,
+                exerciseName,
+                initialRestSeconds,
+                RoutineExerciseConfig.DEFAULT_TARGET_SETS,
+                RoutineExerciseConfig.DEFAULT_TARGET_REPS,
+                0.0,
+                initialRowsData,
+                restoredFromDraft,
+                insertIndex
+        );
+    }
+
+    private void addExerciseBlockInternal(@NonNull String blockId,
+                                          @NonNull String exerciseName,
+                                          int initialRestSeconds,
+                                          int targetSets,
+                                          @NonNull String targetReps,
+                                          double targetWeightKg,
+                                          @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> initialRowsData,
+                                          boolean restoredFromDraft,
+                                          int insertIndex) {
         ExerciseBlockHandle block = buildExerciseBlockHandle(
-                blockId, exerciseName, initialRestSeconds, initialRowsData, restoredFromDraft);
+                blockId, exerciseName, initialRestSeconds, targetSets, targetReps, targetWeightKg,
+                initialRowsData, restoredFromDraft);
         if (insertIndex >= 0 && insertIndex <= container.getChildCount()) {
             container.addView(block.card, insertIndex);
         } else {
@@ -810,6 +873,29 @@ public final class WorkoutExerciseListController {
             @NonNull String blockId,
             @NonNull String exerciseName,
             int initialRestSeconds,
+            @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> initialRowsData,
+            boolean restoredFromDraft
+    ) {
+        return buildExerciseBlockHandle(
+                blockId,
+                exerciseName,
+                initialRestSeconds,
+                RoutineExerciseConfig.DEFAULT_TARGET_SETS,
+                RoutineExerciseConfig.DEFAULT_TARGET_REPS,
+                0.0,
+                initialRowsData,
+                restoredFromDraft
+        );
+    }
+
+    @NonNull
+    private ExerciseBlockHandle buildExerciseBlockHandle(
+            @NonNull String blockId,
+            @NonNull String exerciseName,
+            int initialRestSeconds,
+            int targetSets,
+            @NonNull String targetReps,
+            double targetWeightKg,
             @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> initialRowsData,
             boolean restoredFromDraft
     ) {
@@ -968,6 +1054,18 @@ public final class WorkoutExerciseListController {
 
         final TextView tvUnitHeader = makeHeaderText(
                 host.getCurrentUnit().toLowerCase(Locale.US), SetColumnSpec.WEIGHT_LOAD);
+        tvUnitHeader.setTextColor(ContextCompat.getColor(activity, R.color.accent_workout));
+        tvUnitHeader.setBackground(ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded));
+        tvUnitHeader.setPadding(dp(4), dp(2), dp(4), dp(2));
+        tvUnitHeader.setClickable(true);
+        tvUnitHeader.setFocusable(true);
+        tvUnitHeader.setContentDescription(activity.getString(R.string.cd_toggle_weight_unit));
+        tvUnitHeader.setOnClickListener(v -> {
+            if (activity instanceof com.gymcore.app.WorkoutActivity) {
+                ((com.gymcore.app.WorkoutActivity) activity).toggleWorkoutUnitFromChild();
+            }
+        });
+        UiHelper.attachPressAnimation(tvUnitHeader);
         headerRow.addView(makeHeaderText(activity.getString(R.string.col_set), SetColumnSpec.WEIGHT_SET));
         headerRow.addView(makeHeaderText(activity.getString(R.string.col_previous_short), SetColumnSpec.WEIGHT_PREV));
         headerRow.addView(tvUnitHeader);
@@ -981,7 +1079,9 @@ public final class WorkoutExerciseListController {
         card.addView(setsContainer);
 
         ExerciseBlockHandle block = new ExerciseBlockHandle(
-                blockId, activeExerciseName, card, tvExName, etExerciseRest, setsContainer, restoredFromDraft);
+                blockId, activeExerciseName, RoutineExerciseConfig.sanitizeReps(targetReps),
+                RoutineExerciseConfig.sanitizeWeightKg(targetWeightKg),
+                card, tvExName, etExerciseRest, setsContainer, restoredFromDraft);
         card.setTag(block);
         blocksById.put(blockId, block);
 
@@ -1023,11 +1123,14 @@ public final class WorkoutExerciseListController {
             }
         });
 
-        int initialRows = Math.max(3, initialRowsData.size());
+        int initialRows = Math.max(RoutineExerciseConfig.clampSets(targetSets), initialRowsData.size());
         for (int i = 0; i < initialRows; i++) {
             ActiveWorkoutDraftStore.SetRowDraft rowDraft =
                     i < initialRowsData.size() ? initialRowsData.get(i) : null;
             addSetInputRow(block, rowDraft);
+            if (i < block.rows.size()) {
+                bindPrevAndHints(block.rows.get(i), null, host.getCurrentUnit(), block.targetReps);
+            }
         }
 
         LinearLayout actionsRow = new LinearLayout(activity);
@@ -1121,7 +1224,7 @@ public final class WorkoutExerciseListController {
                         SetRowHandle row = block.rows.get(i);
                         SetLog prev = i < safePrev.size() ? safePrev.get(i) : null;
                         row.previousSet = prev;
-                        bindPrevAndHints(row, prev, unit);
+                        bindPrevAndHints(row, prev, unit, block.targetReps);
                     }
                 } finally {
                     suppressDraftCallbacks = wasSuppressed;
@@ -1133,6 +1236,13 @@ public final class WorkoutExerciseListController {
     private void bindPrevAndHints(@NonNull SetRowHandle row,
                                   @Nullable SetLog prevSet,
                                   @NonNull String unit) {
+        bindPrevAndHints(row, prevSet, unit, "");
+    }
+
+    private void bindPrevAndHints(@NonNull SetRowHandle row,
+                                  @Nullable SetLog prevSet,
+                                  @NonNull String unit,
+                                  @NonNull String targetReps) {
         if (prevSet != null) {
             double prevW = UnitConverter.fromStorageKg(prevSet.weightKg, unit);
             row.tvPrev.setText(String.format(Locale.US, "%.1f×%d", prevW, prevSet.reps));
@@ -1143,8 +1253,35 @@ public final class WorkoutExerciseListController {
             row.tvPrev.setText("-");
             row.tvPrev.setTextColor(ContextCompat.getColor(activity, R.color.text_muted));
             row.etWeight.setHint("0");
-            row.etReps.setHint("0");
+            row.etReps.setHint(targetReps.isEmpty() ? "0" : targetReps);
         }
+    }
+
+    @NonNull
+    public List<RoutineExerciseConfig> exportCurrentRoutineConfigs() {
+        List<ActiveWorkoutDraftStore.ExerciseDraft> drafts = exportExerciseDrafts();
+        List<RoutineExerciseConfig> configs = new ArrayList<>(drafts.size());
+        for (ActiveWorkoutDraftStore.ExerciseDraft d : drafts) {
+            ExerciseBlockHandle block = blocksById.get(d.blockId);
+            String targetReps = block != null
+                    ? block.targetReps : RoutineExerciseConfig.DEFAULT_TARGET_REPS;
+            double weightKg = block != null ? block.targetWeightKg : 0.0;
+            for (ActiveWorkoutDraftStore.SetRowDraft r : d.rows) {
+                if (r.weightText != null && !r.weightText.trim().isEmpty()) {
+                    try {
+                        double disp = Double.parseDouble(r.weightText.trim().replace(',', '.'));
+                        if (Double.isFinite(disp) && disp > 0.0) {
+                            weightKg = UnitConverter.toStorageKg(disp, host.getCurrentUnit());
+                            break;
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+            int setsCount = Math.max(1, d.rows.size());
+            configs.add(new RoutineExerciseConfig(d.name, setsCount, targetReps, d.restSeconds, weightKg));
+        }
+        return configs;
     }
 
     private TextView makeHeaderText(String text, float weight) {
@@ -1242,7 +1379,10 @@ public final class WorkoutExerciseListController {
                 targetWeight = Double.parseDouble(etWeight.getText().toString().trim());
             } catch (NumberFormatException ignored) {
             }
-            WorkoutDialogsHelper.showPlateCalculatorDialog(activity, host.getCurrentUnit(), targetWeight);
+            WorkoutDialogsHelper.showPlateCalculatorDialog(activity, host.getCurrentUnit(), targetWeight,
+                    (activity instanceof com.gymcore.app.WorkoutActivity)
+                            ? newUnit -> ((com.gymcore.app.WorkoutActivity) activity).applyUnitChange(newUnit)
+                            : null);
             return true;
         });
 
@@ -1364,6 +1504,15 @@ public final class WorkoutExerciseListController {
                 etReps.setEnabled(false);
                 applyCompletedRowStyle(row);
                 checkBoxView.setSelected(true);
+            }
+        } else if (!block.restoredFromDraft && block.targetWeightKg > 0.0) {
+            double displayWeight = UnitConverter.fromStorageKg(block.targetWeightKg, host.getCurrentUnit());
+            if (displayWeight > 0.0) {
+                double rounded = Math.round(displayWeight * 10.0) / 10.0;
+                String formatted = Math.abs(rounded - Math.rint(rounded)) < 0.05
+                        ? String.valueOf((long) Math.rint(rounded))
+                        : String.format(Locale.US, "%.1f", rounded);
+                etWeight.setText(formatted);
             }
         }
 

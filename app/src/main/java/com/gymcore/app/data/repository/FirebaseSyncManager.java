@@ -419,6 +419,9 @@ public final class FirebaseSyncManager {
             remote.id = 0;
             remote.isDeleted = Boolean.TRUE.equals(document.getBoolean("isDeleted"));
             remote.category = RoutineCategory.fromRaw(remote.category).getStorageValue();
+            if (remote.exerciseConfigsJson == null) {
+                remote.exerciseConfigsJson = "";
+            }
             if (remote.scheduledOrCreatedAt <= 0) {
                 remote.scheduledOrCreatedAt = remote.updatedAt;
             }
@@ -737,6 +740,7 @@ public final class FirebaseSyncManager {
         values.put("name", entity.name);
         values.put("notes", entity.notes);
         values.put("exerciseNames", entity.exerciseNames);
+        values.put("exerciseConfigsJson", entity.exerciseConfigsJson == null ? "" : entity.exerciseConfigsJson);
         values.put("category", entity.category == null ? "" : entity.category);
         values.put("scheduledOrCreatedAt", entity.scheduledOrCreatedAt);
         values.put("updatedAt", entity.updatedAt);

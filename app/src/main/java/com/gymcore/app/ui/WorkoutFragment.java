@@ -7,6 +7,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.method.DigitsKeyListener;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -40,10 +43,13 @@ import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.models.Routine;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.service.RestTimerService;
 import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
+import com.gymcore.app.ui.WorkoutTimerController;
 import com.gymcore.app.util.DateTimeFormatHelper;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.LottieThemeHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -61,8 +67,6 @@ public class WorkoutFragment extends Fragment {
     private LinearLayout layoutRoutinesContainer;
     private TextView tvSessionHistoryHeader;
     private LinearLayout layoutSessionHistoryContainer;
-    private TextView tvUnitIndicator;
-    private String currentUnit;
 
     private List<RoutineEntity> allRoutines = new ArrayList<>();
     private List<WorkoutSessionEntity> allFinishedSessions = new ArrayList<>();
@@ -80,9 +84,7 @@ public class WorkoutFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         viewModel = new ViewModelProvider(requireActivity()).get(MainViewModel.class);
-        currentUnit = UnitConverter.getPreferredUnit(requireContext());
 
-        tvUnitIndicator = view.findViewById(R.id.tvUnitIndicator);
         layoutCategoryFilters = view.findViewById(R.id.layoutWorkoutCategoryFilters);
         layoutRoutinesContainer = view.findViewById(R.id.layoutRoutinesContainer);
         tvSessionHistoryHeader = view.findViewById(R.id.tvSessionHistoryHeader);
@@ -92,14 +94,13 @@ public class WorkoutFragment extends Fragment {
 
         ImageView ivMainLogo = view.findViewById(R.id.ivMainLogo);
         Button btnLanguage = view.findViewById(R.id.btnLanguage);
-        Button btnToggleUnit = view.findViewById(R.id.btnToggleUnit);
         Button btnNewRoutine = view.findViewById(R.id.btnNewRoutine);
         Button btnFreeSession = view.findViewById(R.id.btnFreeSession);
         Button btnExploreRoutines = view.findViewById(R.id.btnExploreRoutines);
         Button btnImportRoutineLink = view.findViewById(R.id.btnImportRoutineLink);
         Button btnSignOut = view.findViewById(R.id.btnSignOut);
 
-        UiHelper.attachPressAnimation(btnLanguage, btnToggleUnit, btnNewRoutine,
+        UiHelper.attachPressAnimation(btnLanguage, btnNewRoutine,
                 btnFreeSession, btnExploreRoutines, btnImportRoutineLink, btnSignOut);
 
         if (btnLanguage != null) {
@@ -110,7 +111,6 @@ public class WorkoutFragment extends Fragment {
             });
         }
 
-        updateUnitLabel();
         renderCategoryFilterChips();
 
         viewModel.getRoutines().observe(getViewLifecycleOwner(), entities -> {
@@ -123,17 +123,6 @@ public class WorkoutFragment extends Fragment {
         });
 
         ivMainLogo.setOnClickListener(v -> UiHelper.vibrateClick(requireContext()));
-
-        btnToggleUnit.setOnClickListener(v -> {
-            UiHelper.vibrateClick(requireContext());
-            currentUnit = UnitConverter.UNIT_KG.equals(currentUnit)
-                    ? UnitConverter.UNIT_LB
-                    : UnitConverter.UNIT_KG;
-            UnitConverter.setPreferredUnit(requireContext(), currentUnit);
-            updateUnitLabel();
-            UiHelper.showToast(requireContext(),
-                    getString(R.string.workout_unit_changed_toast, currentUnit));
-        });
 
         btnNewRoutine.setOnClickListener(v -> {
             UiHelper.vibrateClick(requireContext());
@@ -170,20 +159,6 @@ public class WorkoutFragment extends Fragment {
                 ((MainActivity) getActivity()).signOut();
             }
         });
-    }
-
-    @Override
-    public void onResume() {
-        super.onResume();
-        if (getContext() != null && tvUnitIndicator != null) {
-            currentUnit = UnitConverter.getPreferredUnit(requireContext());
-            updateUnitLabel();
-        }
-    }
-
-    private void updateUnitLabel() {
-        tvUnitIndicator.setText(getString(R.string.workout_unit_active,
-                currentUnit.toLowerCase(java.util.Locale.US)));
     }
 
     private void renderCategoryFilterChips() {
@@ -244,81 +219,554 @@ public class WorkoutFragment extends Fragment {
         }
     }
 
+    private static final class RoutineExerciseRowHolder {
+        final LinearLayout card;
+        final EditText etName;
+        @Nullable
+        final EditText etWeight;
+        @Nullable
+        final TextView lblWeight;
+        @Nullable
+        final EditText etSets;
+        @Nullable
+        final EditText etReps;
+        @Nullable
+        final EditText etRest;
+        double exactWeightKg;
+        boolean weightEdited;
+
+        RoutineExerciseRowHolder(LinearLayout card, EditText etName,
+                                 @Nullable EditText etWeight, @Nullable TextView lblWeight,
+                                 @Nullable EditText etSets, @Nullable EditText etReps,
+                                 @Nullable EditText etRest, double exactWeightKg) {
+            this.card = card;
+            this.etName = etName;
+            this.etWeight = etWeight;
+            this.lblWeight = lblWeight;
+            this.etSets = etSets;
+            this.etReps = etReps;
+            this.etRest = etRest;
+            this.exactWeightKg = exactWeightKg;
+            this.weightEdited = false;
+        }
+    }
+
     private void showCreateRoutineDialog() {
+        showRoutineEditorDialog(null);
+    }
+
+    private void showEditRoutineDialog(Routine routine) {
+        showRoutineEditorDialog(routine);
+    }
+
+    private void showRoutineEditorDialog(@Nullable Routine existingRoutine) {
         Context context = requireContext();
-        ScrollView scroll = new ScrollView(context);
-        LinearLayout container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(20), dp(12), dp(20), dp(6));
-        scroll.addView(container);
+        ScrollView scrollView = new ScrollView(context);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(12), dp(20), dp(8));
+        scrollView.addView(root);
 
-        final RoutineCategory[] selectedCat = {RoutineCategory.NONE};
-        final long[] scheduledAt = {System.currentTimeMillis()};
+        final boolean isEdit = existingRoutine != null;
+        final RoutineCategory[] selectedCat = {
+                isEdit ? RoutineCategory.fromRaw(existingRoutine.category) : RoutineCategory.NONE
+        };
+        final long[] scheduledAt = {
+                isEdit && existingRoutine.scheduledOrCreatedAt > 0
+                        ? existingRoutine.scheduledOrCreatedAt : System.currentTimeMillis()
+        };
 
-        final EditText etName = new EditText(context);
-        etName.setHint(R.string.dialog_routine_name_hint);
-        etName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-        etName.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
-        etName.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-        etName.setPadding(dp(12), dp(10), dp(12), dp(10));
-        etName.setOnClickListener(v -> UiHelper.vibrateClick(context));
-        container.addView(etName);
+        TextView lblName = new TextView(context);
+        lblName.setText(R.string.label_routine_name);
+        lblName.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        lblName.setTextSize(12f);
+        lblName.setPadding(0, 0, 0, dp(4));
+        root.addView(lblName);
 
-        addCategorySelectorToDialog(container, selectedCat);
-        addDateTimeSelectorToDialog(container, scheduledAt);
+        EditText etRoutineName = new EditText(context);
+        etRoutineName.setSingleLine(true);
+        if (isEdit) {
+            etRoutineName.setText(existingRoutine.name);
+            etRoutineName.setSelection(etRoutineName.length());
+        }
+        etRoutineName.setHint(R.string.dialog_routine_name_hint);
+        etRoutineName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        etRoutineName.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        etRoutineName.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+        etRoutineName.setPadding(dp(12), dp(10), dp(12), dp(10));
+        root.addView(etRoutineName, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final EditText etExercises = new EditText(context);
-        etExercises.setHint(R.string.dialog_routine_exercises_hint);
-        etExercises.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-        etExercises.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
-        etExercises.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-        etExercises.setPadding(dp(12), dp(10), dp(12), dp(10));
-        etExercises.setMinLines(2);
-        LinearLayout.LayoutParams exParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        exParams.setMargins(0, dp(4), 0, 0);
-        etExercises.setLayoutParams(exParams);
-        etExercises.setOnClickListener(v -> UiHelper.vibrateClick(context));
-        container.addView(etExercises);
+        addCategorySelectorToDialog(root, selectedCat);
+        if (isEdit) {
+            addDateTimeSelectorToDialog(root, scheduledAt);
+        }
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(R.string.dialog_new_routine_title)
-                .setView(scroll)
-                .setPositiveButton(R.string.common_save, null)
-                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
-                .create();
+        final String[] dialogUnit = { UnitConverter.getPreferredUnit(context) };
+        final List<RoutineExerciseRowHolder> rowHolders = new ArrayList<>();
 
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    String routineName = etName.getText().toString().trim();
-                    String rawExercises = etExercises.getText().toString().trim();
+        LinearLayout exercisesHeaderRow = new LinearLayout(context);
+        exercisesHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        exercisesHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        exercisesHeaderRow.setPadding(0, dp(10), 0, dp(6));
 
-                    if (routineName.isEmpty()) {
-                        UiHelper.showToast(context, getString(R.string.error_routine_name_empty));
-                        return;
+        TextView lblExercises = new TextView(context);
+        lblExercises.setText(R.string.label_routine_exercises_reorder);
+        lblExercises.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        lblExercises.setTextSize(12f);
+        lblExercises.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        exercisesHeaderRow.addView(lblExercises);
+
+        if (isEdit) {
+            MaterialButton btnDialogUnit = new MaterialButton(context);
+            btnDialogUnit.setAllCaps(false);
+            btnDialogUnit.setText(dialogUnit[0].toLowerCase(java.util.Locale.US));
+            btnDialogUnit.setTextSize(12f);
+            btnDialogUnit.setTypeface(Typeface.DEFAULT_BOLD);
+            btnDialogUnit.setInsetTop(0);
+            btnDialogUnit.setInsetBottom(0);
+            btnDialogUnit.setMinWidth(dp(42));
+            btnDialogUnit.setMinHeight(0);
+            btnDialogUnit.setPadding(dp(10), 0, dp(10), 0);
+            btnDialogUnit.setCornerRadius(dp(10));
+            btnDialogUnit.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+            btnDialogUnit.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
+            btnDialogUnit.setStrokeColorResource(R.color.btn_secondary_stroke);
+            btnDialogUnit.setStrokeWidth(dp(1));
+            btnDialogUnit.setContentDescription(getString(R.string.cd_toggle_weight_unit));
+            btnDialogUnit.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+            btnDialogUnit.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                dialogUnit[0] = UnitConverter.UNIT_KG.equals(dialogUnit[0])
+                        ? UnitConverter.UNIT_LB : UnitConverter.UNIT_KG;
+                UnitConverter.setPreferredUnit(context, dialogUnit[0]);
+                String unitLower = dialogUnit[0].toLowerCase(java.util.Locale.US);
+                btnDialogUnit.setText(unitLower);
+                for (RoutineExerciseRowHolder holder : rowHolders) {
+                    if (holder.lblWeight != null) {
+                        holder.lblWeight.setText(getString(R.string.routine_field_weight, unitLower));
                     }
+                    if (holder.etWeight != null) {
+                        String converted = formatRoutineWeightDisplay(
+                                UnitConverter.fromStorageKg(holder.exactWeightKg, dialogUnit[0]));
+                        holder.etWeight.setText(converted);
+                        holder.weightEdited = false;
+                    }
+                }
+            });
+            exercisesHeaderRow.addView(btnDialogUnit);
+        }
+        root.addView(exercisesHeaderRow);
 
-                    List<String> exerciseList = new ArrayList<>();
-                    if (!rawExercises.isEmpty()) {
-                        for (String item : Arrays.asList(rawExercises.split(","))) {
-                            String clean = item.trim();
-                            if (!clean.isEmpty()) {
-                                exerciseList.add(clean);
-                            }
+        LinearLayout exercisesListContainer = new LinearLayout(context);
+        exercisesListContainer.setOrientation(LinearLayout.VERTICAL);
+        UiHelper.enableSmoothLayoutTransitions(exercisesListContainer);
+        root.addView(exercisesListContainer);
+        Runnable refreshOrderControls = () -> {
+            int count = exercisesListContainer.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View child = exercisesListContainer.getChildAt(i);
+                Button btnUp = child.findViewWithTag("btn_up");
+                Button btnDown = child.findViewWithTag("btn_down");
+                if (btnUp != null) {
+                    btnUp.setEnabled(i > 0);
+                    btnUp.setAlpha(i > 0 ? 1f : 0.35f);
+                }
+                if (btnDown != null) {
+                    btnDown.setEnabled(i < count - 1);
+                    btnDown.setAlpha(i < count - 1 ? 1f : 0.35f);
+                }
+            }
+        };
+
+        Consumer<RoutineExerciseConfig> addExerciseCard = config -> {
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+            card.setPadding(dp(12), dp(10), dp(12), dp(10));
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardParams.setMargins(0, 0, 0, dp(10));
+            card.setLayoutParams(cardParams);
+
+            // Renglón 1: Nombre completo del ejercicio + botones uniformes
+            LinearLayout topRow = new LinearLayout(context);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            EditText etExercise = new EditText(context);
+            etExercise.setSingleLine(false);
+            etExercise.setHorizontallyScrolling(false);
+            etExercise.setMaxLines(2);
+            etExercise.setText(config.name);
+            etExercise.setHint(R.string.hint_exercise_name);
+            etExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+            etExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
+            etExercise.setTextSize(13.5f);
+            etExercise.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
+            etExercise.setPadding(dp(12), dp(8), dp(12), dp(8));
+            etExercise.setMinHeight(dp(42));
+            LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            inputParams.setMargins(0, 0, dp(4), 0);
+            etExercise.setLayoutParams(inputParams);
+
+            MaterialButton btnMuscle = createSmallIconButton("💪", R.color.btn_secondary_bg, R.color.accent_analytics);
+            btnMuscle.setContentDescription(getString(R.string.custom_muscle_picker_button));
+            btnMuscle.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                String name = etExercise.getText().toString().trim();
+                if (name.isEmpty()) {
+                    etExercise.setError(getString(R.string.error_enter_exercise));
+                    return;
+                }
+                com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog.show(
+                        context, name, (primary, sec) -> UiHelper.showToast(context, getString(
+                                R.string.custom_muscle_picker_saved_toast,
+                                name, getString(primary.labelRes))));
+            });
+
+            MaterialButton btnUp = createSmallIconButton("↑", R.color.btn_secondary_bg, R.color.btn_secondary_text);
+            btnUp.setTag("btn_up");
+            btnUp.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                int idx = exercisesListContainer.indexOfChild(card);
+                if (idx > 0) {
+                    exercisesListContainer.removeViewAt(idx);
+                    exercisesListContainer.addView(card, idx - 1);
+                    RoutineExerciseRowHolder moved = rowHolders.remove(idx);
+                    rowHolders.add(idx - 1, moved);
+                    refreshOrderControls.run();
+                }
+            });
+
+            MaterialButton btnDown = createSmallIconButton("↓", R.color.btn_secondary_bg, R.color.btn_secondary_text);
+            btnDown.setTag("btn_down");
+            btnDown.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                int idx = exercisesListContainer.indexOfChild(card);
+                if (idx >= 0 && idx < exercisesListContainer.getChildCount() - 1) {
+                    exercisesListContainer.removeViewAt(idx);
+                    exercisesListContainer.addView(card, idx + 1);
+                    RoutineExerciseRowHolder moved = rowHolders.remove(idx);
+                    rowHolders.add(idx + 1, moved);
+                    refreshOrderControls.run();
+                }
+            });
+
+            MaterialButton btnRemove = createSmallIconButton("✕", R.color.surface_elevated, R.color.negative_drop);
+            btnRemove.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                int idx = exercisesListContainer.indexOfChild(card);
+                if (idx >= 0) {
+                    exercisesListContainer.removeViewAt(idx);
+                    rowHolders.remove(idx);
+                    refreshOrderControls.run();
+                }
+            });
+
+            topRow.addView(etExercise);
+            topRow.addView(btnMuscle);
+            topRow.addView(btnUp);
+            topRow.addView(btnDown);
+            topRow.addView(btnRemove);
+            card.addView(topRow);
+
+            EditText etWeight = null;
+            TextView lblWeight = null;
+            EditText etSets = null;
+            EditText etReps = null;
+            EditText etRest = null;
+            final double initialWeightKg = config.targetWeightKg;
+            if (isEdit) {
+                // Renglón 2: Cuadrícula uniforme (Peso, Series, Reps, Descanso mm:ss)
+                LinearLayout configRow = new LinearLayout(context);
+                configRow.setOrientation(LinearLayout.HORIZONTAL);
+                configRow.setGravity(Gravity.BOTTOM);
+                LinearLayout.LayoutParams cfgParams = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cfgParams.setMargins(0, dp(8), 0, 0);
+                configRow.setLayoutParams(cfgParams);
+
+                String weightStr = formatRoutineWeightDisplay(
+                        UnitConverter.fromStorageKg(initialWeightKg, dialogUnit[0]));
+                etWeight = createRoutineConfigInput(
+                        context,
+                        weightStr,
+                        "0",
+                        InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
+                        7);
+                etSets = createRoutineConfigInput(
+                        context,
+                        String.valueOf(config.targetSets),
+                        "3",
+                        InputType.TYPE_CLASS_NUMBER,
+                        2);
+                etReps = createRoutineConfigInput(
+                        context,
+                        config.targetReps,
+                        RoutineExerciseConfig.DEFAULT_TARGET_REPS,
+                        InputType.TYPE_CLASS_TEXT,
+                        12);
+                etRest = createRoutineConfigInput(
+                        context,
+                        config.getFormattedRestMmSs(),
+                        "1:30",
+                        InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME,
+                        5);
+                etRest.setKeyListener(DigitsKeyListener.getInstance("0123456789:"));
+                final EditText restInputRef = etRest;
+                etRest.setOnFocusChangeListener((v, hasFocus) -> {
+                    if (!hasFocus) {
+                        int sec = WorkoutTimerController.parseRestToSeconds(
+                                restInputRef.getText().toString(), RoutineExerciseConfig.DEFAULT_REST_SECONDS);
+                        String normalized = WorkoutTimerController.formatRestSecondsMmSs(sec);
+                        if (!normalized.equals(restInputRef.getText().toString())) {
+                            restInputRef.setText(normalized);
                         }
                     }
+                });
 
-                    UiHelper.vibrateSuccess(context);
-                    viewModel.createRoutine(routineName, "", exerciseList,
-                            selectedCat[0].getStorageValue(), scheduledAt[0], id -> {
-                                if (id != -1 && isAdded()) {
-                                    UiHelper.showToast(requireContext(),
-                                            getString(R.string.toast_routine_saved));
-                                }
-                            });
-                    dialog.dismiss();
-                }));
+                LinearLayout weightBox = wrapLabeledCompactField(
+                        context,
+                        getString(R.string.routine_field_weight, dialogUnit[0].toLowerCase(java.util.Locale.US)),
+                        etWeight, 0.95f, dp(5));
+                lblWeight = (TextView) weightBox.getChildAt(0);
+                configRow.addView(weightBox);
+                configRow.addView(wrapLabeledCompactField(
+                        context, getString(R.string.routine_field_sets), etSets, 0.68f, dp(5)));
+                configRow.addView(wrapLabeledCompactField(
+                        context, getString(R.string.routine_field_reps), etReps, 0.92f, dp(5)));
+
+                LinearLayout restBox = new LinearLayout(context);
+                restBox.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams restBoxParams = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.30f);
+                restBox.setLayoutParams(restBoxParams);
+
+                TextView lblRest = new TextView(context);
+                lblRest.setText(R.string.routine_field_rest);
+                lblRest.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
+                lblRest.setTextSize(10.5f);
+                lblRest.setMaxLines(1);
+                lblRest.setPadding(dp(2), 0, 0, dp(3));
+                restBox.addView(lblRest);
+
+                LinearLayout restInputRow = new LinearLayout(context);
+                restInputRow.setOrientation(LinearLayout.HORIZONTAL);
+                restInputRow.setGravity(Gravity.CENTER_VERTICAL);
+                etRest.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1f));
+
+                MaterialButton btnPickRest = createSmallIconButton("⏱", R.color.btn_secondary_bg, R.color.text_primary);
+                LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(dp(32), dp(36));
+                pickLp.setMargins(dp(4), 0, 0, 0);
+                btnPickRest.setLayoutParams(pickLp);
+                btnPickRest.setOnClickListener(v -> {
+                    UiHelper.vibrateClick(context);
+                    int currentSec = WorkoutTimerController.parseRestToSeconds(
+                            restInputRef.getText().toString(), RoutineExerciseConfig.DEFAULT_REST_SECONDS);
+                    WorkoutDialogsHelper.showRestDurationPickerDialog(requireActivity(), currentSec, pickedSec ->
+                            restInputRef.setText(WorkoutTimerController.formatRestSecondsMmSs(pickedSec)));
+                });
+                restInputRow.addView(etRest);
+                restInputRow.addView(btnPickRest);
+                restBox.addView(restInputRow);
+                configRow.addView(restBox);
+
+                card.addView(configRow);
+            }
+            RoutineExerciseRowHolder holderRef = new RoutineExerciseRowHolder(
+                    card, etExercise, etWeight, lblWeight, etSets, etReps, etRest, initialWeightKg);
+            if (etWeight != null) {
+                etWeight.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                    }
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    }
+
+                    @Override
+                    public void afterTextChanged(android.text.Editable s) {
+                        if (holderRef.etWeight != null && holderRef.etWeight.hasFocus()) {
+                            holderRef.weightEdited = true;
+                            double disp = parseNonNegativeRoutineWeight(s == null ? "" : s.toString());
+                            holderRef.exactWeightKg = UnitConverter.toStorageKg(disp, dialogUnit[0]);
+                        }
+                    }
+                });
+            }
+            rowHolders.add(holderRef);
+            exercisesListContainer.addView(card);
+            refreshOrderControls.run();
+        };
+
+        if (isEdit) {
+            List<RoutineExerciseConfig> existingConfigs = existingRoutine.exerciseConfigs.isEmpty()
+                    ? RoutineExerciseConfig.fromNames(existingRoutine.exerciseNames)
+                    : existingRoutine.exerciseConfigs;
+            for (RoutineExerciseConfig cfg : existingConfigs) {
+                addExerciseCard.accept(cfg);
+            }
+        }
+
+        LinearLayout addRow = new LinearLayout(context);
+        addRow.setOrientation(LinearLayout.HORIZONTAL);
+        addRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams addRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addRowParams.setMargins(0, dp(4), 0, 0);
+        addRow.setLayoutParams(addRowParams);
+
+        EditText etNewExercise = new EditText(context);
+        etNewExercise.setSingleLine(true);
+        etNewExercise.setHint(R.string.hint_new_exercise);
+        etNewExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        etNewExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        etNewExercise.setTextSize(13.5f);
+        etNewExercise.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
+        etNewExercise.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams newExParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        newExParams.setMargins(0, 0, dp(6), 0);
+        etNewExercise.setLayoutParams(newExParams);
+
+        MaterialButton btnAddEx = new MaterialButton(context);
+        btnAddEx.setAllCaps(false);
+        btnAddEx.setText(R.string.btn_add_exercise_short);
+        btnAddEx.setTextSize(12f);
+        btnAddEx.setInsetTop(0);
+        btnAddEx.setInsetBottom(0);
+        btnAddEx.setMinWidth(0);
+        btnAddEx.setPadding(dp(12), 0, dp(12), 0);
+        btnAddEx.setCornerRadius(dp(12));
+        btnAddEx.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+        btnAddEx.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
+        btnAddEx.setStrokeColorResource(R.color.btn_secondary_stroke);
+        btnAddEx.setStrokeWidth(dp(1));
+        btnAddEx.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+        btnAddEx.setOnClickListener(v -> {
+            UiHelper.vibrateClick(context);
+            String candidate = etNewExercise.getText().toString().trim();
+            if (candidate.isEmpty()) {
+                etNewExercise.setError(getString(R.string.error_enter_exercise));
+                return;
+            }
+            addExerciseCard.accept(new RoutineExerciseConfig(candidate));
+            etNewExercise.setText("");
+            etNewExercise.setError(null);
+        });
+
+        addRow.addView(etNewExercise);
+        addRow.addView(btnAddEx);
+        root.addView(addRow);
+
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(isEdit ? R.string.dialog_edit_routine_title : R.string.dialog_new_routine_title)
+                .setView(scrollView)
+                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
+                .setPositiveButton(R.string.common_save, null)
+                .create();
+
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String updatedName = etRoutineName.getText().toString().trim();
+            if (updatedName.isEmpty()) {
+                etRoutineName.setError(getString(R.string.error_routine_name_empty));
+                return;
+            }
+            List<RoutineExerciseConfig> updatedConfigs = new ArrayList<>();
+            for (RoutineExerciseRowHolder holder : rowHolders) {
+                String cleanEx = holder.etName.getText().toString().trim();
+                if (cleanEx.isEmpty()) {
+                    continue;
+                }
+                if (holder.etSets != null && holder.etReps != null && holder.etRest != null) {
+                    int sets = RoutineExerciseConfig.DEFAULT_TARGET_SETS;
+                    try {
+                        String rawSets = holder.etSets.getText().toString().trim();
+                        if (!rawSets.isEmpty()) {
+                            sets = Integer.parseInt(rawSets);
+                        }
+                    } catch (NumberFormatException ignoredEx) {
+                    }
+                    String reps = holder.etReps.getText().toString().trim();
+                    int restSec = WorkoutTimerController.parseRestToSeconds(
+                            holder.etRest.getText().toString(), RoutineExerciseConfig.DEFAULT_REST_SECONDS);
+                    double weightKg = holder.weightEdited && holder.etWeight != null
+                            ? UnitConverter.toStorageKg(
+                                    parseNonNegativeRoutineWeight(holder.etWeight.getText().toString()),
+                                    dialogUnit[0])
+                            : holder.exactWeightKg;
+                    updatedConfigs.add(new RoutineExerciseConfig(cleanEx, sets, reps, restSec, weightKg));
+                } else {
+                    updatedConfigs.add(new RoutineExerciseConfig(cleanEx));
+                }
+            }
+            String pendingNew = etNewExercise.getText().toString().trim();
+            if (!pendingNew.isEmpty()) {
+                updatedConfigs.add(new RoutineExerciseConfig(pendingNew));
+            }
+            UiHelper.vibrateSuccess(context);
+            if (isEdit) {
+                viewModel.updateRoutineWithConfigs(existingRoutine.id, updatedName, updatedConfigs,
+                        selectedCat[0].getStorageValue(), scheduledAt[0]);
+                UiHelper.showToast(context, getString(R.string.toast_routine_updated));
+            } else {
+                viewModel.createRoutineWithConfigs(updatedName, "", updatedConfigs,
+                        selectedCat[0].getStorageValue(), scheduledAt[0], id -> {
+                            if (id != null && id != -1L && isAdded()) {
+                                UiHelper.showToast(requireContext(),
+                                        getString(R.string.toast_routine_saved));
+                            }
+                        });
+            }
+            dialog.dismiss();
+        }));
         dialog.show();
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog);
+    }
+
+    private EditText createRoutineConfigInput(Context context, String value, String hint,
+                                            int inputType, int maxLength) {
+        EditText et = new EditText(context);
+        et.setSingleLine(true);
+        et.setText(value);
+        et.setHint(hint);
+        et.setInputType(inputType);
+        et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
+        et.setGravity(Gravity.CENTER);
+        et.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        et.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        et.setTextSize(12.5f);
+        et.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
+        et.setPadding(dp(6), dp(4), dp(6), dp(4));
+        et.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
+        return et;
+    }
+
+    private LinearLayout wrapLabeledCompactField(Context context, String label,
+                                                 EditText input, float weight, int marginEndPx) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
+        lp.setMargins(0, 0, marginEndPx, 0);
+        box.setLayoutParams(lp);
+
+        TextView tv = new TextView(context);
+        tv.setText(label);
+        tv.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
+        tv.setTextSize(10.5f);
+        tv.setMaxLines(1);
+        tv.setPadding(dp(2), 0, 0, dp(3));
+
+        box.addView(tv);
+        box.addView(input);
+        return box;
     }
 
     private void addCategorySelectorToDialog(LinearLayout container, RoutineCategory[] selectedHolder) {
@@ -433,249 +881,6 @@ public class WorkoutFragment extends Fragment {
         });
     }
 
-    private void showEditRoutineDialog(Routine routine) {
-        Context context = requireContext();
-        ScrollView scrollView = new ScrollView(context);
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(12), dp(20), dp(8));
-        scrollView.addView(root);
-
-        final RoutineCategory[] selectedCat = {RoutineCategory.fromRaw(routine.category)};
-        final long[] scheduledAt = {
-                routine.scheduledOrCreatedAt > 0
-                        ? routine.scheduledOrCreatedAt : System.currentTimeMillis()
-        };
-
-        TextView lblName = new TextView(context);
-        lblName.setText(R.string.label_routine_name);
-        lblName.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-        lblName.setTextSize(12f);
-        lblName.setPadding(0, 0, 0, dp(4));
-        root.addView(lblName);
-
-        EditText etRoutineName = new EditText(context);
-        etRoutineName.setSingleLine(true);
-        etRoutineName.setText(routine.name);
-        etRoutineName.setSelection(etRoutineName.length());
-        etRoutineName.setHint(R.string.label_routine_name);
-        etRoutineName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-        etRoutineName.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
-        etRoutineName.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-        etRoutineName.setPadding(dp(12), dp(10), dp(12), dp(10));
-        root.addView(etRoutineName, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addCategorySelectorToDialog(root, selectedCat);
-        addDateTimeSelectorToDialog(root, scheduledAt);
-
-        TextView lblExercises = new TextView(context);
-        lblExercises.setText(R.string.label_routine_exercises_reorder);
-        lblExercises.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-        lblExercises.setTextSize(12f);
-        lblExercises.setPadding(0, dp(10), 0, dp(6));
-        root.addView(lblExercises);
-
-        LinearLayout exercisesListContainer = new LinearLayout(context);
-        exercisesListContainer.setOrientation(LinearLayout.VERTICAL);
-        UiHelper.enableSmoothLayoutTransitions(exercisesListContainer);
-        root.addView(exercisesListContainer);
-
-        List<EditText> exerciseInputs = new ArrayList<>();
-        Runnable refreshOrderControls = () -> {
-            int count = exercisesListContainer.getChildCount();
-            for (int i = 0; i < count; i++) {
-                LinearLayout row = (LinearLayout) exercisesListContainer.getChildAt(i);
-                Button btnUp = row.findViewWithTag("btn_up");
-                Button btnDown = row.findViewWithTag("btn_down");
-                if (btnUp != null) {
-                    btnUp.setEnabled(i > 0);
-                    btnUp.setAlpha(i > 0 ? 1f : 0.35f);
-                }
-                if (btnDown != null) {
-                    btnDown.setEnabled(i < count - 1);
-                    btnDown.setAlpha(i < count - 1 ? 1f : 0.35f);
-                }
-            }
-        };
-
-        Consumer<String> addExerciseRow = initialName -> {
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowParams.setMargins(0, 0, 0, dp(8));
-            row.setLayoutParams(rowParams);
-
-            EditText etExercise = new EditText(context);
-            etExercise.setMaxLines(2);
-            etExercise.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            etExercise.setText(initialName);
-            etExercise.setHint(R.string.hint_exercise_name);
-            etExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-            etExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
-            etExercise.setTextSize(13.5f);
-            etExercise.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-            etExercise.setPadding(dp(12), dp(10), dp(12), dp(10));
-            etExercise.setMinHeight(dp(40));
-            LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            inputParams.setMargins(0, 0, dp(6), 0);
-            etExercise.setLayoutParams(inputParams);
-            exerciseInputs.add(etExercise);
-
-            MaterialButton btnMuscle = createSmallIconButton("💪", R.color.btn_secondary_bg, R.color.accent_analytics);
-            btnMuscle.setContentDescription(getString(R.string.custom_muscle_picker_button));
-            btnMuscle.setOnClickListener(v -> {
-                UiHelper.vibrateClick(context);
-                String name = etExercise.getText().toString().trim();
-                if (name.isEmpty()) {
-                    etExercise.setError(getString(R.string.error_enter_exercise));
-                    return;
-                }
-                com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog.show(
-                        context, name, (primary, sec) -> UiHelper.showToast(context, getString(
-                                R.string.custom_muscle_picker_saved_toast,
-                                name, getString(primary.labelRes))));
-            });
-
-            MaterialButton btnUp = createSmallIconButton("↑", R.color.btn_secondary_bg, R.color.btn_secondary_text);
-            btnUp.setTag("btn_up");
-            btnUp.setOnClickListener(v -> {
-                UiHelper.vibrateClick(context);
-                int idx = exercisesListContainer.indexOfChild(row);
-                if (idx > 0) {
-                    exercisesListContainer.removeViewAt(idx);
-                    exercisesListContainer.addView(row, idx - 1);
-                    EditText moved = exerciseInputs.remove(idx);
-                    exerciseInputs.add(idx - 1, moved);
-                    refreshOrderControls.run();
-                }
-            });
-
-            MaterialButton btnDown = createSmallIconButton("↓", R.color.btn_secondary_bg, R.color.btn_secondary_text);
-            btnDown.setTag("btn_down");
-            btnDown.setOnClickListener(v -> {
-                UiHelper.vibrateClick(context);
-                int idx = exercisesListContainer.indexOfChild(row);
-                if (idx >= 0 && idx < exercisesListContainer.getChildCount() - 1) {
-                    exercisesListContainer.removeViewAt(idx);
-                    exercisesListContainer.addView(row, idx + 1);
-                    EditText moved = exerciseInputs.remove(idx);
-                    exerciseInputs.add(idx + 1, moved);
-                    refreshOrderControls.run();
-                }
-            });
-
-            MaterialButton btnRemove = createSmallIconButton("✕", R.color.surface_elevated, R.color.negative_drop);
-            btnRemove.setOnClickListener(v -> {
-                UiHelper.vibrateClick(context);
-                int idx = exercisesListContainer.indexOfChild(row);
-                if (idx >= 0) {
-                    exercisesListContainer.removeViewAt(idx);
-                    exerciseInputs.remove(idx);
-                    refreshOrderControls.run();
-                }
-            });
-
-            row.addView(etExercise);
-            row.addView(btnMuscle);
-            row.addView(btnUp);
-            row.addView(btnDown);
-            row.addView(btnRemove);
-            exercisesListContainer.addView(row);
-            refreshOrderControls.run();
-        };
-
-        for (String existingExercise : routine.exerciseNames) {
-            addExerciseRow.accept(existingExercise);
-        }
-
-        LinearLayout addRow = new LinearLayout(context);
-        addRow.setOrientation(LinearLayout.HORIZONTAL);
-        addRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams addRowParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        addRowParams.setMargins(0, dp(4), 0, 0);
-        addRow.setLayoutParams(addRowParams);
-
-        EditText etNewExercise = new EditText(context);
-        etNewExercise.setSingleLine(true);
-        etNewExercise.setHint(R.string.hint_new_exercise);
-        etNewExercise.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-        etNewExercise.setHintTextColor(ContextCompat.getColor(context, R.color.text_muted));
-        etNewExercise.setTextSize(13.5f);
-        etNewExercise.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-        etNewExercise.setPadding(dp(10), dp(8), dp(10), dp(8));
-        LinearLayout.LayoutParams newExParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        newExParams.setMargins(0, 0, dp(6), 0);
-        etNewExercise.setLayoutParams(newExParams);
-
-        MaterialButton btnAddEx = new MaterialButton(context);
-        btnAddEx.setAllCaps(false);
-        btnAddEx.setText(R.string.btn_add_exercise_short);
-        btnAddEx.setTextSize(12f);
-        btnAddEx.setInsetTop(0);
-        btnAddEx.setInsetBottom(0);
-        btnAddEx.setMinWidth(0);
-        btnAddEx.setPadding(dp(12), 0, dp(12), 0);
-        btnAddEx.setCornerRadius(dp(12));
-        btnAddEx.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
-        btnAddEx.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
-        btnAddEx.setStrokeColorResource(R.color.btn_secondary_stroke);
-        btnAddEx.setStrokeWidth(dp(1));
-        btnAddEx.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
-        btnAddEx.setOnClickListener(v -> {
-            UiHelper.vibrateClick(context);
-            String candidate = etNewExercise.getText().toString().trim();
-            if (candidate.isEmpty()) {
-                etNewExercise.setError(getString(R.string.error_enter_exercise));
-                return;
-            }
-            addExerciseRow.accept(candidate);
-            etNewExercise.setText("");
-            etNewExercise.setError(null);
-        });
-
-        addRow.addView(etNewExercise);
-        addRow.addView(btnAddEx);
-        root.addView(addRow);
-
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(R.string.dialog_edit_routine_title)
-                .setView(scrollView)
-                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
-                .setPositiveButton(R.string.common_save, null)
-                .create();
-
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String updatedName = etRoutineName.getText().toString().trim();
-            if (updatedName.isEmpty()) {
-                etRoutineName.setError(getString(R.string.error_enter_name));
-                return;
-            }
-            List<String> updatedExercises = new ArrayList<>();
-            for (EditText input : exerciseInputs) {
-                String clean = input.getText().toString().trim();
-                if (!clean.isEmpty()) {
-                    updatedExercises.add(clean);
-                }
-            }
-            String pendingNew = etNewExercise.getText().toString().trim();
-            if (!pendingNew.isEmpty()) {
-                updatedExercises.add(pendingNew);
-            }
-            UiHelper.vibrateSuccess(context);
-            viewModel.updateRoutine(routine.id, updatedName, updatedExercises,
-                    selectedCat[0].getStorageValue(), scheduledAt[0]);
-            UiHelper.showToast(context, getString(R.string.toast_routine_updated));
-            dialog.dismiss();
-        }));
-        dialog.show();
-    }
-
     private void showEditSessionDialog(WorkoutSessionEntity session) {
         Context context = requireContext();
         ScrollView scroll = new ScrollView(context);
@@ -747,10 +952,33 @@ public class WorkoutFragment extends Fragment {
         button.setCornerRadius(dp(10));
         button.setBackgroundTintList(ContextCompat.getColorStateList(context, bgColorRes));
         button.setTextColor(ContextCompat.getColor(context, textColorRes));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(36), dp(36));
-        params.setMargins(dp(6), 0, 0, 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(32), dp(32));
+        params.setMargins(dp(4), 0, 0, 0);
         button.setLayoutParams(params);
         return button;
+    }
+
+    private static String formatRoutineWeightDisplay(double weight) {
+        if (!Double.isFinite(weight) || weight <= 0.0) {
+            return "";
+        }
+        double rounded = Math.round(weight * 10.0) / 10.0;
+        if (Math.abs(rounded - Math.rint(rounded)) < 0.05) {
+            return String.valueOf((long) Math.rint(rounded));
+        }
+        return String.format(java.util.Locale.US, "%.1f", rounded);
+    }
+
+    private static double parseNonNegativeRoutineWeight(@Nullable String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return 0.0;
+        }
+        try {
+            double val = Double.parseDouble(raw.trim().replace(',', '.'));
+            return Double.isFinite(val) && val > 0.0 ? val : 0.0;
+        } catch (NumberFormatException ignored) {
+            return 0.0;
+        }
     }
 
     private void showEditNameDialog(String title, String currentName, Consumer<String> onSave) {
@@ -815,13 +1043,10 @@ public class WorkoutFragment extends Fragment {
             Routine routine = new Routine(entity.id, entity.name,
                     entity.notes != null ? entity.notes : "",
                     entity.category != null ? entity.category : "", ts);
-            if (entity.exerciseNames != null && !entity.exerciseNames.trim().isEmpty()) {
-                for (String exercise : entity.exerciseNames.split(",")) {
-                    String clean = exercise.trim();
-                    if (!clean.isEmpty()) {
-                        routine.exerciseNames.add(clean);
-                    }
-                }
+            routine.exerciseConfigs = RoutineExerciseConfig.fromEntity(
+                    entity.exerciseNames, entity.exerciseConfigsJson);
+            for (RoutineExerciseConfig cfg : routine.exerciseConfigs) {
+                routine.exerciseNames.add(cfg.name);
             }
             routines.add(routine);
         }
@@ -945,35 +1170,28 @@ public class WorkoutFragment extends Fragment {
                 card.addView(metaRow);
             }
 
-            LinearLayout exercisesList = new LinearLayout(context);
-            exercisesList.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(
+            TextView tvExerciseSummary = new TextView(context);
+            int exerciseCount = routine.exerciseConfigs.size();
+            if (exerciseCount == 0) {
+                tvExerciseSummary.setText(R.string.workout_no_exercises_configured);
+                tvExerciseSummary.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
+            } else if (exerciseCount == 1) {
+                tvExerciseSummary.setText(R.string.routine_exercise_count_singular);
+                tvExerciseSummary.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            } else {
+                tvExerciseSummary.setText(getString(R.string.explore_exercises_count, exerciseCount));
+                tvExerciseSummary.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+            }
+            tvExerciseSummary.setTextSize(13f);
+            tvExerciseSummary.setMaxLines(1);
+            tvExerciseSummary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
             );
-            listParams.setMargins(0, 0, 0, dp(14));
-            exercisesList.setLayoutParams(listParams);
-
-            if (routine.exerciseNames.isEmpty()) {
-                TextView emptyEx = new TextView(context);
-                emptyEx.setText(R.string.workout_no_exercises_configured);
-                emptyEx.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
-                emptyEx.setTextSize(13f);
-                exercisesList.addView(emptyEx);
-            } else {
-                for (int i = 0; i < routine.exerciseNames.size(); i++) {
-                    String exerciseName = routine.exerciseNames.get(i);
-                    TextView exerciseView = new TextView(context);
-                    exerciseView.setText("• " + exerciseName);
-                    exerciseView.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-                    exerciseView.setTextSize(14f);
-                    if (i < routine.exerciseNames.size() - 1) {
-                        exerciseView.setPadding(0, 0, 0, dp(6));
-                    }
-                    exercisesList.addView(exerciseView);
-                }
-            }
-            card.addView(exercisesList);
+            summaryParams.setMargins(0, 0, 0, dp(12));
+            tvExerciseSummary.setLayoutParams(summaryParams);
+            card.addView(tvExerciseSummary);
 
             LinearLayout cardActions = new LinearLayout(context);
             cardActions.setOrientation(LinearLayout.HORIZONTAL);
@@ -987,7 +1205,8 @@ public class WorkoutFragment extends Fragment {
                         routine.id,
                         routine.name,
                         routine.category,
-                        new ArrayList<>(routine.exerciseNames)
+                        new ArrayList<>(routine.exerciseNames),
+                        RoutineExerciseConfig.toJson(routine.exerciseConfigs)
                 );
             });
 
@@ -1191,20 +1410,41 @@ public class WorkoutFragment extends Fragment {
     }
 
     private void openShareRoutineSheet(Routine routine) {
-        List<ShareLinkCodec.SharedExercise> sharedExercises = new ArrayList<>();
-        for (String name : routine.exerciseNames) {
-            sharedExercises.add(new ShareLinkCodec.SharedExercise(name, 3, 90));
-        }
-        ShareLinkCodec.SharePayload payload = ShareLinkCodec.SharePayload.forRoutine(
-                routine.name, routine.notes != null ? routine.notes : "", sharedExercises);
-        String subtitle = getString(R.string.share_subtitle_routine,
-                routine.name, sharedExercises.size());
-        ShareActionBottomSheet.newInstance(payload, subtitle, null, null)
-                .show(getChildFragmentManager(), "share_routine_sheet");
+        viewModel.loadFreshRoutineById(routine.id, freshEntity -> {
+            if (!isAdded()) {
+                return;
+            }
+            ShareLinkCodec.SharePayload payload;
+            String freshName;
+            int exCount;
+            if (freshEntity != null && !freshEntity.isDeleted) {
+                payload = ShareLinkCodec.SharePayload.fromRoutineEntity(freshEntity);
+                freshName = freshEntity.name;
+                exCount = payload.exercises.size();
+            } else {
+                List<ShareLinkCodec.SharedExercise> sharedExercises = new ArrayList<>();
+                for (RoutineExerciseConfig cfg : routine.exerciseConfigs) {
+                    sharedExercises.add(new ShareLinkCodec.SharedExercise(
+                            cfg.name, cfg.targetSets, cfg.targetReps, cfg.restSeconds, cfg.targetWeightKg));
+                }
+                payload = ShareLinkCodec.SharePayload.forRoutine(
+                        routine.name, routine.notes != null ? routine.notes : "", sharedExercises);
+                freshName = routine.name;
+                exCount = sharedExercises.size();
+            }
+            String subtitle = getString(R.string.share_subtitle_routine, freshName, exCount);
+            ShareActionBottomSheet.newInstanceForRoutine(routine.id, payload, subtitle)
+                    .show(getChildFragmentManager(), "share_routine_sheet");
+        });
     }
 
     private void launchWorkout(Long routineId, String sessionName, String category,
                                ArrayList<String> exercises) {
+        launchWorkout(routineId, sessionName, category, exercises, "");
+    }
+
+    private void launchWorkout(Long routineId, String sessionName, String category,
+                               ArrayList<String> exercises, String exerciseConfigsJson) {
         Context context = requireContext();
         ActiveWorkoutDraftStore.ActiveWorkoutDraft activeDraft = ActiveWorkoutDraftStore.load(context);
         if (activeDraft != null) {
@@ -1234,17 +1474,17 @@ public class WorkoutFragment extends Fragment {
                         if (getActivity() instanceof MainActivity) {
                             ((MainActivity) getActivity()).refreshActiveWorkoutMiniBar();
                         }
-                        startWorkoutActivityNow(routineId, sessionName, category, exercises);
+                        startWorkoutActivityNow(routineId, sessionName, category, exercises, exerciseConfigsJson);
                     })
                     .setNeutralButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(context))
                     .show();
             return;
         }
-        startWorkoutActivityNow(routineId, sessionName, category, exercises);
+        startWorkoutActivityNow(routineId, sessionName, category, exercises, exerciseConfigsJson);
     }
 
     private void startWorkoutActivityNow(Long routineId, String sessionName, String category,
-                                         ArrayList<String> exercises) {
+                                         ArrayList<String> exercises, String exerciseConfigsJson) {
         Intent intent = new Intent(requireContext(), WorkoutActivity.class);
         if (routineId != null) {
             intent.putExtra("routine_id", routineId);
@@ -1252,6 +1492,9 @@ public class WorkoutFragment extends Fragment {
         intent.putExtra("session_name", sessionName);
         intent.putExtra("routine_category", category == null ? "" : category);
         intent.putStringArrayListExtra("exercises", exercises);
+        if (exerciseConfigsJson != null && !exerciseConfigsJson.isEmpty()) {
+            intent.putExtra("exercise_configs_json", exerciseConfigsJson);
+        }
         ActivityOptionsCompat options = ActivityOptionsCompat.makeCustomAnimation(
                 requireContext(), R.anim.slide_in_right, R.anim.slide_out_left);
         startActivity(intent, options.toBundle());

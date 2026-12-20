@@ -29,6 +29,7 @@ import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.local.WorkoutSessionDao;
 import com.gymcore.app.models.ExerciseProgress;
 import com.gymcore.app.models.AnalyticsData;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.util.PrCalculator;
@@ -875,6 +876,7 @@ public class GymRepository {
         routine.name = name;
         routine.notes = notes != null ? notes : "";
         routine.exerciseNames = String.join(", ", exercises);
+        routine.exerciseConfigsJson = RoutineExerciseConfig.toJson(RoutineExerciseConfig.fromNames(exercises));
         routine.category = RoutineCategory.fromRaw(category).getStorageValue();
         routine.scheduledOrCreatedAt = scheduledOrCreatedAt > 0 ? scheduledOrCreatedAt : now;
         routine.updatedAt = now;
@@ -883,6 +885,42 @@ public class GymRepository {
             syncManager.syncAll(null);
             mainHandler.post(() -> onCreated.accept(id));
         });
+    }
+
+    public void createRoutineWithConfigs(String name, String notes,
+                                         List<RoutineExerciseConfig> configs,
+                                         String category, long scheduledOrCreatedAt,
+                                         Consumer<Long> onCreated) {
+        long now = System.currentTimeMillis();
+        RoutineEntity routine = new RoutineEntity();
+        routine.name = name == null ? "" : name.trim();
+        routine.notes = notes != null ? notes : "";
+        routine.exerciseNames = RoutineExerciseConfig.toCsvNames(configs);
+        routine.exerciseConfigsJson = RoutineExerciseConfig.toJson(configs);
+        routine.category = RoutineCategory.fromRaw(category).getStorageValue();
+        routine.scheduledOrCreatedAt = scheduledOrCreatedAt > 0 ? scheduledOrCreatedAt : now;
+        routine.updatedAt = now;
+        writeExecutor.execute(() -> {
+            long id = routineDao.insert(routine);
+            syncManager.syncAll(null);
+            if (onCreated != null) {
+                mainHandler.post(() -> onCreated.accept(id));
+            }
+        });
+    }
+
+    public void loadFreshRoutineById(long routineId, Consumer<RoutineEntity> onLoaded) {
+        if (onLoaded == null) {
+            return;
+        }
+        writeExecutor.execute(() -> {
+            RoutineEntity entity = routineId > 0L ? routineDao.getById(routineId) : null;
+            mainHandler.post(() -> onLoaded.accept(entity));
+        });
+    }
+
+    public LiveData<BodyMeasurementEntity> observeBodyMeasurementById(long id) {
+        return bodyMeasurementDao.observeById(id);
     }
 
     public void updateRoutineName(long routineId, String name) {
@@ -928,6 +966,38 @@ public class GymRepository {
                         targetTimestamp, updatedAt);
                 workoutSessionDao.updateNamesForRoutine(routineId, cleanName, updatedAt);
             });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateRoutineWithConfigs(long routineId, String name,
+                                         List<RoutineExerciseConfig> configs,
+                                         String category, long scheduledOrCreatedAt) {
+        String cleanName = name == null ? "" : name.trim();
+        if (cleanName.isEmpty()) {
+            return;
+        }
+        String joinedExercises = RoutineExerciseConfig.toCsvNames(configs);
+        String configsJson = RoutineExerciseConfig.toJson(configs);
+        String cleanCategory = RoutineCategory.fromRaw(category).getStorageValue();
+        writeExecutor.execute(() -> {
+            long updatedAt = System.currentTimeMillis();
+            long targetTimestamp = scheduledOrCreatedAt > 0 ? scheduledOrCreatedAt : updatedAt;
+            database.runInTransaction(() -> {
+                routineDao.updateFullWithConfigs(routineId, cleanName, joinedExercises, configsJson,
+                        cleanCategory, targetTimestamp, updatedAt);
+                workoutSessionDao.updateNamesForRoutine(routineId, cleanName, updatedAt);
+            });
+            syncManager.syncAll(null);
+        });
+    }
+
+    public void updateRoutineExerciseConfigs(long routineId, List<RoutineExerciseConfig> configs) {
+        String joinedExercises = RoutineExerciseConfig.toCsvNames(configs);
+        String configsJson = RoutineExerciseConfig.toJson(configs);
+        writeExecutor.execute(() -> {
+            long updatedAt = System.currentTimeMillis();
+            routineDao.updateExerciseConfigs(routineId, joinedExercises, configsJson, updatedAt);
             syncManager.syncAll(null);
         });
     }

@@ -42,11 +42,21 @@ public interface RoutineDao {
     void updateFull(long id, String name, String exerciseNames, String category,
                     long scheduledOrCreatedAt, long updatedAt);
 
+    @Query("UPDATE routines SET name = :name, exercise_names = :exerciseNames, " +
+            "exercise_configs_json = :exerciseConfigsJson, category = :category, " +
+            "scheduledOrCreatedAt = :scheduledOrCreatedAt, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateFullWithConfigs(long id, String name, String exerciseNames, String exerciseConfigsJson,
+                               String category, long scheduledOrCreatedAt, long updatedAt);
+
     @Query("UPDATE routines SET name = :name, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void updateName(long id, String name, long updatedAt);
 
     @Query("UPDATE routines SET exercise_names = :exerciseNames, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void updateExerciseNames(long id, String exerciseNames, long updatedAt);
+
+    @Query("UPDATE routines SET exercise_names = :exerciseNames, exercise_configs_json = :exerciseConfigsJson, " +
+            "updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
+    void updateExerciseConfigs(long id, String exerciseNames, String exerciseConfigsJson, long updatedAt);
 
     @Query("UPDATE routines SET isDeleted = 1, updatedAt = :updatedAt, isSynced = 0 WHERE id = :id")
     void markDeleted(long id, long updatedAt);

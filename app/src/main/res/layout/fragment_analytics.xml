@@ -70,25 +70,59 @@
                 android:textSize="12.5sp" />
         </LinearLayout>
 
-        <!-- Resumen semanal cruzado (determinista, sin IA, 100 % honesto con datos faltantes) -->
+        <!-- Resumen semanal cruzado (compacto en tarjeta + hoja interactiva de detalle) -->
         <LinearLayout
             android:id="@+id/cardWeeklySummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
             android:background="@drawable/bg_card_rounded"
+            android:clickable="true"
             android:elevation="2dp"
+            android:focusable="true"
             android:orientation="vertical"
             android:padding="16dp">
 
-            <TextView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/weekly_summary_title"
-                android:textColor="@color/accent_analytics"
-                android:textSize="15.5sp"
-                android:textStyle="bold" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:paddingEnd="8dp"
+                    android:text="@string/weekly_summary_title"
+                    android:textColor="@color/accent_analytics"
+                    android:textSize="15.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnWeeklySummaryDetail"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/weekly_summary_view_detail"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent_analytics"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/btn_secondary_bg"
+                    app:cornerRadius="10dp"
+                    app:strokeColor="@color/btn_secondary_stroke"
+                    app:strokeWidth="1dp" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tvWeeklySessionsSummary"
@@ -108,26 +142,22 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
-            <!-- Observaciones deterministas cruzadas -->
-            <LinearLayout
-                android:id="@+id/layoutWeeklyInsightsContainer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical"
-                android:visibility="gone" />
-
-            <!-- Aviso honesto de variables sin datos suficientes -->
+            <!-- Resumen compacto de 1-2 líneas (hallazgo principal o conteo de variables faltantes) -->
             <TextView
-                android:id="@+id/tvWeeklyMissingData"
+                android:id="@+id/tvWeeklyCompactHighlight"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_input_rounded"
+                android:ellipsize="end"
                 android:lineSpacingMultiplier="1.15"
-                android:padding="11dp"
-                android:textColor="@color/text_muted"
-                android:textSize="12sp"
+                android:maxLines="2"
+                android:paddingStart="12dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="10dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12.5sp"
                 android:visibility="gone" />
 
             <LinearLayout

@@ -81,8 +81,14 @@ public class AnalyticsFragment extends Fragment {
     private View cardBodyMeasurements;
     private TextView tvWeeklySessionsSummary;
     private TextView tvWeeklyWeightSummary;
-    private LinearLayout layoutWeeklyInsightsContainer;
-    private TextView tvWeeklyMissingData;
+    private TextView tvWeeklyCompactHighlight;
+    private View cardWeeklySummary;
+    private MaterialButton btnWeeklySummaryDetail;
+    private String lastWeeklySessionsText = "";
+    private String lastWeeklyWeightText = "";
+    private final ArrayList<String> lastWeeklyInsightTexts = new ArrayList<>();
+    private int[] lastWeeklyInsightColors = new int[0];
+    private final ArrayList<String> lastWeeklyMissingItems = new ArrayList<>();
     private MuscleAnalysisSectionController muscleAnalysisController;
     private BodyMeasurementsSectionController bodyMeasurementsController;
     private List<BodyMeasurementEntity> latestBodyMeasurements = new ArrayList<>();
@@ -141,16 +147,34 @@ public class AnalyticsFragment extends Fragment {
                 renderAnalyticsSessionHistory();
             });
         }
+        cardWeeklySummary = view.findViewById(R.id.cardWeeklySummary);
+        btnWeeklySummaryDetail = view.findViewById(R.id.btnWeeklySummaryDetail);
         tvWeeklySessionsSummary = view.findViewById(R.id.tvWeeklySessionsSummary);
         tvWeeklyWeightSummary = view.findViewById(R.id.tvWeeklyWeightSummary);
-        layoutWeeklyInsightsContainer = view.findViewById(R.id.layoutWeeklyInsightsContainer);
-        tvWeeklyMissingData = view.findViewById(R.id.tvWeeklyMissingData);
+        tvWeeklyCompactHighlight = view.findViewById(R.id.tvWeeklyCompactHighlight);
         MaterialButton btnWeeklyGoToMuscles = view.findViewById(R.id.btnWeeklyGoToMuscles);
         MaterialButton btnWeeklyGoToMeasurements = view.findViewById(R.id.btnWeeklyGoToMeasurements);
         Button btnUnlock = view.findViewById(R.id.btnUnlockAnalytics);
         Button btnShareAnalytics = view.findViewById(R.id.btnShareAnalytics);
         UiHelper.attachPressAnimation(btnPeriodToggle, btnUnlock, btnShareAnalytics,
-                btnWeeklyGoToMuscles, btnWeeklyGoToMeasurements);
+                btnWeeklySummaryDetail, btnWeeklyGoToMuscles, btnWeeklyGoToMeasurements);
+
+        View.OnClickListener openWeeklyDetail = v -> {
+            UiHelper.vibrateClick(requireContext());
+            com.gymcore.app.ui.analytics.WeeklySummaryDetailBottomSheet.newInstance(
+                    lastWeeklySessionsText,
+                    lastWeeklyWeightText,
+                    new ArrayList<>(lastWeeklyInsightTexts),
+                    lastWeeklyInsightColors.clone(),
+                    new ArrayList<>(lastWeeklyMissingItems)
+            ).show(getChildFragmentManager(), "weekly_summary_detail");
+        };
+        if (cardWeeklySummary != null) {
+            cardWeeklySummary.setOnClickListener(openWeeklyDetail);
+        }
+        if (btnWeeklySummaryDetail != null) {
+            btnWeeklySummaryDetail.setOnClickListener(openWeeklyDetail);
+        }
 
         muscleAnalysisController = new MuscleAnalysisSectionController(
                 requireContext(), getChildFragmentManager(), cardMuscleAnalysis);
@@ -356,53 +380,58 @@ public class AnalyticsFragment extends Fragment {
         WeeklyCrossSummaryEngine.WeeklyCrossReport report = WeeklyCrossSummaryEngine.evaluate(
                 latestFinishedSessions, latestAllSetLogs, latestBodyMeasurements, latestRecentMeals, now);
 
-        tvWeeklySessionsSummary.setText(report.currentSessionsCount > 0
+        lastWeeklySessionsText = report.currentSessionsCount > 0
                 ? getString(R.string.weekly_summary_sessions, report.currentSessionsCount)
-                : getString(R.string.weekly_summary_no_sessions));
+                : getString(R.string.weekly_summary_no_sessions);
+        tvWeeklySessionsSummary.setText(lastWeeklySessionsText);
 
         BodyMeasurementAnalytics.Summary bmSummary =
                 BodyMeasurementAnalytics.computeSummary(latestBodyMeasurements, now);
         if (bmSummary.latestWeightKg != null && bmSummary.movingAvg7dKg != null) {
-            tvWeeklyWeightSummary.setText(getString(
+            lastWeeklyWeightText = getString(
                     R.string.weekly_summary_weight_ma7,
                     UnitConverter.formatWeight(bmSummary.latestWeightKg, currentUnit),
                     UnitConverter.formatWeight(bmSummary.movingAvg7dKg, currentUnit)
-            ));
+            );
         } else {
-            tvWeeklyWeightSummary.setText(R.string.weekly_summary_no_weight);
+            lastWeeklyWeightText = getString(R.string.weekly_summary_no_weight);
+        }
+        tvWeeklyWeightSummary.setText(lastWeeklyWeightText);
+
+        lastWeeklyInsightTexts.clear();
+        List<Integer> colorList = new ArrayList<>();
+        for (WeeklyCrossSummaryEngine.CrossInsight insight : report.insights) {
+            String line = formatWeeklyInsight(insight);
+            if (line == null || line.isEmpty()) continue;
+            lastWeeklyInsightTexts.add(line);
+            colorList.add(colorForInsight(insight.kind));
+        }
+        lastWeeklyInsightColors = new int[colorList.size()];
+        for (int i = 0; i < colorList.size(); i++) {
+            lastWeeklyInsightColors[i] = colorList.get(i);
         }
 
-        if (layoutWeeklyInsightsContainer != null) {
-            layoutWeeklyInsightsContainer.removeAllViews();
-            if (report.insights.isEmpty()) {
-                layoutWeeklyInsightsContainer.setVisibility(View.GONE);
-            } else {
-                layoutWeeklyInsightsContainer.setVisibility(View.VISIBLE);
-                for (WeeklyCrossSummaryEngine.CrossInsight insight : report.insights) {
-                    String line = formatWeeklyInsight(insight);
-                    if (line == null || line.isEmpty()) continue;
-                    TextView tv = new TextView(context);
-                    tv.setText("• " + line);
-                    tv.setTextColor(ContextCompat.getColor(context, colorForInsight(insight.kind)));
-                    tv.setTextSize(13f);
-                    tv.setLineSpacing(0f, 1.15f);
-                    tv.setPadding(0, dp(3), 0, dp(3));
-                    layoutWeeklyInsightsContainer.addView(tv);
-                }
-            }
+        lastWeeklyMissingItems.clear();
+        for (WeeklyCrossSummaryEngine.MissingDomain domain : report.missingDomains) {
+            lastWeeklyMissingItems.add(getString(missingDomainLabelRes(domain)));
         }
 
-        if (tvWeeklyMissingData != null) {
-            if (report.missingDomains.isEmpty()) {
-                tvWeeklyMissingData.setVisibility(View.GONE);
+        if (tvWeeklyCompactHighlight != null) {
+            if (!lastWeeklyInsightTexts.isEmpty()) {
+                tvWeeklyCompactHighlight.setText(lastWeeklyInsightTexts.get(0));
+                tvWeeklyCompactHighlight.setTextColor(
+                        ContextCompat.getColor(context, lastWeeklyInsightColors[0]));
+                tvWeeklyCompactHighlight.setVisibility(View.VISIBLE);
+            } else if (!lastWeeklyMissingItems.isEmpty()) {
+                int missingCount = lastWeeklyMissingItems.size();
+                tvWeeklyCompactHighlight.setText(missingCount == 1
+                        ? getString(R.string.weekly_summary_missing_compact_one)
+                        : getString(R.string.weekly_summary_missing_compact, missingCount));
+                tvWeeklyCompactHighlight.setTextColor(
+                        ContextCompat.getColor(context, R.color.text_muted));
+                tvWeeklyCompactHighlight.setVisibility(View.VISIBLE);
             } else {
-                List<String> labels = new ArrayList<>(report.missingDomains.size());
-                for (WeeklyCrossSummaryEngine.MissingDomain domain : report.missingDomains) {
-                    labels.add(getString(missingDomainLabelRes(domain)));
-                }
-                tvWeeklyMissingData.setText(getString(
-                        R.string.weekly_cross_missing_prefix, String.join(", ", labels)));
-                tvWeeklyMissingData.setVisibility(View.VISIBLE);
+                tvWeeklyCompactHighlight.setVisibility(View.GONE);
             }
         }
     }

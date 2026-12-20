@@ -2,4 +2,5 @@
 <resources>
     <item name="tag_global_haptic_attached" type="id" />
     <item name="tag_global_haptic_observer" type="id" />
+    <item name="tag_dialog_base_bottom" type="id" />
 </resources>

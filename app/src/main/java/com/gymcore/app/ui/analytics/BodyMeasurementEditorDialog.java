@@ -26,6 +26,7 @@ import com.gymcore.app.util.AnthropometricProfileStore;
 import com.gymcore.app.util.AnthropometricProfileStore.Gender;
 import com.gymcore.app.util.BodyFatCalculator;
 import com.gymcore.app.util.DateTimeFormatHelper;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -596,6 +597,7 @@ public final class BodyMeasurementEditorDialog {
                     callback.onSave(input);
                 }));
         dialog.show();
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog);
     }
 
     @Nullable

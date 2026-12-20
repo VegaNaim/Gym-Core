@@ -14,9 +14,11 @@ import com.gymcore.app.util.PastSessionEditorEngine.SessionDiffPlan;
 
 import org.junit.Test;
 
+import java.util.Calendar;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.TimeZone;
 
 public class PastSessionEditorEngineTest {
 
@@ -32,6 +34,41 @@ public class PastSessionEditorEngineTest {
         long end = start + (52L * 60L * 1000L);
         assertEquals(3120L, PastSessionEditorEngine.computeDurationSecondsFromEnd(start, end));
         assertEquals(0L, PastSessionEditorEngine.computeDurationSecondsFromEnd(start, start - 5000L));
+    }
+
+    @Test
+    public void synchronizesStartDurationAndEndWithoutChangingTheFixedValue() {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        calendar.clear();
+        calendar.set(2025, Calendar.JANUARY, 2, 1, 0, 0);
+        long fixedEnd = calendar.getTimeInMillis();
+
+        long newDurationSeconds = 2L * 60L * 60L;
+        long recalculatedStart = PastSessionEditorEngine.computeStartTimestampFromEnd(
+                fixedEnd, newDurationSeconds);
+        assertEquals(fixedEnd, PastSessionEditorEngine.computeEndTimestampFromStart(
+                recalculatedStart, newDurationSeconds));
+        calendar.setTimeInMillis(recalculatedStart);
+        assertEquals(Calendar.JANUARY, calendar.get(Calendar.MONTH));
+        assertEquals(1, calendar.get(Calendar.DAY_OF_MONTH));
+        assertEquals(23, calendar.get(Calendar.HOUR_OF_DAY));
+
+        long start = calendar.getTimeInMillis();
+        calendar.setTimeInMillis(start);
+        calendar.add(Calendar.HOUR_OF_DAY, 3);
+        long pickedEnd = calendar.getTimeInMillis();
+        assertEquals(3L * 60L * 60L,
+                PastSessionEditorEngine.computeDurationSecondsFromEnd(start, pickedEnd));
+        assertEquals(0L, PastSessionEditorEngine.computeDurationSecondsFromEnd(
+                start, start - 1000L));
+
+        long fixedDurationSeconds = 45L * 60L;
+        long changedStart = start + (30L * 60L * 1000L);
+        long recalculatedEnd = PastSessionEditorEngine.computeEndTimestampFromStart(
+                changedStart, fixedDurationSeconds);
+        assertEquals(fixedDurationSeconds,
+                PastSessionEditorEngine.computeDurationSecondsFromEnd(changedStart, recalculatedEnd));
+        assertEquals(changedStart + fixedDurationSeconds * 1000L, recalculatedEnd);
     }
 
     @Test

@@ -1,30 +1,48 @@
 package com.gymcore.app.ui;
 
 import android.content.Context;
+import android.graphics.ImageDecoder;
+import android.graphics.drawable.Animatable;
+import android.graphics.drawable.AnimatedImageDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.Fragment;
 
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.airbnb.lottie.LottieAnimationView;
+import com.airbnb.lottie.LottieDrawable;
+import com.airbnb.lottie.RenderMode;
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
+import com.gymcore.app.data.local.AppDatabase;
 import com.gymcore.app.models.ExerciseGuide;
 import com.gymcore.app.models.MuscleGroup;
 import com.gymcore.app.ui.view.ExerciseVectorMotionView;
 import com.gymcore.app.util.ExerciseCatalogMatcher;
+import com.gymcore.app.util.ExerciseMediaLoader;
 import com.gymcore.app.util.ExerciseMuscleResolver;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
@@ -61,15 +79,9 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onStart() {
         super.onStart();
-        if (getDialog() instanceof BottomSheetDialog) {
-            BottomSheetDialog dialog = (BottomSheetDialog) getDialog();
-            View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
-                behavior.setSkipCollapsed(true);
-                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-            }
-        }
+        View root = getView();
+        View inner = root != null ? root.findViewById(R.id.layoutGuideScrollInner) : null;
+        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
     }
 
     @Override
@@ -77,16 +89,6 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
         super.onViewCreated(view, savedInstanceState);
 
         Context context = requireContext();
-        View scrollInner = view.findViewById(R.id.layoutGuideScrollInner);
-        if (scrollInner != null) {
-            final int baseBottom = scrollInner.getPaddingBottom();
-            ViewCompat.setOnApplyWindowInsetsListener(scrollInner, (v, windowInsets) -> {
-                Insets navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars());
-                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
-                        v.getPaddingRight(), baseBottom + navInsets.bottom);
-                return windowInsets;
-            });
-        }
         boolean english = LocaleHelper.isEnglish(context);
         String queryName = getArguments() != null
                 ? getArguments().getString(ARG_EXERCISE_NAME, "")
@@ -94,7 +96,12 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
 
         TextView tvTitle = view.findViewById(R.id.tvGuideTitle);
         TextView tvSubtitle = view.findViewById(R.id.tvGuideSubtitle);
+        View frameMedia = view.findViewById(R.id.frameExerciseMediaContainer);
+        MaterialButton btnExpand = view.findViewById(R.id.btnExpandExerciseMedia);
         ExerciseVectorMotionView motionView = view.findViewById(R.id.viewExerciseVectorMotion);
+        LottieAnimationView lottieMedia = view.findViewById(R.id.lottieExerciseMedia);
+        ImageView ivAnimatedMedia = view.findViewById(R.id.ivExerciseAnimatedMedia);
+        ProgressBar progressMedia = view.findViewById(R.id.progressExerciseMedia);
         TextView tvPrimary = view.findViewById(R.id.tvGuidePrimaryMuscle);
         TextView tvSecondary = view.findViewById(R.id.tvGuideSecondaryMuscles);
         TextView tvEquipment = view.findViewById(R.id.tvGuideEquipment);
@@ -108,6 +115,7 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
         String motionType = null;
         List<String> steps;
         String tip;
+        String primaryText;
 
         if (guide != null) {
             String catalogName = guide.getLocalizedName(english);
@@ -116,8 +124,9 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
                 tvSubtitle.setText(getString(R.string.guide_matched_reference, catalogName));
                 tvSubtitle.setVisibility(View.VISIBLE);
             }
-            tvPrimary.setText(getString(R.string.guide_primary_muscle,
-                    guide.getLocalizedPrimaryMuscle(english)));
+            primaryText = getString(R.string.guide_primary_muscle,
+                    guide.getLocalizedPrimaryMuscle(english));
+            tvPrimary.setText(primaryText);
             tvSecondary.setText(getString(R.string.guide_secondary_muscles,
                     guide.getLocalizedSecondaryMuscles(english)));
             tvEquipment.setText(getString(R.string.guide_equipment,
@@ -134,8 +143,9 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
             ExerciseMuscleResolver.ResolvedMuscles customMuscles =
                     ExerciseMuscleResolver.resolve(context, queryName);
             if (customMuscles != null) {
-                tvPrimary.setText(getString(R.string.guide_primary_muscle,
-                        getString(customMuscles.primary.labelRes)));
+                primaryText = getString(R.string.guide_primary_muscle,
+                        getString(customMuscles.primary.labelRes));
+                tvPrimary.setText(primaryText);
                 if (customMuscles.secondary.isEmpty()) {
                     tvSecondary.setText(getString(R.string.guide_secondary_muscles, "—"));
                 } else {
@@ -147,8 +157,9 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
                             String.join(", ", secLabels)));
                 }
             } else {
-                tvPrimary.setText(getString(R.string.guide_primary_muscle,
-                        getString(R.string.guide_generic_primary)));
+                primaryText = getString(R.string.guide_primary_muscle,
+                        getString(R.string.guide_generic_primary));
+                tvPrimary.setText(primaryText);
                 tvSecondary.setText(getString(R.string.guide_secondary_muscles,
                         getString(R.string.guide_generic_secondary)));
             }
@@ -163,12 +174,23 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
             tip = getString(R.string.guide_generic_tip);
         }
 
-        // Demostración biomecánica vectorial dedicada a 60 fps adaptada a Modo Claro y Modo Oscuro
-        motionView.refreshLocalizedLegend(context);
-        motionView.setMovementType(guide != null
+        final ExerciseVectorMotionView.MovementType resolvedMovement = guide != null
                 ? ExerciseVectorMotionView.MovementType.fromMotionTypeOrFallback(motionType, animAsset)
-                : ExerciseVectorMotionView.MovementType.GENERIC_DUMBBELL);
-        motionView.startAnimation();
+                : ExerciseVectorMotionView.MovementType.GENERIC_DUMBBELL;
+
+        bindExerciseMediaPlayer(this, context, guide, resolvedMovement,
+                lottieMedia, ivAnimatedMedia, motionView, progressMedia);
+
+        View.OnClickListener openFullscreen = v -> {
+            UiHelper.vibrateClick(context);
+            String titleStr = tvTitle.getText() == null ? "" : tvTitle.getText().toString();
+            ExerciseFullscreenDialogFragment.newInstance(
+                            titleStr, primaryText, queryName, resolvedMovement.name())
+                    .show(getChildFragmentManager(), "exercise_fullscreen_viewer");
+        };
+        frameMedia.setOnClickListener(openFullscreen);
+        btnExpand.setOnClickListener(openFullscreen);
+        UiHelper.attachPressAnimation(btnExpand);
         HapticFeedbackHelper.enableGlobalTouchHaptics(view);
 
         // Pasos numerados de ejecución técnica
@@ -212,6 +234,132 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
         btnClose.setOnClickListener(v -> {
             UiHelper.vibrateClick(context);
             dismiss();
+        });
+    }
+
+    /**
+     * Universal media player shared by {@link ExerciseGuideBottomSheet} and
+     * {@link ExerciseFullscreenDialogFragment}:
+     * 1. {@code <motionType>.webp} / {@code .gif} -> Glide {@link Target#SIZE_ORIGINAL} +
+     *    {@link DiskCacheStrategy#NONE} + {@code dontTransform()} (+ ImageDecoder promotion for animated WebP)
+     * 2. {@code <motionType>.json} -> {@link LottieAnimationView} (RenderMode.HARDWARE, infinite loop)
+     * 3. Fallback -> hardware-accelerated {@link ExerciseVectorMotionView}
+     */
+    static void bindExerciseMediaPlayer(
+            @NonNull Fragment fragment,
+            @NonNull Context context,
+            @Nullable ExerciseGuide guide,
+            @NonNull ExerciseVectorMotionView.MovementType resolvedMovement,
+            @NonNull LottieAnimationView lottieView,
+            @NonNull ImageView imageView,
+            @NonNull ExerciseVectorMotionView motionView,
+            @NonNull ProgressBar progressBar
+    ) {
+        Runnable showVectorFallback = () -> {
+            if (!fragment.isAdded()) return;
+            progressBar.setVisibility(View.GONE);
+            lottieView.cancelAnimation();
+            lottieView.setVisibility(View.GONE);
+            imageView.setVisibility(View.GONE);
+            motionView.setVisibility(View.VISIBLE);
+            motionView.refreshLocalizedLegend(context);
+            motionView.setMovementType(resolvedMovement);
+            motionView.startAnimation();
+        };
+
+        ExerciseMediaLoader.ResolvedMedia media = ExerciseMediaLoader.resolve(context, guide);
+        if (media == null) {
+            showVectorFallback.run();
+            return;
+        }
+
+        motionView.stopAnimation();
+        motionView.setVisibility(View.GONE);
+
+        if (media.format == ExerciseMediaLoader.MediaFormat.LOTTIE_JSON) {
+            progressBar.setVisibility(View.GONE);
+            imageView.setVisibility(View.GONE);
+            lottieView.setVisibility(View.VISIBLE);
+            lottieView.setRenderMode(RenderMode.HARDWARE);
+            lottieView.setRepeatCount(LottieDrawable.INFINITE);
+            lottieView.setFailureListener(throwable -> showVectorFallback.run());
+            lottieView.setAnimation(media.assetRelativePath);
+            lottieView.playAnimation();
+            return;
+        }
+
+        lottieView.cancelAnimation();
+        lottieView.setVisibility(View.GONE);
+        imageView.setVisibility(View.VISIBLE);
+        progressBar.setVisibility(View.VISIBLE);
+
+        Glide.with(fragment)
+                .load(media.assetUri)
+                .override(Target.SIZE_ORIGINAL, Target.SIZE_ORIGINAL)
+                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .dontTransform()
+                .listener(new RequestListener<Drawable>() {
+                    @Override
+                    public boolean onLoadFailed(@Nullable GlideException e, Object model,
+                                                Target<Drawable> target, boolean isFirstResource) {
+                        showVectorFallback.run();
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onResourceReady(Drawable resource, Object model,
+                                                   Target<Drawable> target, DataSource dataSource,
+                                                   boolean isFirstResource) {
+                        if (media.format == ExerciseMediaLoader.MediaFormat.ANIMATED_WEBP
+                                && !(resource instanceof Animatable)
+                                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            promoteAnimatedWebpViaImageDecoder(
+                                    fragment, context, media, imageView, progressBar, showVectorFallback);
+                            return true;
+                        }
+                        progressBar.setVisibility(View.GONE);
+                        if (resource instanceof Animatable) {
+                            ((Animatable) resource).start();
+                        }
+                        return false;
+                    }
+                })
+                .into(imageView);
+    }
+
+    private static void promoteAnimatedWebpViaImageDecoder(
+            @NonNull Fragment fragment,
+            @NonNull Context context,
+            @NonNull ExerciseMediaLoader.ResolvedMedia media,
+            @NonNull ImageView imageView,
+            @NonNull ProgressBar progressBar,
+            @NonNull Runnable showVectorFallback
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            progressBar.setVisibility(View.GONE);
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        AppDatabase.databaseWriteExecutor.execute(() -> {
+            try {
+                ImageDecoder.Source src = ImageDecoder.createSource(
+                        appContext.getAssets(), media.assetRelativePath);
+                Drawable drawable = ImageDecoder.decodeDrawable(src, (decoder, info, s) ->
+                        decoder.setAllocator(ImageDecoder.ALLOCATOR_HARDWARE));
+                mainHandler.post(() -> {
+                    if (!fragment.isAdded() || fragment.getView() == null) return;
+                    progressBar.setVisibility(View.GONE);
+                    imageView.setImageDrawable(drawable);
+                    if (drawable instanceof AnimatedImageDrawable) {
+                        AnimatedImageDrawable anim = (AnimatedImageDrawable) drawable;
+                        anim.setRepeatCount(AnimatedImageDrawable.REPEAT_INFINITE);
+                        anim.start();
+                    }
+                });
+            } catch (Exception ignored) {
+                mainHandler.post(showVectorFallback);
+            }
         });
     }
 

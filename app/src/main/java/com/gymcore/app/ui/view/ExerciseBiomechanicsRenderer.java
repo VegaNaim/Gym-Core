@@ -593,9 +593,8 @@ final class ExerciseBiomechanicsRenderer {
         v.drawMuscleZone(c, cx + 18f, 76f, 11f, 11f, 0f, p, con);
 
         // Seated athlete front view
+        v.drawFrontTorso(c, cx, 76f, 118f, 18f);
         v.drawHead(c, cx, 54f, 9.5f);
-        c.drawLine(cx - 18f, 76f, cx + 18f, 76f, v.bodyStroke);
-        c.drawLine(cx, 66f, cx, 118f, v.bodyStroke);
         v.drawPolyline(c, cx - 12f, 118f, cx - 22f, 136f, cx - 22f, 162f);
         v.drawPolyline(c, cx + 12f, 118f, cx + 22f, 136f, cx + 22f, 162f);
 
@@ -627,9 +626,8 @@ final class ExerciseBiomechanicsRenderer {
         v.drawMuscleZone(c, cx - 18f, 76f, 12f, 11f, 0f, p, con);
         v.drawMuscleZone(c, cx + 18f, 76f, 12f, 11f, 0f, p, con);
 
+        v.drawFrontTorso(c, cx, 76f, 118f, 18f);
         v.drawHead(c, cx, 54f, 9.5f);
-        c.drawLine(cx - 18f, 76f, cx + 18f, 76f, v.bodyStroke);
-        c.drawLine(cx, 66f, cx, 118f, v.bodyStroke);
         v.drawPolyline(c, cx - 12f, 118f, cx - 22f, 136f, cx - 22f, 162f);
         v.drawPolyline(c, cx + 12f, 118f, cx + 22f, 136f, cx + 22f, 162f);
 
@@ -662,9 +660,8 @@ final class ExerciseBiomechanicsRenderer {
         v.drawMuscleZone(c, lShX - 4f, shY + 2f, 10f, 12f, 15f, p, con);
         v.drawMuscleZone(c, rShX + 4f, shY + 2f, 10f, 12f, -15f, p, con);
 
+        v.drawFrontTorso(c, cx, shY, 114f, 18f);
         v.drawHead(c, cx, 42f, 9.5f);
-        c.drawLine(lShX, shY, rShX, shY, v.bodyStroke);
-        c.drawLine(cx, 54f, cx, 114f, v.bodyStroke);
         v.drawPolyline(c, cx, 114f, cx - 12f, 138f, cx - 15f, 162f);
         v.drawPolyline(c, cx, 114f, cx + 12f, 138f, cx + 15f, 162f);
 
@@ -699,9 +696,8 @@ final class ExerciseBiomechanicsRenderer {
         v.drawMuscleZone(c, rShX + 4f, shY + 2f, 11f, 13f, -15f, p, con);
 
         // Standing athlete front view holding tower upright for stability with left hand
+        v.drawFrontTorso(c, cx, shY, 114f, 18f);
         v.drawHead(c, cx, 42f, 9.5f);
-        c.drawLine(lShX, shY, rShX, shY, v.bodyStroke);
-        c.drawLine(cx, 54f, cx, 114f, v.bodyStroke);
         v.drawPolyline(c, cx, 114f, cx - 12f, 138f, cx - 15f, 162f);
         v.drawPolyline(c, cx, 114f, cx + 12f, 138f, cx + 15f, 162f);
         // Stabilizing left arm bracing on frame/hip

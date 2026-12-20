@@ -489,4 +489,18 @@ public final class BodyMeasurementAnalytics {
         }
         return out;
     }
+
+    /**
+     * Computes bilateral asymmetry delta {@code leftCm - rightCm} when both sides are present
+     * and positive; otherwise {@code null}.
+     */
+    @Nullable
+    public static Double computeSymmetryDelta(@Nullable Double leftCm, @Nullable Double rightCm) {
+        Double l = validPositive(leftCm);
+        Double r = validPositive(rightCm);
+        if (l == null || r == null) {
+            return null;
+        }
+        return l - r;
+    }
 }

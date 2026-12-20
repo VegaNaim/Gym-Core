@@ -390,5 +390,16 @@
                 app:strokeColor="@color/btn_secondary_stroke"
                 app:strokeWidth="1dp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvCreditsRepDb"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.15"
+            android:text="@string/credits_repdb_attribution"
+            android:textColor="@color/text_muted"
+            android:textSize="11.5sp" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

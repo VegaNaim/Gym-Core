@@ -19,8 +19,11 @@ import com.gymcore.app.MainActivity;
 import com.gymcore.app.R;
 import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.data.repository.GymRepository;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.view.MacroRingView;
+import com.gymcore.app.ui.WorkoutTimerController;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -53,6 +56,14 @@ public class SharePreviewBottomSheet extends BottomSheetDialogFragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         return inflater.inflate(R.layout.bottom_sheet_share_preview, container, false);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        View root = getView();
+        View inner = root != null ? root.findViewById(R.id.layoutSharePreviewInner) : null;
+        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
     }
 
     @Override
@@ -190,7 +201,8 @@ public class SharePreviewBottomSheet extends BottomSheetDialogFragment {
             ShareLinkCodec.SharedExercise ex = payload.exercises.get(i);
             addPreviewLine(container,
                     (i + 1) + ". " + ex.name,
-                    getString(R.string.share_preview_exercise_meta, ex.suggestedSets, ex.restSeconds),
+                    ex.suggestedSets + " × " + ex.targetReps + " · "
+                            + WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds),
                     R.color.text_primary);
         }
     }
@@ -236,13 +248,14 @@ public class SharePreviewBottomSheet extends BottomSheetDialogFragment {
         Context context = requireContext();
         try {
             GymRepository repository = new GymRepository(requireActivity().getApplication());
-            List<String> exerciseNames = new ArrayList<>();
+            List<RoutineExerciseConfig> configs = new ArrayList<>();
             for (ShareLinkCodec.SharedExercise ex : payload.exercises) {
                 if (!ex.name.isEmpty()) {
-                    exerciseNames.add(ex.name);
+                    configs.add(new RoutineExerciseConfig(
+                            ex.name, ex.suggestedSets, ex.targetReps, ex.restSeconds));
                 }
             }
-            repository.createRoutine(payload.title, payload.notes, exerciseNames, id -> {
+            repository.createRoutineWithConfigs(payload.title, payload.notes, configs, "", 0L, id -> {
                 if (!isAdded()) return;
                 HapticFeedbackHelper.setCompleted(requireContext());
                 UiHelper.vibrateSuccess(requireContext());

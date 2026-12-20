@@ -33,6 +33,7 @@ import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.data.local.SetLogEntity;
 import com.gymcore.app.data.repository.GymRepository;
+import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.models.SetLog;
 import com.gymcore.app.ui.WorkoutDialogsHelper;
 import com.gymcore.app.ui.WorkoutTimerController;
@@ -63,6 +64,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private static final String STATE_EXERCISE_RESTS = "state_exercise_rests";
     private static final String STATE_SESSION_CATEGORY = "state_session_category";
     private static final String STATE_SESSION_START_TS = "state_session_start_ts";
+    private static final String STATE_EXERCISE_CONFIGS_JSON = "state_exercise_configs_json";
     private static final long DRAFT_SAVE_DEBOUNCE_MS = 250L;
 
     private WorkoutViewModel viewModel;
@@ -73,6 +75,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private boolean isFinishingSession;
     private String currentUnit;
     private long routineId = -1L;
+    private String initialExerciseConfigsJson = "";
     private String pendingSessionName;
     private String sessionCategory = "";
     private long sessionStartTimestamp = System.currentTimeMillis();
@@ -96,6 +99,7 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     private LottieAnimationView lottiePrCelebration;
     private LinearLayout layoutExercisesContainer;
     private Button btnWorkoutUnit;
+    private MaterialButton btnCompactUnit;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final List<SetLog> completedSetsToday = new ArrayList<>();
@@ -191,10 +195,11 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         Button btnRestPlus = findViewById(R.id.btnRestPlus);
         Button btnRestPlus30 = findViewById(R.id.btnRestPlus30);
         btnWorkoutUnit = findViewById(R.id.btnWorkoutUnit);
+        btnCompactUnit = findViewById(R.id.btnCompactUnit);
         Button btnPlateCalculator = findViewById(R.id.btnPlateCalculator);
         Button btnTimerSound = findViewById(R.id.btnTimerSound);
 
-        UiHelper.attachPressAnimation(btnBack, btnEditRoutineLive, btnCompactFinish,
+        UiHelper.attachPressAnimation(btnBack, btnEditRoutineLive, btnCompactUnit, btnCompactFinish,
                 btnFinishWorkout, btnDiscardWorkout, btnAddExercise, btnPauseResumeSession,
                 btnRestToggle, btnWorkoutUnit, btnPlateCalculator, btnTimerSound);
 
@@ -205,6 +210,10 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         );
 
         btnWorkoutUnit.setText(currentUnit.toLowerCase(Locale.US));
+        if (btnCompactUnit != null) {
+            btnCompactUnit.setText(currentUnit.toLowerCase(Locale.US));
+            btnCompactUnit.setOnClickListener(v -> toggleWorkoutUnit());
+        }
         tvSessionTitle.setContentDescription(getString(R.string.cd_edit_session_name));
         UiHelper.attachPressAnimation(tvSessionTitle);
         tvSessionTitle.setOnClickListener(v -> {
@@ -241,7 +250,8 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
                         this, getTimerPreferences(), ringTonePicker));
         btnPlateCalculator.setOnClickListener(v -> {
             UiHelper.vibrateClick(this);
-            WorkoutDialogsHelper.showPlateCalculatorDialog(this, currentUnit, 0.0);
+            WorkoutDialogsHelper.showPlateCalculatorDialog(this, currentUnit, 0.0,
+                    this::applyUnitChange);
         });
         btnWorkoutUnit.setOnClickListener(v -> toggleWorkoutUnit());
 
@@ -438,10 +448,17 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         outState.putLong(STATE_SESSION_START_TS, sessionStartTimestamp);
         outState.putStringArrayList(STATE_EXERCISE_NAMES, new ArrayList<>(getCurrentExerciseNames()));
         outState.putStringArrayList(STATE_EXERCISE_RESTS, new ArrayList<>(getCurrentExerciseRests()));
+        outState.putString(STATE_EXERCISE_CONFIGS_JSON, initialExerciseConfigsJson);
     }
 
     private void initializeOrRestoreSession(@Nullable Bundle savedInstanceState) {
         String intentSessionName = getIntent().getStringExtra("session_name");
+        String intentConfigsJson = getIntent().getStringExtra("exercise_configs_json");
+        if (intentConfigsJson != null && !intentConfigsJson.trim().isEmpty()) {
+            initialExerciseConfigsJson = intentConfigsJson;
+        } else if (savedInstanceState != null) {
+            initialExerciseConfigsJson = savedInstanceState.getString(STATE_EXERCISE_CONFIGS_JSON, "");
+        }
         String intentCategory = getIntent().getStringExtra("routine_category");
         if (intentCategory != null && !intentCategory.trim().isEmpty()) {
             sessionCategory = RoutineCategory.fromRaw(intentCategory).getStorageValue();
@@ -653,8 +670,16 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
                         viewModel.updateWorkoutSessionName(sessionId, pendingSessionName);
                     }
                     observeSessionSetsLive();
-                    for (String exercise : safeExercises) {
-                        loadExerciseBlock(exercise, "1:30", Collections.emptyList());
+                    List<RoutineExerciseConfig> configured =
+                            RoutineExerciseConfig.parseJsonArray(initialExerciseConfigsJson);
+                    if (!configured.isEmpty() && (configured.size() == safeExercises.size() || safeExercises.isEmpty())) {
+                        for (RoutineExerciseConfig cfg : configured) {
+                            exerciseListController.loadConfiguredExerciseBlock(cfg);
+                        }
+                    } else {
+                        for (String exercise : safeExercises) {
+                            loadExerciseBlock(exercise, "1:30", Collections.emptyList());
+                        }
                     }
                     saveDraftNow(true);
                     if (finishPending) {
@@ -721,19 +746,40 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
         }
     }
 
+    public void toggleWorkoutUnitFromChild() {
+        toggleWorkoutUnit();
+    }
+
     private void toggleWorkoutUnit() {
         UiHelper.vibrateClick(this);
-        String oldUnit = currentUnit;
-        currentUnit = UnitConverter.UNIT_KG.equals(currentUnit)
+        String nextUnit = UnitConverter.UNIT_KG.equals(currentUnit)
                 ? UnitConverter.UNIT_LB
                 : UnitConverter.UNIT_KG;
-        UnitConverter.setPreferredUnit(this, currentUnit);
-        btnWorkoutUnit.setText(currentUnit.toLowerCase(Locale.US));
-
-        exerciseListController.onUnitChanged(oldUnit, currentUnit);
-        saveDraftNow(false);
+        applyUnitChange(nextUnit);
         UiHelper.showToast(this, getString(R.string.workout_unit_switched_toast,
                 currentUnit.toLowerCase(Locale.US)));
+    }
+
+    public void applyUnitChange(@NonNull String newUnit) {
+        String normalized = UnitConverter.UNIT_LB.equalsIgnoreCase(newUnit)
+                ? UnitConverter.UNIT_LB : UnitConverter.UNIT_KG;
+        if (normalized.equals(currentUnit)) {
+            return;
+        }
+        String oldUnit = currentUnit;
+        currentUnit = normalized;
+        UnitConverter.setPreferredUnit(this, currentUnit);
+        String unitLower = currentUnit.toLowerCase(Locale.US);
+        if (btnWorkoutUnit != null) {
+            btnWorkoutUnit.setText(unitLower);
+        }
+        if (btnCompactUnit != null) {
+            btnCompactUnit.setText(unitLower);
+        }
+        if (exerciseListController != null) {
+            exerciseListController.onUnitChanged(oldUnit, currentUnit);
+        }
+        saveDraftNow(false);
     }
 
     private SharedPreferences getTimerPreferences() {
@@ -854,7 +900,8 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
                         if (!currentTitle.isEmpty()) {
                             viewModel.updateRoutineName(routineId, currentTitle);
                         }
-                        viewModel.updateRoutineExercises(routineId, getCurrentExerciseNames());
+                        viewModel.updateRoutineExerciseConfigs(
+                                routineId, exerciseListController.exportCurrentRoutineConfigs());
                         finishAndSaveSession();
                     },
                     this::finishAndSaveSession
@@ -905,6 +952,10 @@ public class WorkoutActivity extends AppCompatActivity implements WorkoutExercis
     @Override
     protected void onResume() {
         super.onResume();
+        String preferred = UnitConverter.getPreferredUnit(this);
+        if (!preferred.equals(currentUnit)) {
+            applyUnitChange(preferred);
+        }
         if (timerController != null) {
             timerController.refreshSessionChronometerNow();
             updateSessionPauseUi();

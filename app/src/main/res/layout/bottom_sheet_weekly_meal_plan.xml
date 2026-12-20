@@ -30,6 +30,7 @@
         android:paddingBottom="32dp">
 
         <LinearLayout
+            android:id="@+id/layoutWeeklyPlanInner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">

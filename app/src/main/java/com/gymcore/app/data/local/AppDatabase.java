@@ -22,7 +22,7 @@ import java.util.concurrent.Executors;
                 MealGroupEntity.class,
                 BodyMeasurementEntity.class
         },
-        version = 12,
+        version = 13,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {

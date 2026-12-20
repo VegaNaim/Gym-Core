@@ -9,6 +9,7 @@ import androidx.lifecycle.LiveData;
 import com.gymcore.app.data.local.RoutineEntity;
 import com.gymcore.app.data.local.WorkoutSessionEntity;
 import com.gymcore.app.data.repository.GymRepository;
+import com.gymcore.app.models.RoutineExerciseConfig;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -42,6 +43,17 @@ public class MainViewModel extends AndroidViewModel {
         repository.createRoutine(name, notes, exercises, category, scheduledOrCreatedAt, onCreated);
     }
 
+    public void createRoutineWithConfigs(String name, String notes,
+                                         List<RoutineExerciseConfig> configs,
+                                         String category, long scheduledOrCreatedAt,
+                                         Consumer<Long> onCreated) {
+        repository.createRoutineWithConfigs(name, notes, configs, category, scheduledOrCreatedAt, onCreated);
+    }
+
+    public void loadFreshRoutineById(long routineId, Consumer<RoutineEntity> onLoaded) {
+        repository.loadFreshRoutineById(routineId, onLoaded);
+    }
+
     public void deleteRoutine(long routineId) {
         repository.deleteRoutine(routineId);
     }
@@ -57,6 +69,12 @@ public class MainViewModel extends AndroidViewModel {
     public void updateRoutine(long routineId, String name, List<String> exercises,
                               String category, long scheduledOrCreatedAt) {
         repository.updateRoutine(routineId, name, exercises, category, scheduledOrCreatedAt);
+    }
+
+    public void updateRoutineWithConfigs(long routineId, String name,
+                                         List<RoutineExerciseConfig> configs,
+                                         String category, long scheduledOrCreatedAt) {
+        repository.updateRoutineWithConfigs(routineId, name, configs, category, scheduledOrCreatedAt);
     }
 
     public void renameRoutineExercise(long routineId, String oldName, String newName) {

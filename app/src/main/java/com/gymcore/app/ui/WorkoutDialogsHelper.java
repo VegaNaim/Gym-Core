@@ -26,6 +26,7 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.button.MaterialButton;
@@ -36,6 +37,7 @@ import com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog;
 import com.gymcore.app.util.CustomExerciseMuscleStore;
 import com.gymcore.app.util.ExerciseMuscleResolver;
 import com.gymcore.app.util.PlateCalculator;
+import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -652,16 +654,68 @@ public final class WorkoutDialogsHelper {
     public static void showPlateCalculatorDialog(@NonNull Activity activity,
                                                  @NonNull String currentUnit,
                                                  double initialTargetWeight) {
-        PlateCalculator.Unit unit = UnitConverter.UNIT_LB.equals(currentUnit)
-                ? PlateCalculator.Unit.LB : PlateCalculator.Unit.KG;
+        showPlateCalculatorDialog(activity, currentUnit, initialTargetWeight, null);
+    }
+
+    public static void showPlateCalculatorDialog(@NonNull Activity activity,
+                                                 @NonNull String currentUnit,
+                                                 double initialTargetWeight,
+                                                 @Nullable Consumer<String> onUnitChanged) {
+        final String[] activeUnitCode = {
+                UnitConverter.UNIT_LB.equalsIgnoreCase(currentUnit)
+                        ? UnitConverter.UNIT_LB : UnitConverter.UNIT_KG
+        };
+        final PlateCalculator.Unit[] activeUnitHolder = {
+                UnitConverter.UNIT_LB.equals(activeUnitCode[0])
+                        ? PlateCalculator.Unit.LB : PlateCalculator.Unit.KG
+        };
+
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(activity, 20), dp(activity, 8), dp(activity, 20), dp(activity, 4));
         ScrollView dialogScroll = new ScrollView(activity);
         dialogScroll.addView(content);
 
+        // Compact KG / LB switcher inside Plate Calculator
+        LinearLayout unitToggleRow = new LinearLayout(activity);
+        unitToggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        unitToggleRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        unitToggleRow.setPadding(0, 0, 0, dp(activity, 8));
+
+        MaterialButton btnKg = new MaterialButton(activity);
+        MaterialButton btnLb = new MaterialButton(activity);
+        for (MaterialButton pill : new MaterialButton[]{btnKg, btnLb}) {
+            pill.setAllCaps(false);
+            pill.setTextSize(12f);
+            pill.setSingleLine(true);
+            pill.setInsetTop(0);
+            pill.setInsetBottom(0);
+            pill.setMinWidth(dp(activity, 44));
+            pill.setMinHeight(0);
+            pill.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
+            pill.setCornerRadius(dp(activity, 10));
+        }
+        btnKg.setText("kg");
+        btnLb.setText("lb");
+        LinearLayout.LayoutParams kgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 32));
+        kgLp.setMargins(0, 0, dp(activity, 6), 0);
+        btnKg.setLayoutParams(kgLp);
+        btnLb.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 32)));
+        unitToggleRow.addView(btnKg);
+        unitToggleRow.addView(btnLb);
+        content.addView(unitToggleRow);
+
+        Runnable styleUnitPills = () -> {
+            boolean isKg = UnitConverter.UNIT_KG.equals(activeUnitCode[0]);
+            stylePlateUnitPill(activity, btnKg, isKg);
+            stylePlateUnitPill(activity, btnLb, !isKg);
+        };
+        styleUnitPills.run();
+
         TextView targetLabel = createPlateLabel(activity,
-                activity.getString(R.string.plate_calc_target_weight, unit.getLabel()));
+                activity.getString(R.string.plate_calc_target_weight, activeUnitHolder[0].getLabel()));
         content.addView(targetLabel);
         EditText targetInput = createPlateInput(activity, initialTargetWeight);
         content.addView(targetInput);
@@ -692,9 +746,9 @@ public final class WorkoutDialogsHelper {
         content.addView(quickAdjustments);
 
         TextView barLabel = createPlateLabel(activity,
-                activity.getString(R.string.plate_calc_bar_weight, unit.getLabel()));
+                activity.getString(R.string.plate_calc_bar_weight, activeUnitHolder[0].getLabel()));
         content.addView(barLabel);
-        EditText barInput = createPlateInput(activity, unit.getDefaultBarWeight());
+        EditText barInput = createPlateInput(activity, activeUnitHolder[0].getDefaultBarWeight());
         content.addView(barInput);
 
         TextView combinationLabel = createPlateLabel(activity,
@@ -717,6 +771,7 @@ public final class WorkoutDialogsHelper {
         content.addView(residualText);
 
         Runnable updateResult = () -> {
+            PlateCalculator.Unit unit = activeUnitHolder[0];
             try {
                 double target = Double.parseDouble(targetInput.getText().toString().trim());
                 double bar = Double.parseDouble(barInput.getText().toString().trim());
@@ -768,6 +823,46 @@ public final class WorkoutDialogsHelper {
             }
         };
 
+        Consumer<String> switchPlateUnit = targetCode -> {
+            if (targetCode.equals(activeUnitCode[0])) {
+                return;
+            }
+            UiHelper.vibrateClick(activity);
+            String oldCode = activeUnitCode[0];
+            PlateCalculator.Unit oldUnit = activeUnitHolder[0];
+            PlateCalculator.Unit newUnit = UnitConverter.UNIT_LB.equals(targetCode)
+                    ? PlateCalculator.Unit.LB : PlateCalculator.Unit.KG;
+
+            activeUnitCode[0] = targetCode;
+            activeUnitHolder[0] = newUnit;
+            UnitConverter.setPreferredUnit(activity, targetCode);
+
+            double currentTarget = parsePlateInput(targetInput, 0.0);
+            if (currentTarget > 0.0) {
+                double convertedTarget = UnitConverter.fromStorageKg(
+                        UnitConverter.toStorageKg(currentTarget, oldCode), targetCode);
+                targetInput.setText(formatPlateWeight(convertedTarget));
+            }
+            double currentBar = parsePlateInput(barInput, oldUnit.getDefaultBarWeight());
+            if (Math.abs(currentBar - oldUnit.getDefaultBarWeight()) < 0.05) {
+                barInput.setText(formatPlateWeight(newUnit.getDefaultBarWeight()));
+            } else if (currentBar > 0.0) {
+                double convertedBar = UnitConverter.fromStorageKg(
+                        UnitConverter.toStorageKg(currentBar, oldCode), targetCode);
+                barInput.setText(formatPlateWeight(convertedBar));
+            }
+
+            targetLabel.setText(activity.getString(R.string.plate_calc_target_weight, newUnit.getLabel()));
+            barLabel.setText(activity.getString(R.string.plate_calc_bar_weight, newUnit.getLabel()));
+            styleUnitPills.run();
+            updateResult.run();
+            if (onUnitChanged != null) {
+                onUnitChanged.accept(targetCode);
+            }
+        };
+        btnKg.setOnClickListener(v -> switchPlateUnit.accept(UnitConverter.UNIT_KG));
+        btnLb.setOnClickListener(v -> switchPlateUnit.accept(UnitConverter.UNIT_LB));
+
         TextWatcher resultWatcher = new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -786,12 +881,31 @@ public final class WorkoutDialogsHelper {
         barInput.addTextChangedListener(resultWatcher);
         updateResult.run();
 
-        new AlertDialog.Builder(activity)
+        AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.plate_calc_title)
                 .setView(dialogScroll)
-                .setNegativeButton(R.string.common_close, (dialog, which) -> UiHelper.vibrateClick(activity))
+                .setNegativeButton(R.string.common_close, (dialog1, which) -> UiHelper.vibrateClick(activity))
                 .setPositiveButton(R.string.common_done, null)
-                .show();
+                .create();
+        dialog.show();
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog);
+    }
+
+    private static void stylePlateUnitPill(@NonNull Activity activity,
+                                           @NonNull MaterialButton pill,
+                                           boolean active) {
+        if (active) {
+            pill.setTypeface(Typeface.DEFAULT_BOLD);
+            pill.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.pastel_blue));
+            pill.setTextColor(ContextCompat.getColor(activity, R.color.bg_dark));
+            pill.setStrokeWidth(0);
+        } else {
+            pill.setTypeface(Typeface.DEFAULT);
+            pill.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+            pill.setTextColor(ContextCompat.getColor(activity, R.color.btn_secondary_text));
+            pill.setStrokeColorResource(R.color.btn_secondary_stroke);
+            pill.setStrokeWidth(dp(activity, 1));
+        }
     }
 
     private static MaterialButton createDialogOptionButton(Activity activity, String label,
