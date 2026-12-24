@@ -1,174 +1,146 @@
-# Gym Core (`com.gymcore.app`)
+# Gym Core
 
-**Versión actual:** `2.29` (`versionCode: 29`)  
-**Plataforma:** Android Nativo (Java 11 · `minSdk 24` · `compileSdk 37` · `targetSdk 37`)  
-**Arquitectura:** Offline-First · MVVM · Room (`gym_core.db`, esquema `v13`) · Material Components  
+**Gym Core** (`com.gymcore.app`) es una aplicación Android nativa **Offline-First** de entrenamiento de fuerza, análisis biomecánico/muscular, medidas corporales y nutrición. Funciona íntegramente sin conexión usando **Room / SQLite** (`gym_core.db`) con migraciones aditivas y sincronización opcional en la nube mediante **Firebase Auth + Cloud Firestore**.
 
----
-
-## 1. Resumen General
-
-**Gym Core** es una aplicación Android nativa con arquitectura **Offline-First** para el seguimiento integral de entrenamiento de fuerza e hipertrofia, distribución muscular, nutrición diaria y medidas corporales. Toda la experiencia central —rutinas con configuración de **peso objetivo, series, reps y descanso**, sesiones en vivo con minibarra persistente, editor total de sesiones históricas con sincronización de Inicio/Duración/Fin vía `NumberPicker` y recálculo automático de PRs, temporizador de descanso en segundo plano, **56 demostraciones multimedia remasterizadas (`exercises_media/*.webp`, 18 frames)** con botón **Pausar/Reanudar**, **Ampliar** y respaldo vectorial despejado, vista de **Análisis** con cuadrículas limpias de 2 columnas (sin punto medio `·`) en **Resumen de últimos 7 días** y **Series efectivas**, mapa anatómico Frente/Espalda + lista estilizada con badges y barras de progreso, escáner dual de comida on-device sin internet ni claves de API, planificador semanal, medidas bilaterales con cálculo automático de % de grasa (Navy SEAL y Deurenberg) y exportación ejecutiva— opera localmente sobre SQLite/Room (`gym_core.db`), complementada con copias de seguridad locales idempotentes y sincronización incremental opcional en Cloud Firestore.
-
----
-
-## 2. Módulos y Funcionalidades Completas
-
-### Entrenar, Sesión en Vivo y Editor de Historial (`WorkoutFragment`, `WorkoutActivity`, `WorkoutExerciseListController`, `WorkoutTimerController`, `LiveRoutineEditorDialog`, `EditPastSessionBottomSheet`, `PastSessionEditorEngine`, `ActiveWorkoutDraftStore`, `RestTimerService`, `ExploreRoutinesActivity`)
-- **Gestión CRUD de rutinas con categorías, fecha/hora y configuración por ejercicio (`RoutineExerciseConfig`):**
-  - Crear, editar, renombrar, reordenar y eliminar rutinas con clasificación (`RoutineCategory`: *Fuerza*, *Hipertrofia*, *Push/Pull/Legs*, *Full Body*, *Cardio*, *Casa*), chips de filtro y fecha/hora editable (`dd MMM yyyy · HH:mm` mediante `DateTimeFormatHelper`).
-  - Tarjetas limpias en la pantalla de inicio (nombre + compartir, categoría + fecha/hora, resumen compacto de ejercicios y botones **Iniciar**, **Editar**, **Eliminar**). El diálogo **Crear rutina** mantiene el formulario despejado; en **Editar rutina** cada ejercicio permite configurar **Peso objetivo (`kg`/`lb`, almacenado en `kg` base en `exercise_configs_json`)**, **Series**, **Reps** y **Descanso (`mm:ss`)**, con nombre completo en 2 líneas y botones uniformes de `32dp` (`💪`, `↑`, `↓`, `✕`).
-  - Encabezado superior unificado y simétrico en la pantalla de inicio (logo + **Gym Core** a la izquierda; píldoras `ES`/`EN` y **Salir** de `36dp` a la derecha).
-- **Catálogo de rutinas precargadas (`ExploreRoutinesActivity`):** Explora **11 rutinas** en **5 categorías** (`assets/preset_routines.json`) con clonación a tu biblioteca local en un toque.
-- **Sesiones en vivo, encabezado desplegable y conversión `kg/lb` siempre accesible (`WorkoutActivity`, `WorkoutExerciseListController`):**
-  - Sesiones guiadas por rutina (precargando peso objetivo convertido a la unidad activa, series, reps y descanso) o sesiones libres, con edición de metadatos (`WorkoutSessionMetadataDialog`) y drag & drop de ejercicios y series.
-  - **Encabezado desplegable sin saltos de teclado:** Al deslizar hacia abajo en `NestedScrollView`, el encabezado grande se recorre suavemente hacia una barra compacta fija con nombre, cronómetro en vivo, botón compacto **`kg`/`lb`** (`btnCompactUnit`) y botón **Terminar**; las transiciones se congelan mientras `WindowInsetsCompat.Type.ime()` está visible.
-  - **Selector global `kg`/`lb` contextual:** Retirado de la pantalla inicial y ubicado exactamente donde hay cargas: barra superior expandida y barra compacta fija de `WorkoutActivity`, encabezados tocables `kg`/`lb` de cada tarjeta de ejercicio, calculadora de discos (`PlateCalculator`), diálogo **Editar rutina** y encabezado fijo de `EditPastSessionBottomSheet`.
-  - **Alineación exacta (`SetColumnSpec`):** Encabezados (`Serie`, `Ant.`, `kg/lb`, `Reps`, `✓`) y filas de series comparten pesos, márgenes y paddings idénticos con auto-ajuste uniforme (`8sp–11sp`) apto para fuentes grandes (`1.3x`).
-- **Edición de rutina en vivo sin pérdida de datos (`LiveRoutineEditorDialog`):** Permite renombrar la sesión y ejercicios, añadir, quitar y reordenar (`↑`/`↓`) durante el entrenamiento preservando bloques por `blockId` sin perder series registradas en Room ni valores escritos sin marcar. Solicita confirmación antes de quitar ejercicios con series registradas y, al finalizar, pregunta si actualizar la rutina base o guardar solo la sesión actual.
-- **Editor Total de Sesiones Históricas (`EditPastSessionBottomSheet`, `PastSessionEditorEngine`):**
-  - Accesible desde el historial en **Entrenar** (`WorkoutFragment`) y desde **Análisis** (`AnalyticsFragment`).
-  - Permite corregir nombre, categoría, fecha/hora de inicio, duración y hora de fin con sincronización mediante **`NumberPicker`** (`horas`, `minutos`, `segundos`), renombrar/reordenar/eliminar/añadir ejercicios y editar/agregar/quitar series (peso en `KG`/`LB` preservando `exactWeightKg`, repeticiones, tipo de serie, estado completado `✓` y notas).
-  - Barra de título y selector **`kg`/`lb`** fijos en la parte superior fuera del scroll; al guardar recalcula automáticamente los récords personales (`PrCalculator`) y refresca las gráficas, el mapa muscular y el resumen semanal.
-- **Minibarra persistente y supervivencia ante cierre o reinicio (`ActiveWorkoutDraftStore`, `MainActivity`):**
-  - El botón **Atrás** minimiza la sesión activa sin terminarla ni descartarla (**Terminar** y **Descartar** permanecen como acciones explícitas separadas).
-  - La minibarra se muestra sobre `BottomNavigationView` en las 4 pestañas principales con nombre de sesión, cronómetro en vivo, botón **Pausar / Continuar** y regreso directo con un toque.
-  - El borrador persistente guarda estado de pausa, anclas `SystemClock.elapsedRealtime()` + reloj de pared (re-anclándose automáticamente tras un reinicio del dispositivo), ejercicios, descansos y valores sin marcar.
-- **Descanso en formato `mm:ss` y servicio en segundo plano (`WorkoutTimerController`, `WorkoutDialogsHelper`, `RestTimerService`):**
-  - Campo editable en formato `mm:ss` (ej. `1:30`) más selector rápido `min : seg` con accesos directos (`0:45`, `1:00`, `1:30`, `2:00`, `3:00`).
-  - `RestTimerService` continúa avisando en segundo plano con notificación persistente, alarma/vibración personalizable y retorno directo al borrador activo.
-- **Tipos de serie, músculos personalizados, PRs y utilidades:** Series `NORMAL`, `WARMUP`, `FAILURE` y `DROPSET`; selector de grupo muscular para ejercicios personalizados (`CustomExerciseMusclePickerDialog`, `CustomExerciseMuscleStore`, `ExerciseMuscleResolver`); detección automática de PRs (`PrCalculator` con celebración Lottie y háptica); comparativa anterior (`ANT.`) y calculadora de discos (`PlateCalculator`) con selector integrado `kg`/`lb`.
-
-### Guías de Ejercicios y Multimedia 56/56 (`ExerciseGuideBottomSheet`, `ExerciseMediaLoader`, `ExerciseFullscreenDialogFragment`, `ZoomableFrameLayout`, `ExerciseVectorMotionView`, `ExerciseBiomechanicsRenderer`)
-- **Catálogo bilingüe offline (`assets/exercises_catalog.json`, `v5`):** **56 ejercicios fundamentales** normalizados en **15 grupos musculares canónicos** (`MuscleGroup`), con búsqueda tolerante a acentos y alias (`ExerciseCatalogMatcher`), pasos numerados de ejecución y consejos anti-lesiones.
-- **56/56 WebPs embebidos en `app/src/main/assets/exercises_media/` (`13.81 MB`):** **55 WebPs animados de 18 frames** (generados desde `tools/repdb/images/flat/` con normalización de escala compartida y anclaje inferior fijo para evitar efecto zoom/salto, transición *ease-in-out* con doble *smoothstep* anti-ghosting y verificación/elevación vertical de pila de pesas en poleas como `face_pull`, `seated_cable_row` y `cable_crunch`) + **1 WebP estático alineado** (`core_plank.webp`).
-- **Reproductor universal (`ExerciseGuideBottomSheet` + `ExerciseMediaLoader`):**
-  1. Prioriza `<motionType>.webp` / `<motionType>.gif` (y `<id>`) cargados con **Glide** en resolución original (`Target.SIZE_ORIGINAL`, `DiskCacheStrategy.NONE`, `dontTransform()`, `fitCenter` y promoción `ImageDecoder` para WebP animado en API 28+).
-  2. `<motionType>.json` (Lottie opcional) solo si existe.
-  3. Respaldo vectorial **`ExerciseVectorMotionView`** con siluetas orgánicas de Bézier, sombreado estilo 3D (`floorShadowShader`, `padVolumeShader`, `barMetallicShader`, `plateBevelShader`, `jointSphereShader`), músculo activo en degradado rojo/coral (`#FCA5A5` → `#EF4444` → `#B91C1C`) y **carriles de trayectoria despejados** (`MOTION_LANE_RIGHT`, `MOTION_LANE_TOP`) para que ninguna flecha se encime sobre el cuerpo o equipo.
-- **Controles de reproducción y visor táctil a pantalla completa (`ExerciseFullscreenDialogFragment`, `ZoomableFrameLayout`):** Contenedor redondeado (`16dp`) con botón **Pausar / Reanudar** (`btnTogglePlayExerciseMedia`) y botón **Ampliar**, zoom por pellizco (`1.0x–4.0x`), doble toque (`1.0x ↔ 2.5x`), paneo acotado y `resetZoom()`.
-- **Pipeline de assets y atribución:** Incluye `scripts/build_exercise_gifs.py` (Python 3 + `Pillow`, soporte `--frames 18`, `--size 720`, `--quality 90`), `scripts/exercise_media_map.json` (mapeo exacto 56/56) y `docs/EXERCISE_MEDIA_GUIDE.md`. La atribución requerida **`"Exercise data by RepDB (repdb.co)"`** se muestra de forma discreta al pie de la pestaña **Pro**.
-
-### Análisis, Mapa Anatómico y Medidas Corporales (`AnalyticsFragment`, `WeeklySummaryDetailBottomSheet`, `MuscleAnalysisSectionController`, `BodyMuscleMapView`, `MuscleDetailBottomSheet`, `BodyMeasurementsSectionController`, `BodyMeasurementDetailActivity`, `BodyMeasurementEditorActivity`, `WeeklyCrossSummaryEngine`)
-- **Resumen semanal cruzado en cuadrícula de 2 columnas + hoja interactiva (`WeeklyCrossSummaryEngine`, `WeeklySummaryDetailBottomSheet`):**
-  - La tarjeta **Resumen de últimos 7 días** organiza automáticamente las métricas disponibles en una **cuadrícula limpia de 2 columnas** (`layoutWeeklyMetricsGrid`, sin punto medio `·` amontonado): **Peso actual**, **Prom. 7d**, **Cintura**, **Volumen 7d**, **Calorías / día** y **Proteína / día**, con el aviso compacto de hallazgo o variables faltantes debajo y el botón **Ver detalle** arriba a la derecha.
-  - Al tocar la tarjeta o **Ver detalle**, abre `WeeklySummaryDetailBottomSheet` (estilo redondeado con drag handle fijo y `DialogInsetsHelper`) con la lista completa y ordenada de **Variables comparadas** y **Datos faltantes**, sin inventar tendencias ni dar diagnósticos.
-- **Músculos trabajados: Mapa anatómico + Lista estructurada (`BodyMuscleMapView`, `MuscleVolumeCalculator`, `MuscleAnalysisSectionController`, `MuscleDetailBottomSheet`):**
-  - **15 grupos musculares normalizados (`MuscleGroup`):** subtítulo **Series efectivas** seguido de una **cuadrícula ordenada de 2 columnas** (sin `·`): **Primario** (`1.0`), **Secundario** (`0.5`) y **Calentamiento** (`0`), adaptable a Modo Claro, Modo Oscuro y fuente grande (`1.3x`).
-  - **Chips de periodo sin recortes:** `7D`, `30D`, `3M` y `Todo` distribuidos equidistantemente en una sola fila (`LinearLayout` con `weightSum="4"`).
-  - **Distribución adaptable (2 columnas en pantallas `>= 560dp` / pila compacta en móvil):**
-    - *Mapa anatómico Frente/Espalda (`BodyMuscleMapView`):* siluetas orgánicas con curvas Bézier, escala cromática semántica de 3 niveles (verde esmeralda `#10B981` primario/alto, ámbar `#F59E0B` secundario/medio, índigo/gris bajo/inactivo) y soporte opcional para `muscle_map_front.webp` / `muscle_map_back.webp`.
-    - *Lista vertical estilizada (`layoutMuscleRankedList`):* ordenada de mayor a menor volumen efectivo con badge circular semántico, nombre del músculo, subtítulo (`X series · Y%`), píldora de nivel (**Primario** / **Secundario** / **Bajo**) y barra de progreso horizontal redondeada. Tocar cualquier músculo del mapa o cualquier fila abre `MuscleDetailBottomSheet` con ejercicios y curva de evolución.
-- **Analítica de entrenamiento e historial editable (`MPAndroidChart`):** Gráficas de volumen por sesión (`BarChart`), peso máximo y 1RM estimado (`LineChart`), filtros (`DAY`, `WEEK`, `MONTH`, `YEAR`), historial de PRs y acceso directo al editor completo de sesiones pasadas.
-- **Medidas corporales bilaterales y % de grasa (`BodyMeasurementEntity`, `BodyMeasurementDao`, `BodyFatCalculator`, `AnthropometricProfileStore`):**
-  - Registro, edición y borrado en pantallas dedicadas (`BodyMeasurementEditorActivity`, `BodyMeasurementDetailActivity`) de **peso**, **cuello**, **cintura**, **pecho**, **cadera**, extremidades bilaterales (**brazo izq./der.**, **antebrazo izq./der.**, **muslo izq./der.**, **pantorrilla izq./der.**), **% de grasa corporal** (manual y automático) y notas, con almacenamiento canónico en **kg** y **cm** (`KG`/`LB` y `CM`/`IN`).
-  - Cálculo en vivo mediante dos fórmulas explícitas (`BodyFatCalculator`): **U.S. Navy / Navy SEAL (`log10`)** y **Clásica (Deurenberg)** usando el perfil antropométrico editable (`AnthropometricProfileStore`).
-  - Gráfica interactiva (`LineChart`) de **Peso** (diario + **promedio móvil real de 7 días calendario**), comparativa bilateral Izquierda vs. Derecha (`Δ`) y evolución de **% Grasa** (Navy SEAL, Clásica y Manual), siempre fuera del candado Pro.
-
-### Nutrición, Escáner Dual On-Device y Planificador Semanal (`NutritionFragment`, `FoodVisionRouter`, `GeminiNanoEngine`, `LabelingEngine`, `FoodScanBottomSheet`, `WeeklyMealPlanBottomSheet`)
-- **Grupos de comidas personalizables sincronizados (`MealGroupEntity`, `MealGroupDao`):** Grupos base (*Desayuno*, *Comida*, *Cena*, *Snack*) más creación, edición y eliminación segura con respaldo en Cloud Firestore.
-- **Registro con fecha/hora editable y etiquetas (`MealLogEntity`, `MealTag`):** Selector de fecha/hora y etiquetas (*Alta en proteína*, *Pre-entreno*, *Post-entreno*, *Ligera*, *Libre*) con filtro horizontal.
-- **Gráfico anillo vectorial (`MacroRingView`):** Distribución animada de calorías, proteína, carbohidratos y grasas contra metas diarias configurables.
-- **Arquitectura híbrida de visión local sin internet ni claves de API (`FoodVisionEngine`, `FoodVisionRouter`, `FoodPhotoAnalyzer`):**
-  - **`GeminiNanoEngine` (API 26+, AICore):** ML Kit GenAI Prompt API (`1.0.0`, `GenerativeModelFutures`) aislado tras `@RequiresApi(26)` para mantener `minSdk 24`. Solicita JSON compacto para hasta **4 alimentos por foto** dentro de `maxOutputTokens = 256` sin inventar macros, con timeout de `9 s`, validación estricta, 1 reintento, bloqueo de concurrencia y diagnóstico en debug (`GeminiNanoDiagnosticDialog`).
-  - **`LabelingEngine` (respaldo automático API 24+):** ML Kit Image Labeling (`17.0.9`) + perfilado de color **HSV** (`FoodColorProfile`) con puerta estricta de confianza (`≥ 0.55f`).
-  - Emparejamiento contra **390 platillos e ingredientes bilingües** (`assets/foods_nutrition_db.json`) con gramos editables en vivo, alternativas y estado de incertidumbre sin macros precargados.
-- **Planificador Semanal de Comidas (`WeeklyMealPlanBottomSheet`, `WeeklyMealPlanCatalog`, `WeeklyMealPlanStore`):** Planes prearmados (*Déficit / Definición*, *Mantenimiento*, *Volumen Limpio*) y plantillas guardadas aplicables a cualquier fecha.
-
-### Compartir por Enlace, Exportación Ejecutiva, Pro y Nube (`ShareLinkCodec`, `SharePreviewBottomSheet`, `ReportExportManager`, `ProFragment`, `BillingManager`, `BackupManager`, `FirebaseSyncManager`)
-- **Enlaces interactivos y reportes nativos:** Enlaces `https://gymcore.app/s?d=...` / `gymcore://share?d=...` con importación directa y generación offline de reportes **PDF vectoriales** (incluyendo columna de **Peso objetivo** actualizada en rutinas) y **Excel multipestaña (`.xlsx`)**.
-- **Pro y copias de seguridad locales (`BillingManager`, `BackupManager` esquema `v5`):** Google Play Billing (`7.1.1`) y respaldo/restauración JSON idempotente con lenguaje claro para el usuario (rutinas, sesiones, series, comidas, grupos, medidas bilaterales y `customExerciseMuscles`, retrocompatible con `v1`–`v4`).
-- **Sincronización incremental en Cloud Firestore (`FirebaseSyncManager`):** **6 colecciones aisladas por usuario** (`users/{userId}/routines`, `sessions`, `set_logs`, `meals`, `meal_groups`, `body_measurements`) con resolución *Last-Write-Wins* (`updatedAt`) y cursor autoritativo `serverUpdatedAt: FieldValue.serverTimestamp()`.
-
-### Identidad Visual y Multi-idioma
-- **Soporte bilingüe en tiempo real (`LocaleHelper`):** Español e Inglés con **716 claves** en `values/strings.xml`, `values-es/strings.xml` y `values-en/strings.xml` (Tipo oración).
-- **Temas adaptativos Claro / Oscuro**, navegación `ViewPager2` + `BottomNavigationView`, `WindowInsets` seguros en diálogos y hojas inferiores (`DialogInsetsHelper`) y retroalimentación háptica global (`HapticFeedbackHelper`).
+- **Versión actual:** `2.39` (`versionCode 39`)
+- **ID de aplicación:** `com.gymcore.app`
+- **Compatibilidad Android:** `minSdk 24` (Android 7.0) · `targetSdk 37` / `compileSdk 37`
+- **Esquema de base de datos local:** Room `2.6.1`, esquema **versión 13** (6 entidades, migraciones aditivas `1 → 13`, sin `DROP TABLE`)
+- **Interfaz:** Migración incremental completada en **Kotlin `2.3.10` + Jetpack Compose** (BOM `2024.12.01`, Material 3) coexistiendo con lógica de negocio, ViewModels y servicios en **Java 11** (13 archivos `.kt` + 126 archivos `.java`)
+- **Identidad visual:** Paleta **Neón / Alto contraste** con negro puro (`#000000`) / carbón profundo (`#08080A`) y texto blanco nítido (`#FFFFFF`) en modo oscuro, más selector manual **Sistema / Oscuro / Claro** (`ThemePreferences`)
+- **Idiomas soportados:** Español (`es`, por defecto) e Inglés (`en`) con cambio dinámico en tiempo real
+- **Pruebas unitarias verificadas:** **29 suites / 117 pruebas JVM** (`testDebugUnitTest`)
 
 ---
 
-## 3. Stack Tecnológico y Estructura del Proyecto
+## Stack tecnológico
 
-### Stack Principal
-| Capa | Tecnología / Librería |
+| Capa | Tecnologías y versiones reales |
 | :--- | :--- |
-| Lenguaje y Build | Java 11 · Android SDK (`minSdk 24` · `compileSdk 37` · `targetSdk 37`) · Gradle `9.6.0` · AGP `9.4.1` |
-| Persistencia Local | Room `2.6.1` (`gym_core.db`, versión `13`, 6 entidades/DAOs, migraciones aditivas `3 → 13`) |
-| Arquitectura | MVVM (`ViewModel`, `LiveData`, repositorio local + sincronización incremental) |
-| Nube y Pagos | Firebase BoM `35.3.0` (Auth + Cloud Firestore) · Google Services `4.6.0` · Google Play Billing `7.1.1` |
-| IA y Visión On-Device | ML Kit GenAI Prompt API (`1.0.0`, Guava `33.3.1-android`, API 26+) · ML Kit Image Labeling (`17.0.9`) · Perfilado HSV |
-| UI, Gráficas y Multimedia | Material Components `1.10.0` · `ViewPager2` · `MPAndroidChart` (`v3.1.0`) · Lottie (`6.4.0`) · Glide (`4.16.0`) · Canvas 60 fps |
-| Scripts y Pruebas | Python 3 + `Pillow` (generador WebP/GIF) · JUnit `4.13.2` · `org.json:20240303` · `sqlite-jdbc:3.46.1.3` |
+| **Lenguajes y Build** | Kotlin `2.3.10` + Java 11, Android Gradle Plugin `9.4.1`, `org.jetbrains.kotlin.plugin.compose` |
+| **UI Declarativa y Tema** | Jetpack Compose BOM `2024.12.01` (`ui`, `material3`, `runtime-livedata`, `ui-tooling`), `GymCoreTheme` + `LocalGymCoreAccents` sincronizados 1:1 con `colors.xml` / `values-night/colors.xml`, `ThemePreferences` |
+| **Arquitectura** | MVVM (`MainViewModel`, `WorkoutViewModel`, `NutritionViewModel`, `AnalyticsViewModel`), patrón `UiState` inmutable + `Actions` + `ComposeHost` (`DisposeOnViewTreeLifecycleDestroyed`) |
+| **Persistencia local** | Room `2.6.1` (`gym_core.db`, v13, `annotationProcessor`), `ActiveWorkoutDraftStore` (SharedPreferences JSON con re-anclaje tras reinicio), `BackupManager` (JSON/CSV vía SAF) |
+| **Nube y Seguridad** | Firebase BoM `35.3.0` (`firebase-auth`, `firebase-firestore`), cursor incremental autoritativo `serverUpdatedAt` (`FieldValue.serverTimestamp()`), reglas `firestore.rules`, `security-crypto` |
+| **Suscripciones** | Google Play Billing `7.1.1` (`gymcore_pro_monthly`, `gymcore_pro_yearly`, `BillingManager`, `EntitlementsManager`) |
+| **Gráficas y Media** | `MPAndroidChart v3.1.0` (`LineChart`, `BarChart`, `RadarChart`), `BodyMuscleMapView`, `ExerciseVectorMotionView`, `Lottie 6.4.0`, `Glide 4.16.0` |
+| **Visión on-device** | ML Kit Image Labeling `17.0.9` + perfilado de color HSV + catálogo offline (`foods_nutrition_db.json`) y arquitectura desacoplada para Gemini Nano (`com.google.mlkit:genai-prompt:1.0.0`) |
+| **Exportación** | Generación nativa de PDF vectorial (`PdfDocument`, modo Claro y modo Oscuro neón), Excel `.xlsx` multi-hoja (OpenXML) y tarjetas verticales PNG `1080×1920` (`StoryShareCardGenerator`) |
 
-### Árbol Actualizado de Carpetas y Recursos
+---
+
+## Módulos y pantallas (Jetpack Compose + Java)
+
+Todas las pantallas principales y hojas interactivas clave operan en **Jetpack Compose** bajo el patrón **`UiState` inmutable + interfaz `Actions` + `ComposeHost`** dentro de `GymCoreTheme`, manteniendo la lógica de repositorio, servicios, Room y diálogos nativos en Java:
+
+### 1. Entrenar y sesión en vivo
+- **`WorkoutHomeScreen.kt` + `WorkoutFragment.java`:** Cabecera con guía rápida (`QuickGuideBottomSheet`), cambio de idioma y cierre de sesión; tarjeta protagonista **Sesión libre** (`52dp`), resumen de última sesión y sesiones en 7 días (`tnum`), accesos a **Explorar rutinas**, **Nueva rutina** e **Importar enlace compartido**, chips horizontales de categoría, tarjetas de rutinas (hasta 3 ejercicios + contador, **Iniciar**, **Editar**, **Eliminar** y compartir) e historial reciente con acceso directo al editor histórico.
+- **`ExploreRoutinesScreen.kt` + `ExploreRoutinesActivity.java`:** Catálogo precargado (`preset_routines.json`) con botón **Volver**, filtros por categoría, vista previa de ejercicios con acceso a guía técnica y clonación en un toque con configuración de peso/series/reps/descanso.
+- **`ActiveWorkoutScreen.kt` + `WorkoutActivity.java`:**
+  - **Barra superior compacta fija sin saltos de IME:** Colapsa suavemente al hacer scroll mostrando **Atrás**, nombre, **cronómetro en vivo** (`tnum`), **Pausar / Reanudar**, unidad `kg`/`lb` y **Terminar**; congela la transición mientras `WindowInsets.ime` esté abierto.
+  - **Encabezado grande y temporizador superior:** Título editable al tocar, cronómetro editable manualmente (`hh:mm:ss`, `WorkoutTimerController`), tarjeta del temporizador (`mm:ss`, **Iniciar/Pausar**, **Sonido** y ajustes `-30`, `-15`, `-5`, `+5`, `+15`, `+30`), calculadora de discos (`PlateCalculator`), edición en vivo de la rutina (`LiveRoutineEditorDialog`) y opción de actualizar la rutina plantilla al finalizar.
+  - **Tabla de series estilo Hevy:** Columnas alineadas y centradas (`Serie | Ant. | kg/lb | Reps | ✓`) con etiqueta completa **`Efectiva`** (sin abreviar), tipos de serie (`NORMAL`, `WARMUP`, `FAILURE`, `DROPSET`), notas por serie, badge dorado **`PR`** con celebración Lottie (`PrCalculator`), reordenamiento (`↑`/`↓`) preservando `blockId`, y borrado de serie específica (1, 2, 3...) con renumeración automática.
+  - **Barra inferior dinámica condicional:** Aparece únicamente cuando la tarjeta del temporizador superior sale de pantalla (`!isTopRestTimerVisible`), mostrando **Editar rutina** y el botón compacto de temporizador (`ic_timer`, o cuenta regresiva `mm:ss + Saltar`) sin duplicar el cronómetro de sesión.
+  - **Persistencia continua (`ActiveWorkoutDraftStore`):** Atrás minimiza la sesión sin descartarla; la minibarra persistente en `MainActivity` y el borrador JSON sobreviven a minimización, cierre del proceso por Android y reinicio del teléfono.
+
+### 2. Guía técnica y catálogo muscular
+- **`ExerciseGuideSheet.kt` + `ExerciseGuideBottomSheet.java`:** Reproductor multimedia offline con prioridad `<motionType>.webp`/`.gif` (Glide a resolución original), `<motionType>.json` (Lottie) y respaldo vectorial 60 fps (`ExerciseVectorMotionView`) embebido vía `AndroidView`, con visor ampliable a pantalla completa, pasos numerados, consejo anti-lesiones y asignación personalizada de músculos (`CustomExerciseMusclePickerDialog` / `CustomExerciseMuscleStore`).
+- **Catálogo (`exercises_catalog.json` + `exercises_media/`):** 56 ejercicios con animaciones WebP embebidas (`56/56`), 15 grupos musculares normalizados (`MuscleGroup`: `primaryMuscle` y `secondaryMuscles`) y atribución `Exercise data by RepDB (repdb.co)`.
+
+### 3. Nutrición
+- **`NutritionScreen.kt` + `NutritionFragment.java`:** Navegación por fecha (`<`, selector / `Hoy` / `Ayer`, `>`), accesos a **Metas** y **Plan semanal** (`WeeklyMealPlanBottomSheet`), tarjeta protagonista de calorías (`DisplayMetric` `tnum`) y barras de proteína, carbohidratos y grasas, acciones rápidas (**Agregar comida**, **Escanear**, **Nuevo grupo**), chips de filtro por etiqueta y grupos de comida (`MealGroupEntity` / `MealLogEntity`) con CRUD completo.
+- **Escáner offline (`FoodScanBottomSheet` + `FoodVision*`):** Análisis local sin internet combinando ML Kit Image Labeling, perfilado de color HSV y `foods_nutrition_db.json` (+350 platillos e ingredientes), umbral estricto de confianza y transparencia del motor activo en UI.
+
+### 4. Análisis, mapa muscular, medidas corporales y editor histórico
+- **`AnalyticsScreen.kt` + `AnalyticsFragment.java`:**
+  - **Resumen de últimos 7 días (`WeeklyCrossSummaryEngine`):** Motor determinista sin IA que cruza sesiones, volumen, fuerza estimada, peso, cintura, calorías y proteína en cuadrícula de 2 columnas (`tnum`), con hoja de detalle `WeeklySummaryDetailBottomSheet` y accesos rápidos de scroll a músculos y medidas.
+  - **Músculos trabajados:** Series efectivas (`MuscleVolumeCalculator`: primario `1.0`, secundario `0.5`, calentamiento `0`), chips de periodo (`7D`, `30D`, `3M`, `Todo`), selector **Mapa / Radar**, `BodyMuscleMapView` (Frente y Espalda) y `RadarChart` de 6 ejes (`MPAndroidChart`) embebidos vía `AndroidView`, botón **Ampliar mapa**, lista completa al 100 % del ancho con badges y barras neón, chips de ejercicios sin clasificar y detalle `MuscleDetailSheet.kt` (`MuscleDetailBottomSheet`).
+  - **Progreso de entrenamiento:** Periodos (`Día`, `Semana`, `Mes`, `Año`), **Exportar reporte (PDF/Excel)**, tarjeta vertical **9:16** (`StoryShareCardGenerator`), `BarChart` de volumen por sesión y `LineChart` de peso máximo / 1RM estimado vía `AndroidView`, selector de ejercicio, tabla de series y botón **Eliminar**.
+  - **Medidas corporales (`BodyMeasurementEntity`, `BodyMeasurementAnalytics`, `BodyFatCalculator`):** Selector `cm`/`in`, métricas bilaterales (cuello, cintura, pecho, cadera, brazo/antebrazo/muslo/pantorrilla Izq. y Der.), promedio móvil de 7 días para peso, cálculo de % de grasa **U.S. Navy SEAL** ($\log_{10}$) y **Deurenberg**, y `LineChart` vía `AndroidView`.
+- **`EditPastSessionSheet.kt` + `EditPastSessionBottomSheet.java` + `PastSessionEditorEngine.java`:** Editor total de sesiones históricas en Compose (nombre, categoría, fecha/hora de inicio, duración `hh:mm:ss` sincronizada con fin vía `NumberPicker`, reordenamiento y edición de ejercicios/series con etiqueta `Efectiva`, borrado por serie con renumeración, notas y recálculo atómico de PRs).
+
+### 5. Cuenta (antes Pro)
+- **`ProScreen.kt` + `ProFragment.java` (pestaña `Cuenta` / `Account` con ícono `ic_account`):**
+  - **Perfil y sesión (arriba):** Avatar, nombre/correo o *"Sin iniciar sesión"*, badge de plan (**Gratis** / **Pro**), **Sincronizar ahora** y **Salir / Iniciar sesión**.
+  - **Plan y suscripción:** Comparativa Gratis vs. Pro, suscripción mensual (`gymcore_pro_monthly`), anual (`gymcore_pro_yearly`) y **Restaurar compras** vía Google Play Billing.
+  - **Respaldo y datos:** Guardar/restaurar copia local (`BackupManager`), descargar reporte completo en **Excel `.xlsx`** o **PDF con selector Modo claro / Modo oscuro neón** (`ReportExportManager`), e importar enlaces compartidos (`ShareLinkCodec`).
+  - **Preferencias y privacidad:** Selector de **Tema (`Sistema` / `Oscuro` / `Claro`)**, selector de **Idioma (`ES` / `EN`)**, **Política de privacidad** detallada (`es`/`en`) y **Eliminar cuenta** (borrado completo de las 6 subcolecciones en Firestore vía `FirebaseSyncManager.deleteAllUserCloudData(...)`, `FirebaseUser.delete()` con manejo de reautenticación y limpieza opcional de datos locales).
+
+### 6. Notificaciones en vivo (HyperIsland / Now Bar / Fluid Cloud / Live Updates)
+- **`ActiveSessionNotificationHelper.java` + `RestTimerService.java`:**
+  - `ForegroundService` unificado (`foregroundServiceType="specialUse"`) con dos notificaciones independientes:
+    1. **Rutina activa (`NOTIFICATION_ID_WORKOUT = 4100`):** canal silencioso `active_workout_live_updates`, cronómetro ascendente nativo (`setUsesChronometer(true)`, `CATEGORY_STOPWATCH`), acento `#00B4FF`, acciones **Pausar / Reanudar** y **Abrir**.
+    2. **Temporizador de descanso (`NOTIFICATION_ID_REST_TIMER = 4101`):** cuenta regresiva nativa (`setChronometerCountDown(true)`, `CATEGORY_ALARM`), acento `#FF7A00`, acciones **Pausar / Reanudar**, **+15 s** y **Saltar**, y canal de alarma de alta prioridad con sonido/vibración personalizables al finalizar.
+  - Promoción segura a **Android Live Updates (API 36+)** (`POST_PROMOTED_NOTIFICATIONS`, `android.requestPromotedOngoing`, `setRequestPromotedOngoing(true)` y `setShortCriticalText`) compatible desde `minSdk 24`, con punto de extensión documentado para `miui.focus.param` (Xiaomi HyperIsland).
+
+---
+
+## Estructura de paquetes y `assets/`
+
 ```text
-├── docs/
-│   └── EXERCISE_MEDIA_GUIDE.md      # Guía exacta de los 56 assets, script y renders opcionales del mapa muscular
-├── scripts/
-│   ├── build_exercise_gifs.py       # Generador Python/Pillow de WebPs/GIFs remasterizados (18 frames, anti-zoom, poleas)
-│   └── exercise_media_map.json      # Mapa exacto 56/56 vinculado a pares RepDB (-start/-peak/-main)
-└── app/src/main/
-    ├── assets/
-    │   ├── animations/              # 12 animaciones Lottie (PR, escáner, patrones y estados vacíos)
-    │   ├── exercises_media/         # 56 WebPs (55 animados de 18 frames + core_plank.webp, 13.81 MB)
-    │   ├── exercises_catalog.json   # v5: 56 ejercicios bilingües con 15 grupos normalizados y 56 motionTypes 1-a-1
-    │   ├── foods_nutrition_db.json  # 390 alimentos/platillos bilingües con colorProfile HSV
-    │   └── preset_routines.json     # 11 rutinas precargadas en 5 categorías
-    ├── java/com/gymcore/app/
-    │   ├── MainActivity.java / WorkoutActivity.java / ExploreRoutinesActivity.java
-    │   ├── MainViewModel.java / WorkoutViewModel.java / NutritionViewModel.java / AnalyticsViewModel.java
-    │   ├── billing/ (BillingManager, EntitlementsManager)
-    │   ├── data/local/ (AppDatabase v13, Migrations 3→13, 6 entidades/DAOs)
-    │   ├── data/repository/ (GymRepository, FirebaseSyncManager, MealGroupFirestoreMapper, BodyMeasurementFirestoreMapper)
-    │   ├── export/ (ReportExportManager)
-    │   ├── models/ (AnalyticsData, ExerciseGuide, ExerciseProgress, MuscleGroup, NutritionGoals, PeriodStats, PresetRoutine, Routine, RoutineExerciseConfig, SetLog)
-    │   ├── nutrition/ (FoodVisionEngine, FoodVisionRouter, FoodVisionEngineFactory, GeminiNanoEngine, LabelingEngine, FoodVisionJsonValidator, FoodCatalogResolver, OfflineFoodMatcher, FoodPhotoAnalyzer, WeeklyMealPlanCatalog, WeeklyMealPlanStore, ...)
-    │   ├── service/ (RestTimerService)
-    │   ├── share/ (ShareLinkCodec)
-    │   ├── ui/
-    │   │   ├── analytics/ (BodyMeasurementsSectionController, BodyMeasurementDetailActivity, BodyMeasurementEditorActivity, BodyMeasurementEditorDialog, MuscleAnalysisSectionController, MuscleDetailBottomSheet, WeeklySummaryDetailBottomSheet)
-    │   │   ├── workout/ (ActiveWorkoutDraftStore, CustomExerciseMusclePickerDialog, EditPastSessionBottomSheet, LiveRoutineEditorDialog, WorkoutExerciseListController, WorkoutSessionMetadataDialog)
-    │   │   ├── view/ (BodyMuscleMapView, ExerciseVectorMotionView, ExerciseBiomechanicsRenderer, MacroRingView, ZoomableFrameLayout)
-    │   │   └── WorkoutFragment, NutritionFragment, AnalyticsFragment, ProFragment,
-    │   │       ExerciseGuideBottomSheet, ExerciseFullscreenDialogFragment, FoodScanBottomSheet,
-    │   │       WeeklyMealPlanBottomSheet, ShareActionBottomSheet, SharePreviewBottomSheet,
-    │   │       GeminiNanoDiagnosticDialog, WorkoutTimerController, WorkoutDialogsHelper, MainPagerAdapter
-    │   ├── util/ (AnthropometricProfileStore, BackupManager, BodyFatCalculator, BodyMeasurementAnalytics,
-    │   │          CustomExerciseMuscleStore, DateTimeFormatHelper, ExerciseCatalogMatcher, ExerciseMediaLoader,
-    │   │          ExerciseMuscleResolver, MuscleVolumeCalculator, NutritionCalculator, PastSessionEditorEngine,
-    │   │          PlateCalculator, PrCalculator, PresetRoutineLoader, WeeklyCrossSummaryEngine)
-    │   └── utils/ (BottomNavigationHelper, DialogInsetsHelper, HapticFeedbackHelper, LocaleHelper, LottieThemeHelper, UiHelper, UnitConverter)
-    └── res/
-        ├── values/strings.xml       # 716 claves
-        ├── values-es/strings.xml    # 716 claves
-        └── values-en/strings.xml    # 716 claves
+app/src/main/
+├── assets/
+│   ├── animations/              # Lottie JSON (PR, estados vacíos)
+│   ├── exercises_media/         # 56 archivos WebP (guías técnicas) + siluetas base
+│   ├── exercises_catalog.json   # Catálogo normalizado (15 grupos musculares + motionType)
+│   ├── foods_nutrition_db.json  # Base nutricional offline (+350 platillos/ingredientes + HSV)
+│   └── preset_routines.json     # Rutinas prearmadas bilingües (es/en)
+├── java/com/gymcore/app/
+│   ├── billing/                 # BillingManager, EntitlementsManager
+│   ├── data/
+│   │   ├── local/               # AppDatabase (v13), Migrations (1→13), DAOs y Entities
+│   │   └── repository/          # GymRepository, FirebaseSyncManager (serverUpdatedAt)
+│   ├── export/                  # ReportExportManager (PDF Claro/Oscuro + XLSX), StoryShareCardGenerator
+│   ├── models/                  # Modelos de dominio (MuscleGroup, RoutineExerciseConfig, etc.)
+│   ├── service/                 # RestTimerService, ActiveSessionNotificationHelper
+│   ├── share/                   # ShareLinkCodec
+│   ├── ui/
+│   │   ├── analytics/           # AnalyticsScreen.kt, EditPastSessionSheet.kt, MuscleDetailSheet.kt, controllers
+│   │   ├── nutrition/           # NutritionScreen.kt
+│   │   ├── pro/                 # ProScreen.kt (pestaña Cuenta)
+│   │   ├── theme/               # Color.kt, Shape.kt, Type.kt, GymCoreTheme.kt
+│   │   ├── view/                # BodyMuscleMapView, ExerciseVectorMotionView
+│   │   └── workout/             # WorkoutHomeScreen.kt, ExploreRoutinesScreen.kt, ActiveWorkoutScreen.kt,
+│   │                            # ExerciseGuideSheet.kt, ActiveWorkoutDraftStore, LiveRoutineEditorDialog
+│   ├── util/                    # BackupManager, BodyFatCalculator, MuscleVolumeCalculator,
+│   │                            # PastSessionEditorEngine, WeeklyCrossSummaryEngine, PrCalculator, FoodVision*
+│   └── utils/                   # ThemePreferences, BottomNavigationHelper, LocaleHelper, UnitConverter, UiHelper
+└── res/
+    ├── drawable/                # Íconos vectoriales (ic_account, ic_timer, ic_edit, ic_nav_*, etc.)
+    ├── layout/                  # Layouts XML de actividad/respaldo y diálogos
+    ├── menu/                    # bottom_navigation_menu.xml (Entrenar, Nutrición, Análisis, Cuenta)
+    ├── values/ & values-night/  # colors.xml (Neón / Alto contraste), styles.xml, dimens.xml, themes.xml
+    └── values-es/ & values-en/  # Cadenas bilingües sincronizadas
 ```
 
 ---
 
-## 4. Compilación, Pruebas y Reglas de Persistencia
+## Compilación, pruebas e instalación
 
-### Compilar pruebas unitarias y generar APK Release firmado
+### Pruebas unitarias y compilación Release firmada (Windows PowerShell)
 ```powershell
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
+- **Debug APK:** `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`
+- **APK Release generado:** `app\build\outputs\apk\release\app-release.apk`
+- **Resultados JUnit:** `app\build\test-results\testDebugUnitTest\*.xml` (**29 suites, 117 pruebas**)
 
-El proyecto ejecuta **27 suites de pruebas unitarias (105 pruebas)** con **0 fallos, 0 errores y 0 omitidas**:
-- **`RoomMigrationTest` (2):** Valida sobre SQLite real (`sqlite-jdbc`) la cadena completa de migraciones aditivas `v3 → v13` (`MIGRATION_3_4` hasta `MIGRATION_12_13`) con cero `DROP TABLE`.
-- **`RoutineExerciseConfigTest` (4) y `ExerciseMediaLoaderTest` (3):** Validan serialización retrocompatible de `targetWeightKg` (junto con `sets`, `reps` y `rest`), prioridad `.webp` → `.gif` → `.json` y detección de formato.
-- **`ExerciseVectorMotionViewTest` (2) y `ExerciseCatalogMatcherTest` (5):** Validan biyección 1-a-1 de los 56 ejercicios y `MovementType`, grupos normalizados `v5` e invariantes de `solveTwoBoneIK`.
-- **`PastSessionEditorEngineTest` (4):** Parseo/formato de duración (`hh:mm:ss`, `mm:ss`, minutos y hora de fin), diff atómico y recálculo automático de PRs excluyendo calentamiento (`WARMUP`).
-- **`MuscleVolumeCalculatorTest` (2), `BodyFatCalculatorTest` (4), `BodyMeasurementAnalyticsTest` (5), `BodyMeasurementSyncTest` (2) y `WeeklyCrossSummaryEngineTest` (3).**
-- **`ActiveWorkoutDraftStoreTest` (5), `WorkoutTimerControllerTest` (7), `BackupManagerTest` (4), `MealGroupSyncTest` (3), `ReportExportManagerTest` (5), `ShareLinkCodecTest` (5).**
-- **`FoodVisionRouterTest` (8), `FoodPhotoAnalyzerParserTest` (6), `OfflineFoodMatcherTest` (8), `WeeklyMealPlanTest` (3), `PrCalculatorTest` (3), `PlateCalculatorTest` (4), `NutritionCalculatorTest` (3), `PresetRoutineLoaderTest` (1), `EntitlementsManagerTest` (3), `ExampleUnitTest` (1).**
+### Instalación por ADB (sin desinstalar para conservar `gym_core.db`)
+```powershell
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
 
-### Despliegue de reglas de Firestore
+### Despliegue de reglas de Cloud Firestore
 ```powershell
 firebase deploy --only firestore:rules
 ```
-`firestore.rules` protege las **6 colecciones** (`routines`, `sessions`, `set_logs`, `meals`, `meal_groups`, `body_measurements`) bajo `users/{userId}` restringiendo el acceso exclusivamente al propietario autenticado (`request.auth != null && request.auth.uid == userId`).
+Las reglas en `firestore.rules` aíslan estrictamente cada usuario bajo `users/{userId}/` (`routines`, `sessions`, `set_logs`, `meals`, `meal_groups`, `body_measurements`) y validan tipos y rangos numéricos en medidas corporales.
 
-### Reglas de Persistencia y Seguridad
-1. **`applicationId` fijo:** Mantener siempre `com.gymcore.app` para garantizar actualizaciones sin pérdida de datos.
-2. **Firma Release desde `local.properties`:** La llave (`gymcore-key.jks`), alias y contraseñas se cargan únicamente desde `local.properties` y nunca se versionan.
-3. **Migraciones Room estrictamente aditivas:** Toda evolución de esquema en `Migrations.java` usa únicamente `ALTER TABLE ... ADD COLUMN` o `CREATE TABLE IF NOT EXISTS`. Queda prohibido `DROP TABLE` o `fallbackToDestructiveMigration()`.
-4. **Compatibilidad `minSdk 24` garantizada:** Las clases de ML Kit GenAI Prompt API (`@RequiresApi(26)`) se mantienen aisladas tras comprobaciones de `Build.VERSION.SDK_INT` y captura explícita de `Exception` y `LinkageError`.
+---
+
+## Reglas críticas de persistencia y seguridad
+
+1. **Identificador y firma inmutables:** Mantener siempre `applicationId "com.gymcore.app"` y firmar todos los builds de producción con la misma llave `gymcore-key.jks` configurada vía `local.properties` para permitir actualizaciones in-place sin pérdida de datos.
+2. **Integridad de `gym_core.db`:** Todas las migraciones de Room (`1 → 13`) son estrictamente aditivas (`ALTER TABLE` / `CREATE TABLE IF NOT EXISTS`). Prohibido usar `DROP TABLE` o `fallbackToDestructiveMigration()`.
+3. **Archivos sensibles fuera de Git:** Nunca subir a control de versiones `local.properties`, `gymcore-key.jks`, contraseñas de keystore ni claves privadas de API (`BuildConfig.GEMINI_API_KEY` permanece vacío en release).
+4. **Propiedad de datos y privacidad:** La sincronización en la nube es opcional; cada usuario puede exportar respaldos completos en JSON/PDF/Excel y eliminar permanentemente tanto su cuenta de Firebase como sus documentos en Firestore desde **Cuenta → Preferencias y privacidad → Eliminar cuenta**.
