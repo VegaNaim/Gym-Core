@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.button.MaterialButton;
@@ -41,7 +42,12 @@ import com.gymcore.app.data.local.MealTag;
 import com.gymcore.app.data.local.MealType;
 import com.gymcore.app.models.NutritionGoals;
 import com.gymcore.app.share.ShareLinkCodec;
-import com.gymcore.app.ui.view.MacroRingView;
+import com.gymcore.app.ui.nutrition.MealEntryUi;
+import com.gymcore.app.ui.nutrition.MealGroupUi;
+import com.gymcore.app.ui.nutrition.NutritionActions;
+import com.gymcore.app.ui.nutrition.NutritionComposeHost;
+import com.gymcore.app.ui.nutrition.NutritionUiState;
+import com.gymcore.app.ui.nutrition.TagFilterUi;
 import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.util.NutritionCalculator;
 import com.gymcore.app.utils.UiHelper;
@@ -58,21 +64,7 @@ import java.util.Set;
 
 public class NutritionFragment extends Fragment {
     private NutritionViewModel viewModel;
-    private TextView selectedDateView;
-    private TextView caloriesProgressView;
-    private TextView proteinProgressView;
-    private TextView carbsProgressView;
-    private TextView fatProgressView;
-    private ProgressBar caloriesProgress;
-    private ProgressBar proteinProgress;
-    private ProgressBar carbsProgress;
-    private ProgressBar fatProgress;
-    private MacroRingView macroRingDaily;
-    private TextView dailyProteinPctView;
-    private TextView dailyCarbsPctView;
-    private TextView dailyFatPctView;
-    private LinearLayout layoutMealTagFilters;
-    private LinearLayout mealsContainer;
+    private final MutableLiveData<NutritionUiState> uiStateLiveData = new MutableLiveData<>();
     private long selectedDate = System.currentTimeMillis();
     private List<MealLogEntity> meals = new ArrayList<>();
     private List<MealGroupEntity> mealGroups = new ArrayList<>();
@@ -116,135 +108,296 @@ public class NutritionFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_nutrition, container, false);
+        return NutritionComposeHost.createComposeView(
+                requireContext(), uiStateLiveData, buildActions());
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        selectedDateView = view.findViewById(R.id.tvSelectedDate);
-        caloriesProgressView = view.findViewById(R.id.tvCaloriesProgress);
-        proteinProgressView = view.findViewById(R.id.tvProteinProgress);
-        carbsProgressView = view.findViewById(R.id.tvCarbsProgress);
-        fatProgressView = view.findViewById(R.id.tvFatProgress);
-        caloriesProgress = view.findViewById(R.id.progressCalories);
-        proteinProgress = view.findViewById(R.id.progressProtein);
-        carbsProgress = view.findViewById(R.id.progressCarbs);
-        fatProgress = view.findViewById(R.id.progressFat);
-        macroRingDaily = view.findViewById(R.id.macroRingDaily);
-        dailyProteinPctView = view.findViewById(R.id.tvDailyProteinPct);
-        dailyCarbsPctView = view.findViewById(R.id.tvDailyCarbsPct);
-        dailyFatPctView = view.findViewById(R.id.tvDailyFatPct);
-        layoutMealTagFilters = view.findViewById(R.id.layoutMealTagFilters);
-        mealsContainer = view.findViewById(R.id.layoutMeals);
-        UiHelper.enableSmoothLayoutTransitions(mealsContainer);
-
         viewModel = new ViewModelProvider(this).get(NutritionViewModel.class);
         viewModel.getSelectedDate().observe(getViewLifecycleOwner(), date -> {
             if (date != null) {
                 selectedDate = date;
-                renderSelectedDate();
+                publishUiState();
             }
         });
         viewModel.getMeals().observe(getViewLifecycleOwner(), dayMeals -> {
             meals = dayMeals == null ? new ArrayList<>() : dayMeals;
-            renderMeals();
-            renderProgress();
+            publishUiState();
         });
         viewModel.getMealGroups().observe(getViewLifecycleOwner(), groups -> {
             mealGroups = groups == null ? new ArrayList<>() : groups;
-            renderMeals();
+            publishUiState();
         });
         viewModel.getGoals().observe(getViewLifecycleOwner(), value -> {
             goals = value;
-            renderProgress();
+            publishUiState();
         });
 
-        Button btnPrev = view.findViewById(R.id.btnPreviousDay);
-        Button btnNext = view.findViewById(R.id.btnNextDay);
-        Button btnToday = view.findViewById(R.id.btnToday);
-        Button btnYesterday = view.findViewById(R.id.btnYesterday);
-        Button btnEditGoals = view.findViewById(R.id.btnEditGoals);
-        Button btnWeeklyPlanner = view.findViewById(R.id.btnWeeklyMealPlanner);
-        Button btnShareNutrition = view.findViewById(R.id.btnShareNutrition);
-        Button btnScanMealAi = view.findViewById(R.id.btnScanMealAi);
-        Button btnNewMealGroup = view.findViewById(R.id.btnNewMealGroup);
-        UiHelper.attachPressAnimation(btnPrev, btnNext, btnToday, btnYesterday,
-                btnEditGoals, btnWeeklyPlanner, btnShareNutrition, btnScanMealAi, btnNewMealGroup);
+        publishUiState();
+    }
 
-        btnPrev.setOnClickListener(v -> changeSelectedDate(-1));
-        btnNext.setOnClickListener(v -> changeSelectedDate(1));
-        btnToday.setOnClickListener(v -> selectRelativeDay(0));
-        btnYesterday.setOnClickListener(v -> selectRelativeDay(-1));
-        selectedDateView.setOnClickListener(v -> showDatePicker());
-        btnEditGoals.setOnClickListener(v -> showGoalsDialog());
-        if (btnWeeklyPlanner != null) {
-            btnWeeklyPlanner.setOnClickListener(v -> {
+    private NutritionActions buildActions() {
+        return new NutritionActions() {
+            @Override
+            public void onPreviousDay() {
+                changeSelectedDate(-1);
+            }
+
+            @Override
+            public void onNextDay() {
+                changeSelectedDate(1);
+            }
+
+            @Override
+            public void onPickDate() {
+                UiHelper.vibrateClick(requireContext());
+                showDatePicker();
+            }
+
+            @Override
+            public void onToday() {
+                selectRelativeDay(0);
+            }
+
+            @Override
+            public void onYesterday() {
+                selectRelativeDay(-1);
+            }
+
+            @Override
+            public void onEditGoals() {
+                UiHelper.vibrateClick(requireContext());
+                showGoalsDialog();
+            }
+
+            @Override
+            public void onOpenWeeklyPlan() {
                 UiHelper.vibrateClick(requireContext());
                 WeeklyMealPlanBottomSheet.newInstance(selectedDate)
                         .show(getChildFragmentManager(), "weekly_meal_plan_sheet");
-            });
-        }
-        if (btnShareNutrition != null) {
-            btnShareNutrition.setOnClickListener(v -> openShareNutritionSheet());
-        }
-        if (btnScanMealAi != null) {
-            btnScanMealAi.setOnClickListener(v -> {
+            }
+
+            @Override
+            public void onShareDay() {
+                UiHelper.vibrateClick(requireContext());
+                openShareNutritionSheet();
+            }
+
+            @Override
+            public void onQuickAddMeal() {
+                UiHelper.vibrateClick(requireContext());
+                List<MealGroupEntity> groups = getEffectiveGroups();
+                if (!groups.isEmpty()) {
+                    showMealDialog(groups.get(0), null);
+                }
+            }
+
+            @Override
+            public void onScanMeal() {
                 UiHelper.vibrateClick(requireContext());
                 showPhotoSourcePicker();
-            });
-        }
-        if (btnNewMealGroup != null) {
-            btnNewMealGroup.setOnClickListener(v -> {
+            }
+
+            @Override
+            public void onCreateGroup() {
                 UiHelper.vibrateClick(requireContext());
                 showCreateMealGroupDialog();
-            });
-        }
+            }
 
-        renderTagFilterChips();
+            @Override
+            public void onSelectTagFilter(@NonNull String tagKey) {
+                UiHelper.vibrateClick(requireContext());
+                activeTagFilter = MealTag.fromRaw(tagKey);
+                publishUiState();
+            }
+
+            @Override
+            public void onAddMealToGroup(@NonNull String groupUuid) {
+                UiHelper.vibrateClick(requireContext());
+                MealGroupEntity group = findGroupByUuid(groupUuid);
+                if (group != null) {
+                    showMealDialog(group, null);
+                }
+            }
+
+            @Override
+            public void onRenameGroup(@NonNull String groupUuid) {
+                UiHelper.vibrateClick(requireContext());
+                MealGroupEntity group = findGroupByUuid(groupUuid);
+                if (group != null) {
+                    showRenameMealGroupDialog(group);
+                }
+            }
+
+            @Override
+            public void onDeleteGroup(@NonNull String groupUuid) {
+                UiHelper.vibrateClick(requireContext());
+                MealGroupEntity group = findGroupByUuid(groupUuid);
+                if (group != null) {
+                    confirmDeleteMealGroup(group);
+                }
+            }
+
+            @Override
+            public void onEditMeal(long mealId, @NonNull String groupUuid) {
+                UiHelper.vibrateClick(requireContext());
+                MealGroupEntity group = findGroupByUuid(groupUuid);
+                MealLogEntity meal = findMealById(mealId);
+                if (group != null && meal != null) {
+                    showMealDialog(group, meal);
+                }
+            }
+
+            @Override
+            public void onDeleteMeal(long mealId) {
+                UiHelper.vibrateClick(requireContext());
+                MealLogEntity meal = findMealById(mealId);
+                if (meal == null) return;
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.nutrition_delete_food_title)
+                        .setMessage(getString(R.string.nutrition_delete_food_message, meal.foodName))
+                        .setNegativeButton(R.string.common_cancel, null)
+                        .setPositiveButton(R.string.common_delete, (d, w) -> viewModel.deleteMeal(meal.id))
+                        .show();
+            }
+        };
     }
 
-    private void renderTagFilterChips() {
-        if (!isAdded() || layoutMealTagFilters == null) return;
-        Context context = requireContext();
-        layoutMealTagFilters.removeAllViews();
+    @Nullable
+    private MealGroupEntity findGroupByUuid(@NonNull String uuid) {
+        for (MealGroupEntity g : getEffectiveGroups()) {
+            if (uuid.equals(g.uuid)) {
+                return g;
+            }
+        }
+        return null;
+    }
 
-        addTagFilterChip(MealTag.NONE, getString(R.string.meal_tag_filter_all));
+    @Nullable
+    private MealLogEntity findMealById(long id) {
+        for (MealLogEntity m : meals) {
+            if (m.id == id) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private void publishUiState() {
+        if (!isAdded()) return;
+        Context context = requireContext();
+        String dateLabel = formatSelectedDateLabel();
+        NutritionCalculator.Totals totals = NutritionCalculator.calculateDailyTotals(meals);
+        double calGoal = goals != null ? goals.calories : 2200.0;
+        double proGoal = goals != null ? goals.proteinGrams : 160.0;
+        double carbGoal = goals != null ? goals.carbsGrams : 240.0;
+        double fatGoal = goals != null ? goals.fatGrams : 65.0;
+
+        int calPct = NutritionCalculator.percentage(totals.calories, calGoal);
+        int proPct = NutritionCalculator.percentage(totals.proteinGrams, proGoal);
+        int carbPct = NutritionCalculator.percentage(totals.carbsGrams, carbGoal);
+        int fatPct = NutritionCalculator.percentage(totals.fatGrams, fatGoal);
+
+        String calHeadline = String.format(Locale.getDefault(), "%.0f kcal", totals.calories);
+        String calGoalCaption = String.format(Locale.getDefault(), "/ %.0f kcal (%d%%)", calGoal, calPct);
+        String proLabel = formatMacroProgress(getString(R.string.nutrition_protein),
+                totals.proteinGrams, proGoal, proPct);
+        String carbLabel = formatMacroProgress(getString(R.string.nutrition_carbs),
+                totals.carbsGrams, carbGoal, carbPct);
+        String fatLabel = formatMacroProgress(getString(R.string.nutrition_fat),
+                totals.fatGrams, fatGoal, fatPct);
+
+        List<TagFilterUi> tagFilters = new ArrayList<>();
+        tagFilters.add(new TagFilterUi(MealTag.NONE.name(),
+                getString(R.string.meal_tag_filter_all), activeTagFilter == MealTag.NONE));
         for (MealTag tag : MealTag.selectableTags()) {
-            addTagFilterChip(tag, getString(tag.getLabelRes()));
+            tagFilters.add(new TagFilterUi(tag.name(),
+                    getString(tag.getLabelRes()), activeTagFilter == tag));
         }
+
+        List<MealLogEntity> filteredMeals = new ArrayList<>();
+        for (MealLogEntity meal : meals) {
+            if (activeTagFilter == MealTag.NONE
+                    || activeTagFilter == MealTag.fromRaw(meal.mealTag)) {
+                filteredMeals.add(meal);
+            }
+        }
+
+        List<MealGroupEntity> activeGroups = getEffectiveGroups();
+        Set<String> knownUuids = new HashSet<>();
+        for (MealGroupEntity g : activeGroups) {
+            knownUuids.add(g.uuid);
+        }
+
+        List<MealGroupUi> groupUis = new ArrayList<>(activeGroups.size());
+        for (int gIdx = 0; gIdx < activeGroups.size(); gIdx++) {
+            MealGroupEntity g = activeGroups.get(gIdx);
+            boolean isFirst = gIdx == 0;
+            List<MealEntryUi> entries = new ArrayList<>();
+            for (MealLogEntity meal : filteredMeals) {
+                boolean matches = g.uuid.equals(meal.mealType)
+                        || (isFirst && !knownUuids.contains(meal.mealType));
+                if (!matches) continue;
+                MealTag tag = MealTag.fromRaw(meal.mealTag);
+                String tagLbl = tag != MealTag.NONE ? getString(tag.getLabelRes()) : "";
+                entries.add(new MealEntryUi(
+                        meal.id,
+                        g.uuid,
+                        meal.foodName,
+                        DateTimeFormatHelper.formatDateTime(meal.dateEpochMillis),
+                        tagLbl,
+                        getString(R.string.nutrition_meal_details,
+                                meal.calories, meal.proteinGrams, meal.carbsGrams, meal.fatGrams)
+                ));
+            }
+            groupUis.add(new MealGroupUi(
+                    g.uuid,
+                    g.id,
+                    g.getLocalizedDisplayName(context),
+                    g.id > 0,
+                    entries
+            ));
+        }
+
+        uiStateLiveData.setValue(new NutritionUiState(
+                dateLabel,
+                calHeadline,
+                calGoalCaption,
+                Math.min(1f, calPct / 100f),
+                proLabel,
+                Math.min(1f, proPct / 100f),
+                carbLabel,
+                Math.min(1f, carbPct / 100f),
+                fatLabel,
+                Math.min(1f, fatPct / 100f),
+                meals.isEmpty(),
+                activeTagFilter != MealTag.NONE,
+                tagFilters,
+                groupUis
+        ));
     }
 
-    private void addTagFilterChip(MealTag tag, String label) {
-        Context context = requireContext();
-        boolean active = activeTagFilter == tag;
-        MaterialButton chip = new MaterialButton(context);
-        chip.setAllCaps(false);
-        chip.setText(label);
-        chip.setTextSize(12f);
-        chip.setSingleLine(true);
-        chip.setMaxLines(1);
-        chip.setInsetTop(0);
-        chip.setInsetBottom(0);
-        chip.setMinWidth(0);
-        chip.setMinHeight(0);
-        chip.setPadding(dp(14), 0, dp(14), 0);
-        chip.setCornerRadius(dp(10));
-        styleNutritionPill(chip, active);
+    private String formatMacroProgress(String title, double consumed, double goal, int pct) {
+        return String.format(Locale.getDefault(), "%s: %s / %s g (%d%%)",
+                title, formatNumber(consumed), formatNumber(goal), pct);
+    }
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-        params.setMargins(0, 0, dp(6), 0);
-        chip.setLayoutParams(params);
-        UiHelper.attachPressAnimation(chip);
-        chip.setOnClickListener(v -> {
-            UiHelper.vibrateClick(context);
-            activeTagFilter = tag;
-            renderTagFilterChips();
-            renderMeals();
-        });
-        layoutMealTagFilters.addView(chip);
+    private String formatSelectedDateLabel() {
+        Calendar selected = Calendar.getInstance();
+        selected.setTimeInMillis(selectedDate);
+        Calendar today = Calendar.getInstance();
+        Calendar yesterday = (Calendar) today.clone();
+        yesterday.add(Calendar.DAY_OF_MONTH, -1);
+        if (sameDay(selected, today)) {
+            return getString(R.string.nutrition_today);
+        } else if (sameDay(selected, yesterday)) {
+            return getString(R.string.nutrition_yesterday);
+        }
+        return new SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault())
+                .format(selected.getTime());
     }
 
     private void openShareNutritionSheet() {
@@ -255,7 +408,7 @@ public class NutritionFragment extends Fragment {
                     resolveGroupName(m.mealType), m.foodName, m.calories,
                     m.proteinGrams, m.carbsGrams, m.fatGrams));
         }
-        String dateLabel = selectedDateView != null ? selectedDateView.getText().toString() : "";
+        String dateLabel = formatSelectedDateLabel();
         ShareLinkCodec.SharePayload payload = ShareLinkCodec.SharePayload.forNutrition(
                 dateLabel, totals.calories, totals.proteinGrams,
                 totals.carbsGrams, totals.fatGrams, sharedMeals);
@@ -358,70 +511,9 @@ public class NutritionFragment extends Fragment {
                 calendar.get(Calendar.DAY_OF_MONTH)).show();
     }
 
-    private void renderSelectedDate() {
-        Calendar selected = Calendar.getInstance();
-        selected.setTimeInMillis(selectedDate);
-        Calendar today = Calendar.getInstance();
-        Calendar yesterday = (Calendar) today.clone();
-        yesterday.add(Calendar.DAY_OF_MONTH, -1);
-        if (sameDay(selected, today)) {
-            selectedDateView.setText(R.string.nutrition_today);
-        } else if (sameDay(selected, yesterday)) {
-            selectedDateView.setText(R.string.nutrition_yesterday);
-        } else {
-            selectedDateView.setText(new SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault())
-                    .format(selected.getTime()));
-        }
-    }
-
     private static boolean sameDay(Calendar left, Calendar right) {
         return left.get(Calendar.YEAR) == right.get(Calendar.YEAR)
                 && left.get(Calendar.DAY_OF_YEAR) == right.get(Calendar.DAY_OF_YEAR);
-    }
-
-    private void renderProgress() {
-        if (goals == null || !isAdded()) {
-            return;
-        }
-        NutritionCalculator.Totals totals = NutritionCalculator.calculateDailyTotals(meals);
-        updateProgress(caloriesProgressView, caloriesProgress, getString(R.string.nutrition_calories),
-                totals.calories, goals.calories, "");
-        updateProgress(proteinProgressView, proteinProgress, getString(R.string.nutrition_protein),
-                totals.proteinGrams, goals.proteinGrams, " g");
-        updateProgress(carbsProgressView, carbsProgress, getString(R.string.nutrition_carbs),
-                totals.carbsGrams, goals.carbsGrams, " g");
-        updateProgress(fatProgressView, fatProgress, getString(R.string.nutrition_fat),
-                totals.fatGrams, goals.fatGrams, " g");
-
-        if (macroRingDaily != null) {
-            macroRingDaily.setMacros(
-                    totals.proteinGrams, totals.carbsGrams, totals.fatGrams, totals.calories, true);
-            MacroRingView.MacroPercentages pct = MacroRingView.computePercentages(
-                    totals.proteinGrams, totals.carbsGrams, totals.fatGrams);
-            if (dailyProteinPctView != null) {
-                dailyProteinPctView.setText(getString(R.string.macro_ring_legend_format,
-                        getString(R.string.nutrition_protein), pct.proteinPercent,
-                        formatNumber(totals.proteinGrams)));
-            }
-            if (dailyCarbsPctView != null) {
-                dailyCarbsPctView.setText(getString(R.string.macro_ring_legend_format,
-                        getString(R.string.nutrition_carbs), pct.carbsPercent,
-                        formatNumber(totals.carbsGrams)));
-            }
-            if (dailyFatPctView != null) {
-                dailyFatPctView.setText(getString(R.string.macro_ring_legend_format,
-                        getString(R.string.nutrition_fat), pct.fatPercent,
-                        formatNumber(totals.fatGrams)));
-            }
-        }
-    }
-
-    private void updateProgress(TextView label, ProgressBar bar, String title, double consumed,
-                                double goal, String unit) {
-        int percentage = NutritionCalculator.percentage(consumed, goal);
-        UiHelper.animateProgressBar(bar, Math.min(100, percentage));
-        label.setText(String.format(Locale.getDefault(), "%s: %s / %s%s (%d%%)", title,
-                formatNumber(consumed), formatNumber(goal), unit, percentage));
     }
 
     private static String formatNumber(double value) {
@@ -442,271 +534,6 @@ public class NutritionFragment extends Fragment {
             fallback.add(g);
         }
         return fallback;
-    }
-
-    private void renderMeals() {
-        if (!isAdded() || mealsContainer == null) {
-            return;
-        }
-        Context context = requireContext();
-        mealsContainer.removeAllViews();
-
-        List<MealLogEntity> filteredMeals = new ArrayList<>();
-        for (MealLogEntity meal : meals) {
-            if (activeTagFilter == MealTag.NONE
-                    || activeTagFilter == MealTag.fromRaw(meal.mealTag)) {
-                filteredMeals.add(meal);
-            }
-        }
-
-        if (meals == null || meals.isEmpty()) {
-            LinearLayout emptyDayCard = new LinearLayout(context);
-            emptyDayCard.setOrientation(LinearLayout.VERTICAL);
-            emptyDayCard.setGravity(Gravity.CENTER);
-            emptyDayCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-            emptyDayCard.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
-            emptyDayCard.setElevation(dp(2));
-            LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            emptyParams.setMargins(0, 0, 0, dp(12));
-            emptyDayCard.setLayoutParams(emptyParams);
-
-            TextView tvEmptyDay = new TextView(context);
-            tvEmptyDay.setText(R.string.nutrition_empty_day_hint);
-            tvEmptyDay.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-            tvEmptyDay.setTextSize(13.5f);
-            tvEmptyDay.setGravity(Gravity.CENTER);
-            tvEmptyDay.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            emptyDayCard.addView(tvEmptyDay);
-            mealsContainer.addView(emptyDayCard);
-        }
-
-        List<MealGroupEntity> activeGroups = getEffectiveGroups();
-        Set<String> knownUuids = new HashSet<>();
-        for (MealGroupEntity g : activeGroups) {
-            knownUuids.add(g.uuid);
-        }
-
-        for (int gIdx = 0; gIdx < activeGroups.size(); gIdx++) {
-            final MealGroupEntity group = activeGroups.get(gIdx);
-            final boolean isFirstGroup = gIdx == 0;
-            String groupTitle = group.getLocalizedDisplayName(context);
-
-            LinearLayout section = new LinearLayout(context);
-            section.setOrientation(LinearLayout.VERTICAL);
-            section.setPadding(dp(16), dp(14), dp(16), dp(14));
-            section.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_card_rounded));
-            section.setElevation(dp(2));
-            LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sectionParams.setMargins(0, 0, 0, dp(12));
-            section.setLayoutParams(sectionParams);
-
-            // Cabecera de grupo: Título + botón "+ Agregar"
-            LinearLayout heading = new LinearLayout(context);
-            heading.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = new TextView(context);
-            title.setText(groupTitle);
-            title.setTextColor(ContextCompat.getColor(context, R.color.accent_nutrition));
-            title.setTextSize(16);
-            title.setTypeface(title.getTypeface(), Typeface.BOLD);
-            heading.addView(title, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-            MaterialButton addButton = new MaterialButton(context);
-            addButton.setAllCaps(false);
-            addButton.setText(R.string.nutrition_add_food_btn);
-            addButton.setTextSize(12);
-            addButton.setInsetTop(0);
-            addButton.setInsetBottom(0);
-            addButton.setMinWidth(0);
-            addButton.setMinHeight(0);
-            addButton.setPadding(dp(10), 0, dp(10), 0);
-            addButton.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
-            addButton.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
-            addButton.setStrokeColorResource(R.color.btn_secondary_stroke);
-            addButton.setStrokeWidth(dp(1));
-            addButton.setCornerRadius(dp(10));
-            addButton.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
-            addButton.setOnClickListener(v -> showMealDialog(group, null));
-            UiHelper.attachPressAnimation(addButton);
-            heading.addView(addButton);
-            section.addView(heading);
-
-            // Acciones CRUD del grupo (Renombrar / Eliminar)
-            if (group.id > 0) {
-                LinearLayout groupActions = new LinearLayout(context);
-                groupActions.setOrientation(LinearLayout.HORIZONTAL);
-                groupActions.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                groupActions.setPadding(0, dp(6), 0, dp(2));
-
-                MaterialButton btnRenameGroup = new MaterialButton(context);
-                btnRenameGroup.setAllCaps(false);
-                btnRenameGroup.setText(R.string.meal_group_rename_btn);
-                btnRenameGroup.setTextSize(11.5f);
-                btnRenameGroup.setInsetTop(0);
-                btnRenameGroup.setInsetBottom(0);
-                btnRenameGroup.setMinWidth(0);
-                btnRenameGroup.setMinHeight(0);
-                btnRenameGroup.setPadding(dp(10), 0, dp(10), 0);
-                btnRenameGroup.setCornerRadius(dp(9));
-                btnRenameGroup.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
-                btnRenameGroup.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-                btnRenameGroup.setStrokeColorResource(R.color.btn_secondary_stroke);
-                btnRenameGroup.setStrokeWidth(dp(1));
-                LinearLayout.LayoutParams renParams = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
-                renParams.setMargins(0, 0, dp(8), 0);
-                btnRenameGroup.setLayoutParams(renParams);
-                btnRenameGroup.setOnClickListener(v -> showRenameMealGroupDialog(group));
-
-                MaterialButton btnDeleteGroup = new MaterialButton(context);
-                btnDeleteGroup.setAllCaps(false);
-                btnDeleteGroup.setText(R.string.meal_group_delete_btn);
-                btnDeleteGroup.setTextSize(11.5f);
-                btnDeleteGroup.setInsetTop(0);
-                btnDeleteGroup.setInsetBottom(0);
-                btnDeleteGroup.setMinWidth(0);
-                btnDeleteGroup.setMinHeight(0);
-                btnDeleteGroup.setPadding(dp(10), 0, dp(10), 0);
-                btnDeleteGroup.setCornerRadius(dp(9));
-                btnDeleteGroup.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
-                btnDeleteGroup.setTextColor(ContextCompat.getColor(context, R.color.negative_drop));
-                btnDeleteGroup.setStrokeColorResource(R.color.btn_secondary_stroke);
-                btnDeleteGroup.setStrokeWidth(dp(1));
-                btnDeleteGroup.setLayoutParams(new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
-                btnDeleteGroup.setOnClickListener(v -> confirmDeleteMealGroup(group));
-
-                UiHelper.attachPressAnimation(btnRenameGroup, btnDeleteGroup);
-                groupActions.addView(btnRenameGroup);
-                groupActions.addView(btnDeleteGroup);
-                section.addView(groupActions);
-            }
-
-            int visibleCount = 0;
-            for (MealLogEntity meal : filteredMeals) {
-                boolean matchesThisGroup = group.uuid.equals(meal.mealType)
-                        || (isFirstGroup && !knownUuids.contains(meal.mealType));
-                if (!matchesThisGroup) {
-                    continue;
-                }
-                section.addView(createMealRow(meal, group));
-                visibleCount++;
-            }
-            if (visibleCount == 0) {
-                TextView empty = new TextView(context);
-                empty.setText(activeTagFilter == MealTag.NONE
-                        ? R.string.nutrition_no_meals
-                        : R.string.meal_tag_filter_empty);
-                empty.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
-                empty.setTextSize(12);
-                empty.setPadding(0, dp(8), 0, dp(4));
-                section.addView(empty);
-            }
-            mealsContainer.addView(section);
-        }
-    }
-
-    private View createMealRow(MealLogEntity meal, MealGroupEntity group) {
-        Context context = requireContext();
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(6));
-
-        TextView name = new TextView(context);
-        name.setText(meal.foodName);
-        name.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-        name.setTextSize(14);
-        name.setTypeface(name.getTypeface(), Typeface.BOLD);
-
-        // Fecha y hora completa (dd MMM yyyy · HH:mm) + etiqueta opcional
-        LinearLayout metaRow = new LinearLayout(context);
-        metaRow.setOrientation(LinearLayout.HORIZONTAL);
-        metaRow.setGravity(Gravity.CENTER_VERTICAL);
-        metaRow.setPadding(0, dp(3), 0, dp(3));
-
-        TextView tvDateTime = new TextView(context);
-        tvDateTime.setText(DateTimeFormatHelper.formatDateTime(meal.dateEpochMillis));
-        tvDateTime.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
-        tvDateTime.setTextSize(11.5f);
-        metaRow.addView(tvDateTime);
-
-        MealTag tag = MealTag.fromRaw(meal.mealTag);
-        if (tag != MealTag.NONE) {
-            TextView tvTag = new TextView(context);
-            tvTag.setText(tag.getLabelRes());
-            tvTag.setTextSize(10.5f);
-            tvTag.setTypeface(tvTag.getTypeface(), Typeface.BOLD);
-            int accent = ContextCompat.getColor(context, R.color.accent_nutrition);
-            tvTag.setTextColor(accent);
-            tvTag.setPadding(dp(7), dp(2), dp(7), dp(2));
-            GradientDrawable badgeBg = new GradientDrawable();
-            badgeBg.setCornerRadius(dp(8));
-            badgeBg.setColor(ColorUtils.setAlphaComponent(accent, 24));
-            tvTag.setBackground(badgeBg);
-            LinearLayout.LayoutParams tagParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tagParams.setMargins(dp(8), 0, 0, 0);
-            tvTag.setLayoutParams(tagParams);
-            metaRow.addView(tvTag);
-        }
-
-        TextView details = new TextView(context);
-        details.setText(getString(R.string.nutrition_meal_details,
-                meal.calories, meal.proteinGrams, meal.carbsGrams, meal.fatGrams));
-        details.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-        details.setTextSize(12);
-
-        LinearLayout actions = new LinearLayout(context);
-        actions.setGravity(Gravity.END);
-        actions.setPadding(0, dp(6), 0, 0);
-
-        MaterialButton edit = new MaterialButton(context);
-        edit.setAllCaps(false);
-        edit.setText(R.string.common_edit);
-        edit.setTextSize(12);
-        edit.setCornerRadius(dp(12));
-        edit.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
-        edit.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
-        edit.setStrokeColorResource(R.color.btn_secondary_stroke);
-        edit.setStrokeWidth(dp(1));
-        LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-        editParams.setMargins(0, 0, dp(8), 0);
-        edit.setLayoutParams(editParams);
-        edit.setOnClickListener(v -> showMealDialog(group, meal));
-
-        MaterialButton delete = new MaterialButton(context);
-        delete.setAllCaps(false);
-        delete.setText(R.string.common_delete);
-        delete.setTextSize(12);
-        delete.setCornerRadius(dp(12));
-        delete.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
-        delete.setTextColor(ContextCompat.getColor(context, R.color.negative_drop));
-        delete.setStrokeColorResource(R.color.btn_secondary_stroke);
-        delete.setStrokeWidth(dp(1));
-        delete.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
-        delete.setOnClickListener(v -> new AlertDialog.Builder(context)
-                .setTitle(R.string.nutrition_delete_food_title)
-                .setMessage(getString(R.string.nutrition_delete_food_message, meal.foodName))
-                .setNegativeButton(R.string.common_cancel, null)
-                .setPositiveButton(R.string.common_delete, (dialog, which) -> viewModel.deleteMeal(meal.id))
-                .show());
-
-        UiHelper.attachPressAnimation(edit, delete);
-        actions.addView(edit);
-        actions.addView(delete);
-
-        row.addView(name);
-        row.addView(metaRow);
-        row.addView(details);
-        row.addView(actions);
-        return row;
     }
 
     // ==================== CRUD DE GRUPOS DE COMIDAS ====================

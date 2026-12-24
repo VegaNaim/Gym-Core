@@ -211,6 +211,72 @@ public class ReportExportManagerTest {
         assertValidPdf(pdf, "Enchiladas rojas de pollo");
     }
 
+    @Test
+    public void preservesExecutionOrderOfExercisesWithoutAlphabeticalSorting() throws Exception {
+        SetLogEntity s1 = new SetLogEntity();
+        s1.id = 1L;
+        s1.sessionUuid = "sess-order";
+        s1.exerciseName = "Remo en máquina";
+        s1.setNumber = 1;
+        s1.weightKg = 60.0;
+        s1.reps = 10;
+        s1.isCompleted = true;
+
+        SetLogEntity s2 = new SetLogEntity();
+        s2.id = 2L;
+        s2.sessionUuid = "sess-order";
+        s2.exerciseName = "Press de banca";
+        s2.setNumber = 1;
+        s2.weightKg = 80.0;
+        s2.reps = 8;
+        s2.isCompleted = true;
+
+        SetLogEntity s3 = new SetLogEntity();
+        s3.id = 3L;
+        s3.sessionUuid = "sess-order";
+        s3.exerciseName = "Curl de bíceps";
+        s3.setNumber = 1;
+        s3.weightKg = 15.0;
+        s3.reps = 12;
+        s3.isCompleted = true;
+
+        SetLogEntity s4 = new SetLogEntity();
+        s4.id = 4L;
+        s4.sessionUuid = "sess-order";
+        s4.exerciseName = "Remo en máquina";
+        s4.setNumber = 2;
+        s4.weightKg = 65.0;
+        s4.reps = 8;
+        s4.isCompleted = true;
+
+        java.util.List<String> expectedOrder = Arrays.asList(
+                "Remo en máquina",
+                "Press de banca",
+                "Curl de bíceps"
+        );
+        java.util.List<String> actualOrder = ReportExportManager.groupExerciseNamesInExecutionOrder(
+                Arrays.asList(s1, s2, s3, s4));
+        assertEquals(expectedOrder, actualOrder);
+
+        // Verify analytics PDF preserves the exact non-alphabetical order passed in.
+        ShareLinkCodec.SharePayload analytics = ShareLinkCodec.SharePayload.forAnalytics(
+                "Sesión", 1, 1500.0, "KG",
+                Arrays.asList(
+                        new ShareLinkCodec.SharedExerciseSummary("Remo en máquina", 65.0, 82.3, 2, "24/12/2026"),
+                        new ShareLinkCodec.SharedExerciseSummary("Press de banca", 80.0, 101.3, 1, "24/12/2026"),
+                        new ShareLinkCodec.SharedExerciseSummary("Curl de bíceps", 15.0, 21.0, 1, "24/12/2026")
+                )
+        );
+        File pdf = tempFolder.newFile("ordered_analytics.pdf");
+        ReportExportManager.writePayloadPdf(pdf, analytics, null, null, false);
+        String pdfText = new String(Files.readAllBytes(pdf.toPath()), StandardCharsets.ISO_8859_1);
+        int idxRemo = pdfText.indexOf("Remo en");
+        int idxPress = pdfText.indexOf("Press de banca");
+        int idxCurl = pdfText.indexOf("Curl de");
+        assertTrue("Expected Remo before Press in PDF", idxRemo > 0 && idxPress > idxRemo);
+        assertTrue("Expected Press before Curl in PDF", idxCurl > idxPress);
+    }
+
     private static Map<String, String> readAndValidateXlsx(File xlsxFile, int expectedSheets)
             throws Exception {
         assertTrue("XLSX file missing", xlsxFile.exists());

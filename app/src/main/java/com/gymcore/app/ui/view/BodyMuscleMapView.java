@@ -152,7 +152,7 @@ public class BodyMuscleMapView extends View {
         silhouetteStrokePaint.setStyle(Paint.Style.STROKE);
         silhouetteStrokePaint.setStrokeCap(Paint.Cap.ROUND);
         silhouetteStrokePaint.setStrokeJoin(Paint.Join.ROUND);
-        silhouetteStrokePaint.setColor(ColorUtils.blendARGB(colorBorderSubtle, colorTextMuted, 0.50f));
+        silhouetteStrokePaint.setColor(ColorUtils.blendARGB(colorBorderSubtle, colorTextMuted, 0.72f));
 
         zoneFillPaint.setStyle(Paint.Style.FILL);
 
@@ -439,9 +439,9 @@ public class BodyMuscleMapView extends View {
             return ColorUtils.blendARGB(colorSurfaceElevated, colorBorderSubtle, 0.20f);
         }
         // 3-tier semantic scale: Low (indigo/slate) -> Secondary (amber) -> Primary (emerald)
-        int lowTier = 0xFF6366F1;       // Indigo/slate accent for low volume
-        int secondaryTier = 0xFFF59E0B; // Warm amber for secondary/medium volume
-        int primaryTier = 0xFF10B981;   // Emerald green for primary/high volume
+        int lowTier = colorAccentHeat;       // Vivid purple for low volume
+        int secondaryTier = ContextCompat.getColor(getContext(), R.color.accent_secondary_orange); // Vivid neon orange for secondary/medium volume
+        int primaryTier = colorAccentHigh;   // Vivid neon green for primary/high volume
         if (ratio < 0.30f) {
             float t = ratio / 0.30f;
             int softLow = ColorUtils.blendARGB(colorSurfaceElevated, lowTier, 0.32f);
@@ -626,6 +626,20 @@ public class BodyMuscleMapView extends View {
             pec.close();
             zones.add(new MuscleZone(MuscleGroup.CHEST, true, pec, cx + s * 13f, 79f));
 
+            // Subtle internal fiber lines (pectorals, quads, delts)
+            Path frontFibers = new Path();
+            frontFibers.moveTo(cx + s * 4f, 73f);
+            frontFibers.quadTo(cx + s * 14f, 71f, cx + s * 23f, 73f);
+            frontFibers.moveTo(cx + s * 4f, 82f);
+            frontFibers.quadTo(cx + s * 13f, 83f, cx + s * 21f, 79f);
+            frontFibers.moveTo(cx + s * 16f, 152f);
+            frontFibers.quadTo(cx + s * 18.5f, 169f, cx + s * 15f, 187f);
+            frontFibers.moveTo(cx + s * 12f, 155f);
+            frontFibers.quadTo(cx + s * 12.5f, 171f, cx + s * 10.5f, 186f);
+            frontFibers.moveTo(cx + s * 26f, 69f);
+            frontFibers.quadTo(cx + s * 29f, 75f, cx + s * 27f, 82f);
+            detailBaseLines.add(frontFibers);
+
             Path frontDelt = new Path();
             frontDelt.moveTo(cx + s * 22f, 63f);
             frontDelt.cubicTo(cx + s * 29f, 63.5f, cx + s * 33f, 68f, cx + s * 33f, 76f);
@@ -708,6 +722,19 @@ public class BodyMuscleMapView extends View {
         spine.quadTo(cx - 9f, 82f, cx - 11f, 92f);
         spine.moveTo(cx + 14f, 73f);
         spine.quadTo(cx + 9f, 82f, cx + 11f, 92f);
+        // Subtle lat sweep & hamstring/calf fiber lines
+        spine.moveTo(cx - 21f, 78f);
+        spine.quadTo(cx - 14f, 94f, cx - 8f, 110f);
+        spine.moveTo(cx + 21f, 78f);
+        spine.quadTo(cx + 14f, 94f, cx + 8f, 110f);
+        spine.moveTo(cx - 12f, 166f);
+        spine.lineTo(cx - 13f, 189f);
+        spine.moveTo(cx + 12f, 166f);
+        spine.lineTo(cx + 13f, 189f);
+        spine.moveTo(cx - 12f, 206f);
+        spine.lineTo(cx - 12f, 229f);
+        spine.moveTo(cx + 12f, 206f);
+        spine.lineTo(cx + 12f, 229f);
         detailBaseLines.add(spine);
 
         Path lowerBack = new Path();

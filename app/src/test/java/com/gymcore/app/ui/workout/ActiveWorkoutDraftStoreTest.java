@@ -138,6 +138,29 @@ public class ActiveWorkoutDraftStoreTest {
     }
 
     @Test
+    public void removeSpecificSetPreservesRemainingRowsInOrderForRenumbering() {
+        java.util.List<ActiveWorkoutDraftStore.SetRowDraft> rows = java.util.Arrays.asList(
+                new ActiveWorkoutDraftStore.SetRowDraft(1L, true, "20", "10", "NORMAL", "primera"),
+                new ActiveWorkoutDraftStore.SetRowDraft(2L, true, "25", "8", "NORMAL", "segunda"),
+                new ActiveWorkoutDraftStore.SetRowDraft(3L, false, "30", "6", "NORMAL", "tercera")
+        );
+
+        // Remove Set 1 (index 0) -> remaining are Set 2 and Set 3 in exact order
+        java.util.List<ActiveWorkoutDraftStore.SetRowDraft> afterRemoveFirst =
+                WorkoutExerciseListController.removeSetAtAndKeepOrder(rows, 0);
+        assertEquals(2, afterRemoveFirst.size());
+        assertEquals("25", afterRemoveFirst.get(0).weightText);
+        assertEquals("30", afterRemoveFirst.get(1).weightText);
+
+        // Remove Set 2 (index 1) -> remaining are Set 1 and Set 3 in exact order
+        java.util.List<ActiveWorkoutDraftStore.SetRowDraft> afterRemoveSecond =
+                WorkoutExerciseListController.removeSetAtAndKeepOrder(rows, 1);
+        assertEquals(2, afterRemoveSecond.size());
+        assertEquals("20", afterRemoveSecond.get(0).weightText);
+        assertEquals("30", afterRemoveSecond.get(1).weightText);
+    }
+
+    @Test
     public void pauseAndResumeFreezeElapsedAndResumeAccurately() {
         long startWall = 1_700_000_000_000L;
         long startElapsed = 100_000L;

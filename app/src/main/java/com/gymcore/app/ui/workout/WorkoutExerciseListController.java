@@ -75,9 +75,9 @@ public final class WorkoutExerciseListController {
      * weights, horizontal row padding and per-cell horizontal margins.
      */
     public static final class SetColumnSpec {
-        public static final float WEIGHT_SET = 0.62f;
-        public static final float WEIGHT_PREV = 1.08f;
-        public static final float WEIGHT_LOAD = 1.05f;
+        public static final float WEIGHT_SET = 0.80f;
+        public static final float WEIGHT_PREV = 0.96f;
+        public static final float WEIGHT_LOAD = 0.99f;
         public static final float WEIGHT_REPS = 0.90f;
         public static final float WEIGHT_CHECK = 0.65f;
 
@@ -767,6 +767,22 @@ public final class WorkoutExerciseListController {
         });
     }
 
+    /**
+     * Pure JVM-testable helper: removes the set at {@code indexToRemove} and returns
+     * the remaining sets in their exact original order (ready for 1..N renumbering).
+     */
+    @NonNull
+    public static List<ActiveWorkoutDraftStore.SetRowDraft> removeSetAtAndKeepOrder(
+            @NonNull List<ActiveWorkoutDraftStore.SetRowDraft> rows, int indexToRemove) {
+        List<ActiveWorkoutDraftStore.SetRowDraft> result = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (i != indexToRemove) {
+                result.add(rows.get(i));
+            }
+        }
+        return result;
+    }
+
     private void renumberSets(LinearLayout setsContainer) {
         for (int i = 0; i < setsContainer.getChildCount(); i++) {
             View child = setsContainer.getChildAt(i);
@@ -1168,20 +1184,10 @@ public final class WorkoutExerciseListController {
         btnRemoveSet.setOnClickListener(v -> {
             UiHelper.vibrateClick(activity);
             int count = setsContainer.getChildCount();
-            if (count > 1) {
-                LinearLayout lastRow = (LinearLayout) setsContainer.getChildAt(count - 1);
-                Object tag = lastRow.getTag();
-                if (tag instanceof Long && (Long) tag > 0) {
-                    viewModel.deleteSet((Long) tag);
-                }
-                setsContainer.removeViewAt(count - 1);
-                SetRowHandle removed = findRowHandle(block, lastRow);
-                if (removed != null) {
-                    block.rows.remove(removed);
-                }
-                renumberSets(setsContainer);
-                notifyDraftChanged();
+            if (count <= 1) {
+                return;
             }
+            showSelectSetToRemoveDialog(block, setsContainer);
         });
 
         UiHelper.attachPressAnimation(btnAddSet, btnRemoveSet);
@@ -1192,6 +1198,51 @@ public final class WorkoutExerciseListController {
         // Asynchronously hydrate previous-session comparison (ANT.) without disrupting block order
         hydratePreviousSetsAsync(block);
         return block;
+    }
+
+    private void showSelectSetToRemoveDialog(@NonNull ExerciseBlockHandle block,
+                                             @NonNull LinearLayout setsContainer) {
+        int count = setsContainer.getChildCount();
+        String[] labels = new String[count];
+        String unitLower = host.getCurrentUnit().toLowerCase(Locale.US);
+        for (int i = 0; i < count; i++) {
+            View child = setsContainer.getChildAt(i);
+            SetRowHandle handle = findRowHandle(block, child);
+            String wText = handle != null && handle.etWeight != null
+                    ? handle.etWeight.getText().toString().trim() : "";
+            String rText = handle != null && handle.etReps != null
+                    ? handle.etReps.getText().toString().trim() : "";
+            if (wText.isEmpty() && rText.isEmpty()) {
+                labels[i] = activity.getString(R.string.workout_remove_set_row_empty, i + 1);
+            } else {
+                String safeW = wText.isEmpty() ? "0" : wText;
+                String safeR = rText.isEmpty() ? "0" : rText;
+                labels[i] = activity.getString(
+                        R.string.workout_remove_set_row_format, i + 1, safeW, unitLower, safeR);
+            }
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(activity.getString(R.string.workout_remove_set_dialog_title, block.exerciseName[0]))
+                .setItems(labels, (dialog, which) -> {
+                    if (which < 0 || which >= setsContainer.getChildCount()) {
+                        return;
+                    }
+                    View targetRow = setsContainer.getChildAt(which);
+                    Object tag = targetRow.getTag();
+                    if (tag instanceof Long && ((Long) tag) > 0L) {
+                        viewModel.deleteSet((Long) tag);
+                    }
+                    SetRowHandle removed = findRowHandle(block, targetRow);
+                    setsContainer.removeViewAt(which);
+                    if (removed != null) {
+                        block.rows.remove(removed);
+                    }
+                    renumberSets(setsContainer);
+                    notifyDraftChanged();
+                    UiHelper.vibrateSuccess(activity);
+                })
+                .setNegativeButton(R.string.common_cancel, null)
+                .show();
     }
 
     private void hydratePreviousSetsAsync(@NonNull ExerciseBlockHandle block) {
@@ -1350,7 +1401,9 @@ public final class WorkoutExerciseListController {
         tvSetType.setIncludeFontPadding(false);
         tvSetType.setTextSize(8.5f);
         tvSetType.setTypeface(tvSetType.getTypeface(), Typeface.BOLD);
-        tvSetType.setPadding(dp(2), 0, dp(2), 0);
+        tvSetType.setPadding(dp(1), 0, dp(1), 0);
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                tvSetType, 6, 9, 1, TypedValue.COMPLEX_UNIT_SP);
 
         setColContainer.addView(tvSetNum);
         setColContainer.addView(tvSetType);

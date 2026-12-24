@@ -14,6 +14,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -31,6 +34,7 @@ import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.share.ShareLinkCodec;
 import com.gymcore.app.ui.WorkoutTimerController;
 import com.gymcore.app.util.DateTimeFormatHelper;
+import com.gymcore.app.utils.ThemePreferences;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -43,6 +47,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -64,14 +69,27 @@ public final class ReportExportManager {
     private static final float MARGIN = 36f;
 
     private static final int COLOR_DARK = 0xFF09090B;
-    private static final int COLOR_SURFACE = 0xFFF4F4F5;
-    private static final int COLOR_BORDER = 0xFFE4E4E7;
-    private static final int COLOR_MUTED = 0xFF71717A;
-    private static final int COLOR_TEXT = 0xFF18181B;
-    private static final int COLOR_BLUE = 0xFF2563EB;
-    private static final int COLOR_GREEN = 0xFF059669;
-    private static final int COLOR_VIOLET = 0xFF7C3AED;
-    private static final int COLOR_AMBER = 0xFFD97706;
+    private static final int COLOR_SURFACE = 0xFFF2F2F7;
+    private static final int COLOR_BORDER = 0xFFE2E2EC;
+    private static final int COLOR_MUTED = 0xFF6B6B76;
+    private static final int COLOR_TEXT = 0xFF09090B;
+    private static final int COLOR_BLUE = 0xFF0070F3;
+    private static final int COLOR_GREEN = 0xFF00B86B;
+    private static final int COLOR_VIOLET = 0xFF7C2AE8;
+    private static final int COLOR_AMBER = 0xFFE6A800;
+
+    // Dark neon PDF palette
+    private static final int DARK_PAGE_BG = 0xFF09090B;
+    private static final int DARK_CARD_BG = 0xFF121216;
+    private static final int DARK_BANNER_BG = 0xFF14141A;
+    private static final int DARK_BORDER = 0xFF262632;
+    private static final int DARK_TEXT_PRIMARY = 0xFFFFFFFF;
+    private static final int DARK_TEXT_SECONDARY = 0xFFD4D4DD;
+    private static final int DARK_TEXT_MUTED = 0xFF8E8E9E;
+    private static final int DARK_BLUE = 0xFF00B4FF;
+    private static final int DARK_GREEN = 0xFF00F59B;
+    private static final int DARK_VIOLET = 0xFFB55CFF;
+    private static final int DARK_AMBER = 0xFFFFD600;
 
     private ReportExportManager() {
     }
@@ -93,9 +111,22 @@ public final class ReportExportManager {
             @Nullable List<AnalyticsData.SessionVolume> sessionVolumes,
             boolean english
     ) throws IOException {
+        return exportPayloadToPdf(context, payload, nutritionGoals, sessionVolumes,
+                english, ThemePreferences.isDarkActive(context));
+    }
+
+    @NonNull
+    public static File exportPayloadToPdf(
+            @NonNull Context context,
+            @NonNull ShareLinkCodec.SharePayload payload,
+            @Nullable NutritionGoals nutritionGoals,
+            @Nullable List<AnalyticsData.SessionVolume> sessionVolumes,
+            boolean english,
+            boolean isDarkTheme
+    ) throws IOException {
         File dir = getExportsDir(context);
         File file = new File(dir, buildFileName(payload, "pdf"));
-        writePayloadPdf(file, payload, nutritionGoals, sessionVolumes, english);
+        writePayloadPdf(file, payload, nutritionGoals, sessionVolumes, english, isDarkTheme);
         return file;
     }
 
@@ -141,10 +172,21 @@ public final class ReportExportManager {
             @NonNull GymRepository.BackupSnapshot snapshot,
             boolean english
     ) throws IOException {
+        return exportAccountReportToPdf(context, snapshot, english,
+                ThemePreferences.isDarkActive(context));
+    }
+
+    @NonNull
+    public static File exportAccountReportToPdf(
+            @NonNull Context context,
+            @NonNull GymRepository.BackupSnapshot snapshot,
+            boolean english,
+            boolean isDarkTheme
+    ) throws IOException {
         File dir = getExportsDir(context);
         String name = (english ? "GymCore_Report_" : "GymCore_Reporte_") + todaySlug() + ".pdf";
         File file = new File(dir, name);
-        writeAccountReportPdf(file, snapshot, english);
+        writeAccountReportPdf(file, snapshot, english, isDarkTheme);
         return file;
     }
 
@@ -152,6 +194,15 @@ public final class ReportExportManager {
             @NonNull File outputFile,
             @NonNull GymRepository.BackupSnapshot snapshot,
             boolean english
+    ) throws IOException {
+        writeAccountReportPdf(outputFile, snapshot, english, false);
+    }
+
+    public static void writeAccountReportPdf(
+            @NonNull File outputFile,
+            @NonNull GymRepository.BackupSnapshot snapshot,
+            boolean english,
+            boolean isDarkTheme
     ) throws IOException {
         List<ShareLinkCodec.SharedMeal> sharedMeals = new ArrayList<>();
         double totalCal = 0, totalPro = 0, totalCarb = 0, totalFat = 0;
@@ -182,9 +233,10 @@ public final class ReportExportManager {
         try {
             PdfDocument document = new PdfDocument();
             try {
+                int accentBlue = isDarkTheme ? DARK_BLUE : COLOR_BLUE;
                 PdfCursor cur = new PdfCursor(document,
                         english ? "Complete Fitness & Nutrition Report" : "Reporte Completo de Entrenamiento y Nutrición",
-                        generatedTimestamp(english), COLOR_BLUE, english);
+                        generatedTimestamp(english), accentBlue, english, isDarkTheme);
 
                 cur.drawKpiRow(
                         new String[]{
@@ -266,6 +318,40 @@ public final class ReportExportManager {
                     todaySlug(), totalCal, totalPro, totalCarb, totalFat, sharedMeals);
             writePureJavaPdf(outputFile, fallbackPayload, null, null, english);
         }
+    }
+
+    /**
+     * Groups sets by exercise name while strictly preserving the order in which
+     * exercises were first executed during the session (no alphabetical sorting).
+     */
+    @NonNull
+    public static java.util.Map<String, List<SetLogEntity>> groupSetsByExerciseInExecutionOrder(
+            @NonNull List<SetLogEntity> sets) {
+        java.util.Map<String, List<SetLogEntity>> grouped = new LinkedHashMap<>();
+        java.util.Map<String, String> canonicalKey = new LinkedHashMap<>();
+        for (SetLogEntity set : sets) {
+            if (set == null || set.isDeleted || set.exerciseName == null) {
+                continue;
+            }
+            String cleanName = set.exerciseName.trim();
+            if (cleanName.isEmpty()) {
+                continue;
+            }
+            String lower = cleanName.toLowerCase(Locale.US);
+            String displayKey = canonicalKey.get(lower);
+            if (displayKey == null) {
+                displayKey = cleanName;
+                canonicalKey.put(lower, displayKey);
+                grouped.put(displayKey, new ArrayList<>());
+            }
+            grouped.get(displayKey).add(set);
+        }
+        return grouped;
+    }
+
+    @NonNull
+    public static List<String> groupExerciseNamesInExecutionOrder(@NonNull List<SetLogEntity> sets) {
+        return new ArrayList<>(groupSetsByExerciseInExecutionOrder(sets).keySet());
     }
 
     private static List<ExcelSheet> buildAccountReportSheets(
@@ -369,8 +455,19 @@ public final class ReportExportManager {
             @Nullable List<AnalyticsData.SessionVolume> sessionVolumes,
             boolean english
     ) throws IOException {
+        writePayloadPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, false);
+    }
+
+    public static void writePayloadPdf(
+            @NonNull File outputFile,
+            @NonNull ShareLinkCodec.SharePayload payload,
+            @Nullable NutritionGoals nutritionGoals,
+            @Nullable List<AnalyticsData.SessionVolume> sessionVolumes,
+            boolean english,
+            boolean isDarkTheme
+    ) throws IOException {
         try {
-            writeAndroidPdfDocument(outputFile, payload, nutritionGoals, sessionVolumes, english);
+            writeAndroidPdfDocument(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme);
         } catch (RuntimeException | LinkageError jvmTestStubError) {
             // Clean fallback for local JVM unit tests where android.graphics.pdf.PdfDocument is stubbed
             writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english);
@@ -509,22 +606,23 @@ public final class ReportExportManager {
             ShareLinkCodec.SharePayload payload,
             @Nullable NutritionGoals goals,
             @Nullable List<AnalyticsData.SessionVolume> sessionVolumes,
-            boolean english
+            boolean english,
+            boolean isDarkTheme
     ) throws IOException {
         PdfDocument document = new PdfDocument();
         try {
             switch (payload.type) {
                 case ROUTINE:
-                    renderRoutinePdf(document, payload, english);
+                    renderRoutinePdf(document, payload, english, isDarkTheme);
                     break;
                 case PR:
-                    renderPrPdf(document, payload, english);
+                    renderPrPdf(document, payload, english, isDarkTheme);
                     break;
                 case NUTRITION:
-                    renderNutritionPdf(document, payload, goals, english);
+                    renderNutritionPdf(document, payload, goals, english, isDarkTheme);
                     break;
                 case ANALYTICS:
-                    renderAnalyticsPdf(document, payload, sessionVolumes, english);
+                    renderAnalyticsPdf(document, payload, sessionVolumes, english, isDarkTheme);
                     break;
             }
             File parent = outputFile.getParentFile();
@@ -540,10 +638,11 @@ public final class ReportExportManager {
     }
 
     private static void renderRoutinePdf(
-            PdfDocument doc, ShareLinkCodec.SharePayload p, boolean en) {
+            PdfDocument doc, ShareLinkCodec.SharePayload p, boolean en, boolean isDarkTheme) {
+        int accent = isDarkTheme ? DARK_BLUE : COLOR_BLUE;
         PdfCursor cur = new PdfCursor(doc,
                 en ? "Training Routine" : "Rutina de Entrenamiento",
-                p.title, COLOR_BLUE, en);
+                p.title, accent, en, isDarkTheme);
 
         // Summary KPI strip
         int totalSets = 0;
@@ -599,10 +698,11 @@ public final class ReportExportManager {
     }
 
     private static void renderPrPdf(
-            PdfDocument doc, ShareLinkCodec.SharePayload p, boolean en) {
+            PdfDocument doc, ShareLinkCodec.SharePayload p, boolean en, boolean isDarkTheme) {
+        int accent = isDarkTheme ? DARK_AMBER : COLOR_AMBER;
         PdfCursor cur = new PdfCursor(doc,
                 en ? "Personal Record Certificate" : "Certificado de Récord Personal",
-                p.title, COLOR_AMBER, en);
+                p.title, accent, en, isDarkTheme);
 
         String unit = "LB".equalsIgnoreCase(p.unit) ? "lb" : "kg";
         double displayW = convertWeight(p.weightKg, unit);
@@ -639,14 +739,16 @@ public final class ReportExportManager {
             PdfDocument doc,
             ShareLinkCodec.SharePayload p,
             @Nullable NutritionGoals goals,
-            boolean en
+            boolean en,
+            boolean isDarkTheme
     ) {
         String subtitle = p.dateLabel.isEmpty()
                 ? (en ? "Daily nutrition & macros" : "Plan nutricional y macros del día")
                 : p.dateLabel;
+        int accent = isDarkTheme ? DARK_GREEN : COLOR_GREEN;
         PdfCursor cur = new PdfCursor(doc,
                 en ? "Nutrition Plan & Daily Macros" : "Plan Nutricional y Macros del Día",
-                subtitle, COLOR_GREEN, en);
+                subtitle, accent, en, isDarkTheme);
 
         cur.drawKpiRow(
                 new String[]{
@@ -700,14 +802,16 @@ public final class ReportExportManager {
             PdfDocument doc,
             ShareLinkCodec.SharePayload p,
             @Nullable List<AnalyticsData.SessionVolume> sessionVolumes,
-            boolean en
+            boolean en,
+            boolean isDarkTheme
     ) {
         String unit = "LB".equalsIgnoreCase(p.unit) ? "lb" : "kg";
         double displayVol = convertWeight(p.totalVolumeKg, unit);
+        int accent = isDarkTheme ? DARK_VIOLET : COLOR_VIOLET;
         PdfCursor cur = new PdfCursor(doc,
                 en ? "Workout Analytics & Personal Records" : "Reporte de Entrenamientos y Récords",
                 (en ? "Period: " : "Periodo: ") + p.periodLabel,
-                COLOR_VIOLET, en);
+                accent, en, isDarkTheme);
 
         cur.drawKpiRow(
                 new String[]{
@@ -774,6 +878,18 @@ public final class ReportExportManager {
         private final String docSubtitle;
         private final int accentColor;
         private final boolean english;
+        private final boolean isDarkTheme;
+        private final int pageBg;
+        private final int cardBg;
+        private final int bannerBg;
+        private final int borderCol;
+        private final int textPrimaryCol;
+        private final int textBodyCol;
+        private final int textMutedCol;
+        private final int accentBlue;
+        private final int accentGreen;
+        private final int accentViolet;
+        private final int accentAmber;
         private int pageNumber = 0;
         private PdfDocument.Page currentPage;
         private Canvas canvas;
@@ -783,12 +899,25 @@ public final class ReportExportManager {
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        PdfCursor(PdfDocument doc, String title, String subtitle, int accentColor, boolean english) {
+        PdfCursor(PdfDocument doc, String title, String subtitle,
+                  int accentColor, boolean english, boolean isDarkTheme) {
             this.document = doc;
             this.docTitle = title;
             this.docSubtitle = subtitle;
             this.accentColor = accentColor;
             this.english = english;
+            this.isDarkTheme = isDarkTheme;
+            this.pageBg = isDarkTheme ? DARK_PAGE_BG : Color.WHITE;
+            this.cardBg = isDarkTheme ? DARK_CARD_BG : COLOR_SURFACE;
+            this.bannerBg = isDarkTheme ? DARK_BANNER_BG : COLOR_DARK;
+            this.borderCol = isDarkTheme ? DARK_BORDER : COLOR_BORDER;
+            this.textPrimaryCol = isDarkTheme ? DARK_TEXT_PRIMARY : COLOR_DARK;
+            this.textBodyCol = isDarkTheme ? DARK_TEXT_SECONDARY : COLOR_TEXT;
+            this.textMutedCol = isDarkTheme ? DARK_TEXT_MUTED : COLOR_MUTED;
+            this.accentBlue = isDarkTheme ? DARK_BLUE : COLOR_BLUE;
+            this.accentGreen = isDarkTheme ? DARK_GREEN : COLOR_GREEN;
+            this.accentViolet = isDarkTheme ? DARK_VIOLET : COLOR_VIOLET;
+            this.accentAmber = isDarkTheme ? DARK_AMBER : COLOR_AMBER;
             strokePaint.setStyle(Paint.Style.STROKE);
             startNewPage(true);
         }
@@ -803,7 +932,7 @@ public final class ReportExportManager {
                     PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create();
             currentPage = document.startPage(info);
             canvas = currentPage.getCanvas();
-            canvas.drawColor(Color.WHITE);
+            canvas.drawColor(pageBg);
 
             if (fullHeader) {
                 drawFullHeader();
@@ -813,9 +942,9 @@ public final class ReportExportManager {
         }
 
         private void drawFullHeader() {
-            // Top dark editorial banner with rounded corners
+            // Top editorial banner with rounded corners
             RectF banner = new RectF(MARGIN, MARGIN, PAGE_WIDTH - MARGIN, MARGIN + 78f);
-            fillPaint.setColor(COLOR_DARK);
+            fillPaint.setColor(bannerBg);
             canvas.drawRoundRect(banner, 12f, 12f, fillPaint);
 
             // Accent stripe along bottom of banner
@@ -831,7 +960,7 @@ public final class ReportExportManager {
             textPaint.setTextSize(17f);
             canvas.drawText(docTitle, MARGIN + 62f, MARGIN + 36f, textPaint);
 
-            textPaint.setColor(0xFFD4D4D8);
+            textPaint.setColor(0xFFD4D4DD);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
             textPaint.setTextSize(11f);
             canvas.drawText(ellipsize(docSubtitle, 56), MARGIN + 62f, MARGIN + 55f, textPaint);
@@ -847,13 +976,13 @@ public final class ReportExportManager {
         }
 
         private void drawCompactHeader() {
-            drawVectorDumbbellLogo(canvas, MARGIN, MARGIN, 18f, COLOR_DARK);
-            textPaint.setColor(COLOR_DARK);
+            drawVectorDumbbellLogo(canvas, MARGIN, MARGIN, 18f, textPrimaryCol);
+            textPaint.setColor(textPrimaryCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             textPaint.setTextSize(12f);
             canvas.drawText("Gym Core · " + docTitle, MARGIN + 26f, MARGIN + 13f, textPaint);
 
-            strokePaint.setColor(COLOR_BORDER);
+            strokePaint.setColor(borderCol);
             strokePaint.setStrokeWidth(1f);
             canvas.drawLine(MARGIN, MARGIN + 22f, PAGE_WIDTH - MARGIN, MARGIN + 22f, strokePaint);
             y = MARGIN + 36f;
@@ -861,11 +990,11 @@ public final class ReportExportManager {
 
         private void drawFooter() {
             float footerY = PAGE_HEIGHT - 24f;
-            strokePaint.setColor(COLOR_BORDER);
+            strokePaint.setColor(borderCol);
             strokePaint.setStrokeWidth(0.8f);
             canvas.drawLine(MARGIN, footerY - 12f, PAGE_WIDTH - MARGIN, footerY - 12f, strokePaint);
 
-            textPaint.setColor(COLOR_MUTED);
+            textPaint.setColor(textMutedCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
             textPaint.setTextSize(8.5f);
             canvas.drawText(english
@@ -887,7 +1016,7 @@ public final class ReportExportManager {
 
         void drawSectionTitle(String title) {
             ensureSpace(26f);
-            textPaint.setColor(COLOR_DARK);
+            textPaint.setColor(textPrimaryCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             textPaint.setTextSize(12.5f);
             canvas.drawText(title, MARGIN, y + 12f, textPaint);
@@ -901,22 +1030,23 @@ public final class ReportExportManager {
             float totalW = PAGE_WIDTH - MARGIN * 2f;
             float cardW = (totalW - gap * (count - 1)) / count;
             float cardH = 54f;
+            int resolvedAccent = isDarkTheme ? accentColor : accent;
 
             for (int i = 0; i < count; i++) {
                 float left = MARGIN + i * (cardW + gap);
                 RectF rect = new RectF(left, y, left + cardW, y + cardH);
-                fillPaint.setColor(COLOR_SURFACE);
+                fillPaint.setColor(cardBg);
                 canvas.drawRoundRect(rect, 9f, 9f, fillPaint);
-                strokePaint.setColor(COLOR_BORDER);
+                strokePaint.setColor(borderCol);
                 strokePaint.setStrokeWidth(1f);
                 canvas.drawRoundRect(rect, 9f, 9f, strokePaint);
 
-                textPaint.setColor(COLOR_MUTED);
+                textPaint.setColor(textMutedCol);
                 textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
                 textPaint.setTextSize(9.5f);
                 canvas.drawText(labels[i], left + 12f, y + 19f, textPaint);
 
-                textPaint.setColor(i == 0 ? accent : COLOR_DARK);
+                textPaint.setColor(i == 0 ? resolvedAccent : textPrimaryCol);
                 textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
                 textPaint.setTextSize(14f);
                 canvas.drawText(ellipsize(values[i], 18), left + 12f, y + 40f, textPaint);
@@ -926,18 +1056,19 @@ public final class ReportExportManager {
 
         void drawCalloutCard(String title, String body, int accent) {
             ensureSpace(58f);
+            int resolvedAccent = isDarkTheme ? accentColor : accent;
             RectF rect = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 48f);
-            fillPaint.setColor(COLOR_SURFACE);
+            fillPaint.setColor(cardBg);
             canvas.drawRoundRect(rect, 9f, 9f, fillPaint);
-            fillPaint.setColor(accent);
+            fillPaint.setColor(resolvedAccent);
             canvas.drawRoundRect(new RectF(MARGIN, y, MARGIN + 4f, y + 48f), 2f, 2f, fillPaint);
 
-            textPaint.setColor(accent);
+            textPaint.setColor(resolvedAccent);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             textPaint.setTextSize(10f);
             canvas.drawText(title, MARGIN + 14f, y + 18f, textPaint);
 
-            textPaint.setColor(COLOR_TEXT);
+            textPaint.setColor(textBodyCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
             textPaint.setTextSize(10.5f);
             canvas.drawText(ellipsize(body, 82), MARGIN + 14f, y + 36f, textPaint);
@@ -946,24 +1077,25 @@ public final class ReportExportManager {
 
         void drawHighlightHeroCard(String badge, String headline, String subline, int accent) {
             ensureSpace(108f);
+            int resolvedAccent = isDarkTheme ? accentColor : accent;
             RectF rect = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 96f);
-            fillPaint.setColor(COLOR_SURFACE);
+            fillPaint.setColor(cardBg);
             canvas.drawRoundRect(rect, 12f, 12f, fillPaint);
-            strokePaint.setColor(accent);
+            strokePaint.setColor(resolvedAccent);
             strokePaint.setStrokeWidth(1.5f);
             canvas.drawRoundRect(rect, 12f, 12f, strokePaint);
 
-            textPaint.setColor(accent);
+            textPaint.setColor(resolvedAccent);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             textPaint.setTextSize(11f);
             canvas.drawText(badge, MARGIN + 18f, y + 25f, textPaint);
 
-            textPaint.setColor(COLOR_DARK);
+            textPaint.setColor(textPrimaryCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             textPaint.setTextSize(24f);
             canvas.drawText(headline, MARGIN + 18f, y + 58f, textPaint);
 
-            textPaint.setColor(COLOR_MUTED);
+            textPaint.setColor(textMutedCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
             textPaint.setTextSize(11.5f);
             canvas.drawText(subline, MARGIN + 18f, y + 80f, textPaint);
@@ -971,32 +1103,62 @@ public final class ReportExportManager {
         }
 
         void drawPrCardRow(String exercise, String maxLabel, String rmLabel, String date) {
-            ensureSpace(46f);
-            RectF rect = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 38f);
-            fillPaint.setColor(COLOR_SURFACE);
-            canvas.drawRoundRect(rect, 8f, 8f, fillPaint);
-            fillPaint.setColor(COLOR_AMBER);
-            canvas.drawRoundRect(new RectF(MARGIN, y, MARGIN + 4f, y + 38f), 2f, 2f, fillPaint);
+            float contentWidth = PAGE_WIDTH - (MARGIN * 2f);
+            float padX = 14f;
+            float padY = 9f;
+            float rightColW = 165f;
+            float leftColW = Math.max(80f, contentWidth - (padX * 2f) - rightColW - 12f);
 
-            textPaint.setColor(COLOR_DARK);
-            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-            textPaint.setTextSize(11.5f);
-            canvas.drawText("PR · " + ellipsize(exercise, 34), MARGIN + 14f, y + 23f, textPaint);
+            TextPaint leftPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            leftPaint.setColor(textPrimaryCol);
+            leftPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            leftPaint.setTextSize(10.8f);
 
+            String titleText = "PR · " + (exercise == null ? "" : exercise.trim());
+            StaticLayout leftLayout = StaticLayout.Builder
+                    .obtain(titleText, 0, titleText.length(), leftPaint, Math.round(leftColW))
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(1.5f, 1.08f)
+                    .setIncludePad(false)
+                    .build();
+
+            float rightBlockH = date != null && !date.isEmpty() ? 27f : 14f;
+            float cardH = Math.max(38f, Math.max(leftLayout.getHeight(), rightBlockH) + padY * 2f);
+            ensureSpace(cardH + 8f);
+
+            RectF rect = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + cardH);
+            fillPaint.setColor(cardBg);
+            canvas.drawRoundRect(rect, 6f, 6f, fillPaint);
+            strokePaint.setColor(borderCol);
+            strokePaint.setStrokeWidth(0.7f);
+            canvas.drawRoundRect(rect, 6f, 6f, strokePaint);
+            fillPaint.setColor(accentAmber);
+            canvas.drawRoundRect(new RectF(MARGIN, y, MARGIN + 4f, y + cardH), 2f, 2f, fillPaint);
+
+            float textTop = y + (cardH - leftLayout.getHeight()) / 2f;
+            canvas.save();
+            canvas.translate(MARGIN + padX, textTop);
+            leftLayout.draw(canvas);
+            canvas.restore();
+
+            float rightCenterY = y + cardH / 2f;
             textPaint.setTextAlign(Paint.Align.RIGHT);
-            textPaint.setColor(COLOR_AMBER);
-            textPaint.setTextSize(11.5f);
-            canvas.drawText(maxLabel + "   (" + rmLabel + ")",
-                    PAGE_WIDTH - MARGIN - 14f, y + 20f, textPaint);
-
-            if (!date.isEmpty()) {
-                textPaint.setColor(COLOR_MUTED);
+            textPaint.setColor(accentAmber);
+            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            textPaint.setTextSize(10.8f);
+            if (date != null && !date.isEmpty()) {
+                canvas.drawText(maxLabel + "   (" + rmLabel + ")",
+                        PAGE_WIDTH - MARGIN - padX, rightCenterY - 2f, textPaint);
+                textPaint.setColor(textMutedCol);
                 textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
                 textPaint.setTextSize(8.5f);
-                canvas.drawText(date, PAGE_WIDTH - MARGIN - 14f, y + 32f, textPaint);
+                canvas.drawText(date, PAGE_WIDTH - MARGIN - padX, rightCenterY + 11f, textPaint);
+            } else {
+                canvas.drawText(maxLabel + "   (" + rmLabel + ")",
+                        PAGE_WIDTH - MARGIN - padX, rightCenterY + 4f, textPaint);
             }
             textPaint.setTextAlign(Paint.Align.LEFT);
-            y += 44f;
+            y += cardH + 6f;
         }
 
         void drawMacroVisualCard(ShareLinkCodec.SharePayload p,
@@ -1004,9 +1166,9 @@ public final class ReportExportManager {
             ensureSpace(goals != null ? 132f : 74f);
             float cardH = goals != null ? 124f : 66f;
             RectF card = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + cardH);
-            fillPaint.setColor(COLOR_SURFACE);
+            fillPaint.setColor(cardBg);
             canvas.drawRoundRect(card, 10f, 10f, fillPaint);
-            strokePaint.setColor(COLOR_BORDER);
+            strokePaint.setColor(borderCol);
             strokePaint.setStrokeWidth(1f);
             canvas.drawRoundRect(card, 10f, 10f, strokePaint);
 
@@ -1014,7 +1176,7 @@ public final class ReportExportManager {
             float innerRight = PAGE_WIDTH - MARGIN - 14f;
             float barW = innerRight - innerLeft;
 
-            textPaint.setColor(COLOR_DARK);
+            textPaint.setColor(textPrimaryCol);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
             textPaint.setTextSize(10.5f);
             canvas.drawText(en ? "Macro distribution (% kcal)" : "Distribución de macros (% kcal)",
@@ -1027,7 +1189,7 @@ public final class ReportExportManager {
 
             float barTop = y + 26f;
             float barH = 12f;
-            fillPaint.setColor(COLOR_BORDER);
+            fillPaint.setColor(borderCol);
             canvas.drawRoundRect(new RectF(innerLeft, barTop, innerRight, barTop + barH),
                     6f, 6f, fillPaint);
 
@@ -1043,17 +1205,17 @@ public final class ReportExportManager {
                 float fw = Math.max(0f, barW - pw - cw);
 
                 if (pw > 0.5f) {
-                    fillPaint.setColor(COLOR_BLUE);
+                    fillPaint.setColor(accentBlue);
                     canvas.drawRoundRect(new RectF(x, barTop, x + pw, barTop + barH), 4f, 4f, fillPaint);
                     x += pw;
                 }
                 if (cw > 0.5f) {
-                    fillPaint.setColor(COLOR_GREEN);
+                    fillPaint.setColor(accentGreen);
                     canvas.drawRect(x, barTop, x + cw, barTop + barH, fillPaint);
                     x += cw;
                 }
                 if (fw > 0.5f) {
-                    fillPaint.setColor(COLOR_AMBER);
+                    fillPaint.setColor(accentAmber);
                     canvas.drawRoundRect(new RectF(x, barTop, x + fw, barTop + barH), 4f, 4f, fillPaint);
                 }
             }
@@ -1062,16 +1224,16 @@ public final class ReportExportManager {
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
             textPaint.setTextSize(9.5f);
             float legY = barTop + 26f;
-            fillPaint.setColor(COLOR_BLUE);
+            fillPaint.setColor(accentBlue);
             canvas.drawCircle(innerLeft + 4f, legY - 3f, 3.5f, fillPaint);
-            textPaint.setColor(COLOR_TEXT);
+            textPaint.setColor(textBodyCol);
             canvas.drawText((en ? "Protein " : "Proteína ") + pPct + "%", innerLeft + 12f, legY, textPaint);
 
-            fillPaint.setColor(COLOR_GREEN);
+            fillPaint.setColor(accentGreen);
             canvas.drawCircle(innerLeft + 145f, legY - 3f, 3.5f, fillPaint);
             canvas.drawText((en ? "Carbs " : "Carbs ") + cPct + "%", innerLeft + 153f, legY, textPaint);
 
-            fillPaint.setColor(COLOR_AMBER);
+            fillPaint.setColor(accentAmber);
             canvas.drawCircle(innerLeft + 275f, legY - 3f, 3.5f, fillPaint);
             canvas.drawText((en ? "Fat " : "Grasas ") + fPct + "%", innerLeft + 283f, legY, textPaint);
 
@@ -1079,10 +1241,10 @@ public final class ReportExportManager {
                 float gy = legY + 18f;
                 drawGoalMiniBar(innerLeft, gy, barW * 0.46f,
                         en ? "Calories goal" : "Meta calorías",
-                        p.totalCalories, goals.calories, COLOR_GREEN);
+                        p.totalCalories, goals.calories, accentGreen);
                 drawGoalMiniBar(innerLeft + barW * 0.54f, gy, barW * 0.46f,
                         en ? "Protein goal" : "Meta proteína",
-                        p.totalProtein, goals.proteinGrams, COLOR_BLUE);
+                        p.totalProtein, goals.proteinGrams, accentBlue);
             }
 
             y += cardH + 14f;
@@ -1091,12 +1253,12 @@ public final class ReportExportManager {
         private void drawGoalMiniBar(float x, float top, float width, String label,
                                      double actual, double goal, int color) {
             double ratio = goal > 0 ? Math.min(1.0, actual / goal) : 0.0;
-            textPaint.setColor(COLOR_MUTED);
+            textPaint.setColor(textMutedCol);
             textPaint.setTextSize(8.8f);
             canvas.drawText(String.format(Locale.US, "%s: %.0f / %.0f (%.0f%%)",
                     label, actual, goal, goal > 0 ? actual * 100.0 / goal : 0.0), x, top, textPaint);
 
-            fillPaint.setColor(COLOR_BORDER);
+            fillPaint.setColor(borderCol);
             canvas.drawRoundRect(new RectF(x, top + 6f, x + width, top + 13f), 3.5f, 3.5f, fillPaint);
             if (ratio > 0.01) {
                 fillPaint.setColor(color);
@@ -1116,7 +1278,7 @@ public final class ReportExportManager {
             ensureSpace(124f);
             drawSectionTitle(en ? "Recent Session Volume (" + unit + ")" : "Volumen Reciente por Sesión (" + unit + ")");
             RectF box = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 96f);
-            fillPaint.setColor(COLOR_SURFACE);
+            fillPaint.setColor(cardBg);
             canvas.drawRoundRect(box, 10f, 10f, fillPaint);
 
             float chartLeft = MARGIN + 16f;
@@ -1132,17 +1294,17 @@ public final class ReportExportManager {
                 float bh = (float) Math.max(4.0, (val / maxVol) * maxBarH);
                 float cx = chartLeft + slotW * i + slotW * 0.5f;
 
-                fillPaint.setColor(COLOR_VIOLET);
+                fillPaint.setColor(accentViolet);
                 canvas.drawRoundRect(new RectF(cx - barW * 0.5f, chartBottom - bh,
                         cx + barW * 0.5f, chartBottom), 4f, 4f, fillPaint);
 
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                textPaint.setColor(COLOR_DARK);
+                textPaint.setColor(textPrimaryCol);
                 textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
                 textPaint.setTextSize(7.8f);
                 canvas.drawText(String.format(Locale.US, "%.0f", val), cx, chartBottom - bh - 4f, textPaint);
 
-                textPaint.setColor(COLOR_MUTED);
+                textPaint.setColor(textMutedCol);
                 textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
                 textPaint.setTextSize(7.5f);
                 String shortDate = item.date != null && item.date.length() >= 5
@@ -1154,48 +1316,108 @@ public final class ReportExportManager {
         }
 
         void drawTableHeader(String[] headers, float[] widths, int bgColor) {
-            ensureSpace(32f);
-            float rowH = 26f;
-            RectF rect = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + rowH);
-            fillPaint.setColor(bgColor);
-            canvas.drawRoundRect(rect, 6f, 6f, fillPaint);
+            float cellPadX = 7f;
+            float cellPadY = 6f;
+            TextPaint headerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            headerPaint.setColor(Color.WHITE);
+            headerPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            headerPaint.setTextSize(9.0f);
 
-            textPaint.setColor(Color.WHITE);
-            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-            textPaint.setTextSize(9.5f);
+            StaticLayout[] layouts = new StaticLayout[headers.length];
+            float maxTextH = 12f;
+            for (int i = 0; i < headers.length; i++) {
+                String label = headers[i] == null ? "" : headers[i];
+                int innerW = Math.max(12, Math.round(widths[i] - cellPadX * 2f));
+                layouts[i] = StaticLayout.Builder
+                        .obtain(label, 0, label.length(), headerPaint, innerW)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setLineSpacing(1.0f, 1.05f)
+                        .setIncludePad(false)
+                        .build();
+                maxTextH = Math.max(maxTextH, layouts[i].getHeight());
+            }
+
+            float rowH = Math.max(26f, maxTextH + cellPadY * 2f);
+            ensureSpace(rowH + 18f);
+
+            float tableRight = MARGIN;
+            for (float w : widths) tableRight += w;
+
+            RectF rect = new RectF(MARGIN, y, tableRight, y + rowH);
+            fillPaint.setColor(isDarkTheme ? DARK_BANNER_BG : bgColor);
+            canvas.drawRect(rect, fillPaint);
+
+            strokePaint.setColor(borderCol);
+            strokePaint.setStrokeWidth(0.7f);
+            canvas.drawRect(rect, strokePaint);
 
             float x = MARGIN;
             for (int i = 0; i < headers.length; i++) {
-                canvas.drawText(headers[i], x + 8f, y + 16.5f, textPaint);
+                if (i > 0) {
+                    canvas.drawLine(x, y, x, y + rowH, strokePaint);
+                }
+                float ty = y + (rowH - layouts[i].getHeight()) / 2f;
+                canvas.save();
+                canvas.translate(x + cellPadX, ty);
+                layouts[i].draw(canvas);
+                canvas.restore();
                 x += widths[i];
             }
-            y += rowH + 2f;
+            y += rowH;
         }
 
         void drawTableRow(String[] cells, float[] widths, boolean zebra,
                           String[] repeatHeaders, int headerBg) {
-            float rowH = 24f;
+            float cellPadX = 7f;
+            float cellPadY = 6f;
+            TextPaint cellPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            cellPaint.setColor(textBodyCol);
+            cellPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
+            cellPaint.setTextSize(9.0f);
+
+            StaticLayout[] layouts = new StaticLayout[cells.length];
+            float maxTextH = 12f;
+            for (int i = 0; i < cells.length; i++) {
+                String value = cells[i] == null ? "" : cells[i];
+                int innerW = Math.max(12, Math.round(widths[i] - cellPadX * 2f));
+                layouts[i] = StaticLayout.Builder
+                        .obtain(value, 0, value.length(), cellPaint, innerW)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setLineSpacing(1.2f, 1.06f)
+                        .setIncludePad(false)
+                        .build();
+                maxTextH = Math.max(maxTextH, layouts[i].getHeight());
+            }
+
+            float rowH = Math.max(24f, maxTextH + cellPadY * 2f);
             if (y + rowH > PAGE_HEIGHT - 48f) {
                 startNewPage(false);
                 drawTableHeader(repeatHeaders, widths, headerBg);
             }
-            RectF rect = new RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + rowH);
+
+            float tableRight = MARGIN;
+            for (float w : widths) tableRight += w;
+
+            RectF rect = new RectF(MARGIN, y, tableRight, y + rowH);
             if (zebra) {
-                fillPaint.setColor(COLOR_SURFACE);
+                fillPaint.setColor(cardBg);
                 canvas.drawRect(rect, fillPaint);
             }
-            strokePaint.setColor(COLOR_BORDER);
-            strokePaint.setStrokeWidth(0.6f);
-            canvas.drawLine(MARGIN, y + rowH, PAGE_WIDTH - MARGIN, y + rowH, strokePaint);
 
-            textPaint.setColor(COLOR_TEXT);
-            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
-            textPaint.setTextSize(9.5f);
+            strokePaint.setColor(borderCol);
+            strokePaint.setStrokeWidth(0.6f);
+            canvas.drawRect(rect, strokePaint);
 
             float x = MARGIN;
             for (int i = 0; i < cells.length; i++) {
-                int maxChars = Math.max(6, (int) (widths[i] / 5.4f));
-                canvas.drawText(ellipsize(cells[i], maxChars), x + 8f, y + 15.5f, textPaint);
+                if (i > 0) {
+                    canvas.drawLine(x, y, x, y + rowH, strokePaint);
+                }
+                float ty = y + (rowH - layouts[i].getHeight()) / 2f;
+                canvas.save();
+                canvas.translate(x + cellPadX, ty);
+                layouts[i].draw(canvas);
+                canvas.restore();
                 x += widths[i];
             }
             y += rowH;

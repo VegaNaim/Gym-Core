@@ -67,6 +67,10 @@ public final class ExerciseMuscleResolver {
         if (guide != null && guide.primaryMuscleGroup != null) {
             return new ResolvedMuscles(guide.primaryMuscleGroup, guide.secondaryMuscleGroups, false);
         }
+        // Deterministic fallback for wrist/forearm curls so they map to FOREARMS, never BICEPS.
+        if (ExerciseCatalogMatcher.hasForearmQualifier(norm)) {
+            return new ResolvedMuscles(MuscleGroup.FOREARMS, Collections.emptyList(), false);
+        }
         return null;
     }
 }

@@ -43,11 +43,24 @@ public final class CustomExerciseMuscleStore {
         public final MuscleGroup primary;
         @NonNull
         public final List<MuscleGroup> secondary;
+        @NonNull
+        public final String equipmentKey;
+        @NonNull
+        public final String notes;
 
         public MuscleAssignment(@NonNull String normalizedKey,
                                 @NonNull String displayName,
                                 @NonNull MuscleGroup primary,
                                 @Nullable List<MuscleGroup> secondary) {
+            this(normalizedKey, displayName, primary, secondary, "", "");
+        }
+
+        public MuscleAssignment(@NonNull String normalizedKey,
+                                @NonNull String displayName,
+                                @NonNull MuscleGroup primary,
+                                @Nullable List<MuscleGroup> secondary,
+                                @Nullable String equipmentKey,
+                                @Nullable String notes) {
             this.normalizedKey = normalizedKey;
             this.displayName = displayName;
             this.primary = primary;
@@ -60,6 +73,8 @@ public final class CustomExerciseMuscleStore {
                 }
             }
             this.secondary = Collections.unmodifiableList(new ArrayList<>(dedup));
+            this.equipmentKey = equipmentKey == null ? "" : equipmentKey.trim();
+            this.notes = notes == null ? "" : notes.trim();
         }
     }
 
@@ -91,12 +106,22 @@ public final class CustomExerciseMuscleStore {
                             @NonNull String exerciseName,
                             @NonNull MuscleGroup primary,
                             @Nullable List<MuscleGroup> secondary) {
+        save(context, exerciseName, primary, secondary, "", "");
+    }
+
+    public static void save(@NonNull Context context,
+                            @NonNull String exerciseName,
+                            @NonNull MuscleGroup primary,
+                            @Nullable List<MuscleGroup> secondary,
+                            @Nullable String equipmentKey,
+                            @Nullable String notes) {
         String key = ExerciseCatalogMatcher.normalize(exerciseName);
         if (key.isEmpty()) {
             return;
         }
         Map<String, MuscleAssignment> map = new LinkedHashMap<>(loadAll(context));
-        map.put(key, new MuscleAssignment(key, exerciseName.trim(), primary, secondary));
+        map.put(key, new MuscleAssignment(
+                key, exerciseName.trim(), primary, secondary, equipmentKey, notes));
         persistAll(context, map);
     }
 
@@ -137,6 +162,12 @@ public final class CustomExerciseMuscleStore {
                 sec.put(g.key);
             }
             obj.put("secondary", sec);
+            if (!a.equipmentKey.isEmpty()) {
+                obj.put("equipment", a.equipmentKey);
+            }
+            if (!a.notes.isEmpty()) {
+                obj.put("notes", a.notes);
+            }
             root.put(entry.getKey(), obj);
         }
         return root.toString();
@@ -167,9 +198,12 @@ public final class CustomExerciseMuscleStore {
                     }
                 }
             }
+            String equipmentKey = obj.optString("equipment", "").trim();
+            String notes = obj.optString("notes", "").trim();
             String normKey = ExerciseCatalogMatcher.normalize(key);
             if (!normKey.isEmpty()) {
-                out.put(normKey, new MuscleAssignment(normKey, displayName, primary, secondary));
+                out.put(normKey, new MuscleAssignment(
+                        normKey, displayName, primary, secondary, equipmentKey, notes));
             }
         }
         return out;

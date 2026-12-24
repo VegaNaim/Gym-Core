@@ -93,6 +93,58 @@ public class WorkoutTimerControllerTest {
     }
 
     @Test
+    public void computesManualAdjustedClockWhenRunningAndWhenPaused() {
+        long nowElapsed = 500_000L;
+        long nowWall = 1_700_000_500_000L;
+        long desiredSec = 1L * 3600L + 15L * 60L + 30L; // 01:15:30 = 4530s
+
+        // Running: immediately shows edited time and keeps advancing
+        long[] runningClock = WorkoutTimerController.computeManualAdjustedClock(
+                desiredSec, nowElapsed, nowWall, false);
+        assertEquals(desiredSec, WorkoutTimerController.computeActiveElapsedSeconds(
+                runningClock[0], nowElapsed, runningClock[2], false, runningClock[3]));
+        assertEquals(desiredSec + 45L, WorkoutTimerController.computeActiveElapsedSeconds(
+                runningClock[0], nowElapsed + 45_000L, runningClock[2], false, runningClock[3]));
+
+        // Paused: stays frozen at edited time until resumed, then advances cleanly
+        long[] pausedClock = WorkoutTimerController.computeManualAdjustedClock(
+                desiredSec, nowElapsed, nowWall, true);
+        assertEquals(desiredSec, WorkoutTimerController.computeActiveElapsedSeconds(
+                pausedClock[0], nowElapsed + 120_000L, pausedClock[2], true, pausedClock[3]));
+        long resumedAccumulated = pausedClock[2] + 120_000L;
+        assertEquals(desiredSec + 10L, WorkoutTimerController.computeActiveElapsedSeconds(
+                pausedClock[0], nowElapsed + 130_000L, resumedAccumulated, false, -1L));
+
+        // Clamps negative and >24h inputs safely
+        long[] negClock = WorkoutTimerController.computeManualAdjustedClock(-50L, nowElapsed, nowWall, false);
+        assertEquals(0L, WorkoutTimerController.computeActiveElapsedSeconds(
+                negClock[0], nowElapsed, negClock[2], false, negClock[3]));
+        long[] overClock = WorkoutTimerController.computeManualAdjustedClock(999_999L, nowElapsed, nowWall, false);
+        assertEquals(24L * 3600L - 1L, WorkoutTimerController.computeActiveElapsedSeconds(
+                overClock[0], nowElapsed, overClock[2], false, overClock[3]));
+    }
+
+    @Test
+    public void freshRestTimerStartsCleanlyAndDecrementsWithoutStalling() {
+        long startNow = 300_000L;
+        long endElapsed = WorkoutTimerController.computeFreshRestEndElapsed(90_000L, startNow);
+        assertEquals(390_000L, endElapsed);
+
+        // Immediately at start: 90s remaining
+        assertEquals(90_000L, RestTimerService.computeRemainingMillis(endElapsed, startNow));
+        // After 17 seconds: 73s remaining
+        assertEquals(73_000L, RestTimerService.computeRemainingMillis(endElapsed, startNow + 17_000L));
+        // After full 90 seconds: 0ms remaining
+        assertEquals(0L, RestTimerService.computeRemainingMillis(endElapsed, startNow + 90_000L));
+
+        // Clamps below MIN_REST_MILLIS and above MAX_REST_MILLIS
+        assertEquals(startNow + WorkoutTimerController.MIN_REST_MILLIS,
+                WorkoutTimerController.computeFreshRestEndElapsed(1_000L, startNow));
+        assertEquals(startNow + WorkoutTimerController.MAX_REST_MILLIS,
+                WorkoutTimerController.computeFreshRestEndElapsed(999_000L, startNow));
+    }
+
+    @Test
     public void computesIncrementalSyncWatermarkMonotonically() {
         long now = 1_700_000_100_000L;
         // Primera sincronización con colección vacía: retrocede margen de seguridad para no perder escrituras cercanas

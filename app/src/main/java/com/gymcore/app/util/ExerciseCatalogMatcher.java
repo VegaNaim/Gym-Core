@@ -170,6 +170,10 @@ public final class ExerciseCatalogMatcher {
         if (candidate.isEmpty()) {
             return 0;
         }
+        // Prevent wrist/forearm curl variants from falsely matching generic bicep curl aliases.
+        if (hasForearmQualifier(query) && !hasForearmQualifier(candidate)) {
+            return 0;
+        }
         // Whole phrase containment (e.g. "press de banca" or "rdl" inside "rdl con mancuernas")
         if (candidate.length() >= 3 && containsWholePhrase(query, candidate)) {
             return 500 + candidate.length();
@@ -209,6 +213,21 @@ public final class ExerciseCatalogMatcher {
             }
         }
         return 0;
+    }
+
+    public static boolean hasForearmQualifier(String normalized) {
+        if (normalized == null || normalized.isEmpty()) {
+            return false;
+        }
+        String padded = " " + normalized + " ";
+        return padded.contains(" muneca ")
+                || padded.contains(" munecas ")
+                || padded.contains(" wrist ")
+                || padded.contains(" wrists ")
+                || padded.contains(" antebrazo ")
+                || padded.contains(" antebrazos ")
+                || padded.contains(" forearm ")
+                || padded.contains(" forearms ");
     }
 
     private static boolean containsWholePhrase(String haystack, String needle) {

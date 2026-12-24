@@ -70,18 +70,18 @@
                 android:textSize="12.5sp" />
         </LinearLayout>
 
-        <!-- Resumen semanal cruzado (compacto en tarjeta + hoja interactiva de detalle) -->
+        <!-- Resumen semanal cruzado (Hero Result Card + hoja interactiva de detalle) -->
         <LinearLayout
             android:id="@+id/cardWeeklySummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_card_rounded"
+            android:layout_marginBottom="18dp"
+            android:background="@drawable/bg_hero_card"
             android:clickable="true"
             android:elevation="2dp"
             android:focusable="true"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="@dimen/hero_card_padding">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -152,22 +152,19 @@
                 android:orientation="vertical"
                 android:visibility="gone" />
 
-            <!-- Resumen compacto de 1-2 líneas (hallazgo principal o conteo de variables faltantes) -->
+            <!-- Resumen compacto de 1-2 líneas sin caja anidada -->
             <TextView
                 android:id="@+id/tvWeeklyCompactHighlight"
+                style="@style/CaptionMuted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:background="@drawable/bg_input_rounded"
                 android:ellipsize="end"
-                android:lineSpacingMultiplier="1.15"
+                android:fontFeatureSettings="tnum"
                 android:maxLines="2"
-                android:paddingStart="12dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="10dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="2dp"
                 android:textColor="@color/text_secondary"
-                android:textSize="12.5sp"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -253,139 +250,117 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/muscle_effective_sets_subtitle"
-                android:textColor="@color/text_secondary"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
+                android:textColor="@color/text_muted"
+                android:textSize="11.5sp" />
 
-            <!-- Regla de series efectivas en cuadrícula ordenada de 2 columnas (sin punto medio ·) -->
+            <!-- Leyenda ligera sin cajas anidadas (punto de color + etiqueta + valor en tnum) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="vertical">
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
+                    android:layout_marginEnd="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <View
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_drag_handle"
+                        android:backgroundTint="#10B981" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_input_rounded"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingTop="7dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="7dp">
+                        android:text="@string/muscle_rule_primary_label"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
 
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="2"
-                            android:paddingEnd="6dp"
-                            android:text="@string/muscle_rule_primary_label"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="1.0"
-                            android:textColor="#10B981"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_input_rounded"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingTop="7dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="7dp">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="2"
-                            android:paddingEnd="6dp"
-                            android:text="@string/muscle_rule_secondary_label"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0.5"
-                            android:textColor="#F59E0B"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                        android:fontFeatureSettings="tnum"
+                        android:text="1.0"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
 
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_input_rounded"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="10dp"
-                        android:paddingTop="7dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="7dp">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="2"
-                            android:paddingEnd="6dp"
-                            android:text="@string/muscle_rule_warmup_label"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0"
-                            android:textColor="@color/text_muted"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                    android:layout_marginEnd="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <View
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_drag_handle"
+                        android:backgroundTint="#F59E0B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/muscle_rule_secondary_label"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
-                        android:layout_weight="1" />
+                        android:fontFeatureSettings="tnum"
+                        android:text="0.5"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="5dp"
+                        android:background="@drawable/bg_drag_handle"
+                        android:backgroundTint="@color/text_muted" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/muscle_rule_warmup_label"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:fontFeatureSettings="tnum"
+                        android:text="0"
+                        android:textColor="@color/text_muted"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -398,49 +373,212 @@
                 android:orientation="horizontal"
                 android:weightSum="4" />
 
-            <!-- Contenedor adaptable: Mapa anatómico + Lista estructurada (2 columnas en pantallas anchas / pila compacta en móvil) -->
+            <!-- Selector limpio Mapa / Radar -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMuscleModeMap"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:text="@string/muscle_view_mode_map"
+                    android:textAllCaps="false"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMuscleModeRadar"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:text="@string/muscle_view_mode_radar"
+                    android:textAllCaps="false"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:cornerRadius="10dp" />
+            </LinearLayout>
+
+            <!-- Distribución vertical: Diagrama (Mapa o Radar) arriba + Lista 100% ancho abajo -->
             <LinearLayout
                 android:id="@+id/layoutMuscleContentSplit"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:orientation="vertical">
 
-                <!-- Mapa anatómico interactivo Frente y Espalda -->
-                <FrameLayout
+                <!-- Mapa anatómico Frente y Espalda + botón Ampliar mapa -->
+                <LinearLayout
                     android:id="@+id/frameMuscleMapWrapper"
                     android:layout_width="match_parent"
-                    android:layout_height="248dp"
-                    android:background="@drawable/bg_input_rounded"
-                    android:padding="6dp">
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
                     <com.gymcore.app.ui.view.BodyMuscleMapView
                         android:id="@+id/viewBodyMuscleMap"
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-                </FrameLayout>
+                        android:layout_height="248dp" />
 
-                <!-- Estado vacío útil -->
-                <TextView
-                    android:id="@+id/tvMuscleAnalysisEmpty"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnExpandMuscleMap"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="2dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="0dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/muscle_expand_map_btn"
+                        android:textAllCaps="false"
+                        android:textColor="@color/accent_analytics"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- RadarChart de 6 ejes (Periodo actual vs Periodo anterior) -->
+                <LinearLayout
+                    android:id="@+id/layoutMuscleRadarContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_input_rounded"
-                    android:gravity="center"
-                    android:lineSpacingMultiplier="1.15"
-                    android:padding="14dp"
-                    android:text="@string/muscle_analysis_empty"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp"
-                    android:visibility="gone" />
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                <!-- Lista estructurada ordenada por series efectivas -->
+                    <com.github.mikephil.charting.charts.RadarChart
+                        android:id="@+id/chartMuscleRadar"
+                        android:layout_width="match_parent"
+                        android:layout_height="268dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_drag_handle"
+                            android:backgroundTint="@color/text_muted" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="16dp"
+                            android:text="@string/muscle_radar_prev_period"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <View
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_drag_handle"
+                            android:backgroundTint="@color/accent_analytics" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/muscle_radar_curr_period"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Estado vacío discreto sin caja con borde grueso + enlaces rápidos -->
+                <LinearLayout
+                    android:id="@+id/layoutMuscleAnalysisEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvMuscleAnalysisEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.15"
+                        android:maxLines="2"
+                        android:text="@string/muscle_analysis_empty"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12.5sp" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnMuscleEmptyGoWorkout"
+                            style="@style/Widget.MaterialComponents.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/muscle_empty_go_workout"
+                            android:textAllCaps="false"
+                            android:textColor="@color/accent_analytics"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnMuscleEmptyShowAll"
+                            style="@style/Widget.MaterialComponents.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:minHeight="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="@string/muscle_empty_show_all"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Lista estructurada limpia ordenada por series efectivas -->
                 <LinearLayout
                     android:id="@+id/layoutMuscleRankedList"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="10dp"
                     android:orientation="vertical"
                     android:visibility="gone" />
             </LinearLayout>
@@ -546,12 +684,28 @@
                 android:textStyle="bold"
                 app:backgroundTint="@color/btn_secondary_bg"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_share"
-                app:iconGravity="textStart"
-                app:iconPadding="6dp"
-                app:iconSize="16dp"
-                app:iconTint="@color/text_primary"
                 app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShareStoryCard"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@string/story_card_share_btn_cd"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
+                android:text="9:16"
+                android:textAllCaps="false"
+                android:textColor="@color/accent_analytics"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/accent_analytics"
                 app:strokeWidth="1dp" />
         </LinearLayout>
 

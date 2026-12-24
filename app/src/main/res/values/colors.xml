@@ -1,42 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tokens semánticos (Modo Claro) -->
-    <color name="bg_primary">#FAFAFA</color>
+    <!-- Tokens semánticos de alto contraste (Modo Claro) -->
+    <color name="bg_primary">#FAFAFC</color>
     <color name="surface_card">#FFFFFF</color>
-    <color name="surface_elevated">#F4F4F5</color>
-    <color name="border_subtle">#E4E4E7</color>
+    <color name="surface_elevated">#F2F2F7</color>
+    <color name="border_subtle">#E2E2EC</color>
     <color name="text_primary">#09090B</color>
-    <color name="text_secondary">#52525B</color>
+    <color name="text_secondary">#3F3F46</color>
 
     <!-- Aliases compatibles -->
     <color name="bg_dark">@color/bg_primary</color>
     <color name="surface_dark">@color/surface_card</color>
     <color name="navy_primary">@color/surface_elevated</color>
-    <color name="pastel_blue">@color/text_primary</color>
+    <color name="pastel_blue">@color/accent_workout</color>
     <color name="pastel_gray">@color/text_secondary</color>
     <color name="text_white">@color/text_primary</color>
     <color name="text_secondary_btn">@color/text_primary</color>
-    <color name="text_muted">#71717A</color>
+    <color name="text_muted">#6B6B76</color>
     <color name="divider_dark">@color/border_subtle</color>
 
     <!-- Botones secundarios con contraste definido (Modo Claro) -->
-    <color name="btn_secondary_bg">#F4F4F5</color>
-    <color name="btn_secondary_stroke">#D4D4D8</color>
+    <color name="btn_secondary_bg">#F2F2F7</color>
+    <color name="btn_secondary_stroke">#D4D4E0</color>
     <color name="btn_secondary_text">#09090B</color>
 
-    <!-- Barra de navegación (Modo Claro) -->
-    <color name="accent_workout">#2563EB</color>
-    <color name="accent_nutrition">#059669</color>
+    <!-- Acentos vívidos (Modo Claro) -->
+    <color name="accent_workout">#0070F3</color>
+    <color name="accent_nutrition">#00B86B</color>
     <color name="on_accent_nutrition">#FFFFFF</color>
-    <color name="accent_analytics">#7C3AED</color>
-    <color name="accent_pro">#D97706</color>
+    <color name="accent_analytics">#7C2AE8</color>
+    <color name="accent_pro">#E6A800</color>
+    <color name="accent_secondary_orange">#EA580C</color>
     <color name="nav_inactive_icon">#52525B</color>
-    <color name="nav_pill_active">#E4E4E7</color>
+    <color name="nav_pill_active">#E5E5F0</color>
 
     <!-- Bordes e indicadores -->
-    <color name="input_border">#D4D4D8</color>
-    <color name="positive_gain">#10B981</color>
-    <color name="negative_drop">#DC2626</color>
-    <color name="completed_set_bg">#ECFDF5</color>
-    <color name="completed_set_border">#10B981</color>
+    <color name="input_border">#D4D4E0</color>
+    <color name="positive_gain">#00B86B</color>
+    <color name="negative_drop">#E11D48</color>
+    <color name="completed_set_bg">#E8FDF3</color>
+    <color name="completed_set_border">#00B86B</color>
 </resources>

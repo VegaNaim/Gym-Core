@@ -85,7 +85,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:gravity="center_vertical|start"
+                android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
@@ -98,11 +98,6 @@
                 android:textSize="13.5sp"
                 app:backgroundTint="@color/btn_secondary_bg"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_language"
-                app:iconGravity="start"
-                app:iconPadding="12dp"
-                app:iconSize="18dp"
-                app:iconTint="@color/text_primary"
                 app:strokeColor="@color/btn_secondary_stroke"
                 app:strokeWidth="1dp" />
 
@@ -112,7 +107,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:ellipsize="end"
-                android:gravity="center_vertical|start"
+                android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
@@ -125,11 +120,6 @@
                 android:textSize="13.5sp"
                 app:backgroundTint="@color/btn_secondary_bg"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_share"
-                app:iconGravity="start"
-                app:iconPadding="12dp"
-                app:iconSize="18dp"
-                app:iconTint="@color/text_primary"
                 app:strokeColor="@color/btn_secondary_stroke"
                 app:strokeWidth="1dp" />
         </LinearLayout>
@@ -179,11 +169,6 @@
                 android:textStyle="bold"
                 app:backgroundTint="@color/btn_secondary_bg"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_download"
-                app:iconGravity="textStart"
-                app:iconPadding="8dp"
-                app:iconSize="18dp"
-                app:iconTint="@color/text_primary"
                 app:strokeColor="@color/btn_secondary_stroke"
                 app:strokeWidth="1dp" />
 
@@ -222,11 +207,6 @@
                 android:textSize="13.5sp"
                 app:backgroundTint="@color/btn_secondary_bg"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_file_excel"
-                app:iconGravity="textStart"
-                app:iconPadding="8dp"
-                app:iconSize="18dp"
-                app:iconTint="@color/accent_nutrition"
                 app:strokeColor="@color/btn_secondary_stroke"
                 app:strokeWidth="1dp" />
         </LinearLayout>
@@ -306,13 +286,13 @@
             android:layout_marginTop="16dp"
             android:backgroundTint="@color/pastel_blue"
             android:elevation="2dp"
-            android:minHeight="48dp"
+            android:minHeight="@dimen/height_primary_action"
             android:text="@string/pro_subscribe_monthly"
             android:textAllCaps="false"
             android:textColor="@color/bg_dark"
-            android:textSize="14sp"
+            android:textSize="14.5sp"
             android:textStyle="bold"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="@dimen/radius_button_primary" />
 
         <Button
             android:id="@+id/btnSubscribeYearly"

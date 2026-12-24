@@ -36,4 +36,10 @@
     </style>
 
     <style name="ThemeOverlay.GymCore.LightDialog" parent="ThemeOverlay.GymCore.DarkDialog" />
+
+    <style name="Theme.GymCore.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_gym_core_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.GymCore</item>
+    </style>
 </resources>

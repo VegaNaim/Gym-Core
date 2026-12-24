@@ -118,6 +118,18 @@ public final class HapticFeedbackHelper {
         pulse(context, 35);
     }
 
+    public static void primaryAction(Context context) {
+        pulse(context, 28);
+    }
+
+    public static void cardTap(Context context) {
+        pulse(context, 14);
+    }
+
+    public static void chipSelected(Context context) {
+        pulse(context, 12);
+    }
+
     public static void personalRecord(Context context) {
         vibrate(context, new long[]{0, 45, 70, 45});
     }

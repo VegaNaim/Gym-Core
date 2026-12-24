@@ -1406,10 +1406,8 @@ public class GymRepository {
                 exerciseNames.add(setLog.exerciseName);
             }
         }
-        List<String> sortedExerciseNames = new ArrayList<>(exerciseNames);
-        Collections.sort(sortedExerciseNames);
-
-        for (String exerciseName : sortedExerciseNames) {
+        // Preserve exact execution order (LinkedHashSet from ORDER BY id ASC), never alphabetical.
+        for (String exerciseName : exerciseNames) {
             List<WorkoutSessionEntity> matchingSessions = new ArrayList<>();
             for (SetLogEntity setLog : setLogs) {
                 WorkoutSessionEntity session = sessionsById.get(setLog.sessionId);

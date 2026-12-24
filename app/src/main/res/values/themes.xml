@@ -89,4 +89,10 @@
         <item name="android:background">@android:color/transparent</item>
         <item name="backgroundTint">@android:color/transparent</item>
     </style>
+
+    <style name="Theme.GymCore.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_gym_core_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.GymCore</item>
+    </style>
 </resources>

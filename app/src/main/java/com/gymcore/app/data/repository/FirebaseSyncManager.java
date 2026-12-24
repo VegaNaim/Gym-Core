@@ -815,6 +815,46 @@ public final class FirebaseSyncManager {
                 AppDatabase.databaseWriteExecutor.execute(markSynced));
     }
 
+    /**
+     * Permanently deletes every Firestore document belonging to the signed-in user
+     * across all 6 subcollections plus the root user document, pauses continuous sync,
+     * and clears local sync watermarks.
+     */
+    public void deleteAllUserCloudData(@NonNull Consumer<Exception> callback) {
+        syncPaused = true;
+        stopContinuousListeners();
+        CollectionReference[] allCollections = {
+                routines, sessions, setLogs, meals, mealGroups, bodyMeasurements
+        };
+        List<Task<QuerySnapshot>> fetchTasks = new ArrayList<>(allCollections.length);
+        for (CollectionReference col : allCollections) {
+            fetchTasks.add(col.get());
+        }
+        Tasks.whenAllComplete(fetchTasks).addOnCompleteListener(allSnapshotsTask -> {
+            List<Task<Void>> deleteTasks = new ArrayList<>();
+            for (Task<QuerySnapshot> snapTask : fetchTasks) {
+                if (snapTask.isSuccessful() && snapTask.getResult() != null) {
+                    for (DocumentSnapshot doc : snapTask.getResult().getDocuments()) {
+                        deleteTasks.add(doc.getReference().delete());
+                    }
+                }
+            }
+            deleteTasks.add(routines.getParent().delete());
+            Tasks.whenAllComplete(deleteTasks).addOnCompleteListener(deleteAllTask -> {
+                syncPreferences.edit().clear().apply();
+                Exception firstError = null;
+                for (Task<Void> dt : deleteTasks) {
+                    if (!dt.isSuccessful() && dt.getException() != null) {
+                        firstError = dt.getException();
+                        break;
+                    }
+                }
+                final Exception finalError = firstError;
+                mainHandler.post(() -> callback.accept(finalError));
+            });
+        });
+    }
+
     private void finishSync(@Nullable Exception error, boolean allCollectionsSucceeded) {
         if (allCollectionsSucceeded && !syncPreferences.getBoolean(KEY_INITIAL_BACKUP_COMPLETE, false)) {
             syncPreferences.edit().putBoolean(KEY_INITIAL_BACKUP_COMPLETE, true).apply();

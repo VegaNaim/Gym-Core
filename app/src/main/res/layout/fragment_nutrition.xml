@@ -248,29 +248,25 @@
             android:elevation="2dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
-            android:minHeight="48dp"
+            android:minHeight="@dimen/height_primary_action"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
             android:text="@string/nutrition_scan_ai_btn"
             android:textAllCaps="false"
             android:textColor="@color/on_accent_nutrition"
-            android:textSize="14sp"
+            android:textSize="14.5sp"
             android:textStyle="bold"
             app:backgroundTint="@color/accent_nutrition"
-            app:cornerRadius="14dp"
-            app:icon="@drawable/ic_camera_ai"
-            app:iconGravity="textStart"
-            app:iconPadding="8dp"
-            app:iconTint="@color/on_accent_nutrition" />
+            app:cornerRadius="@dimen/radius_button_primary" />
 
         <!-- Resumen diario de calorías y macros -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_card_rounded"
+            android:background="@drawable/bg_hero_card"
             android:elevation="2dp"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="@dimen/hero_card_padding">
 
             <TextView
                 android:layout_width="match_parent"
@@ -318,9 +314,9 @@
 
                         <TextView
                             android:id="@+id/tvDailyProteinPct"
+                            style="@style/TabularValue"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -341,9 +337,9 @@
 
                         <TextView
                             android:id="@+id/tvDailyCarbsPct"
+                            style="@style/TabularValue"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -363,9 +359,9 @@
 
                         <TextView
                             android:id="@+id/tvDailyFatPct"
+                            style="@style/TabularValue"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-medium"
                             android:textColor="@color/text_primary"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -374,6 +370,7 @@
 
             <TextView
                 android:id="@+id/tvCaloriesProgress"
+                style="@style/TabularValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/nutrition_calories"
@@ -392,6 +389,7 @@
 
             <TextView
                 android:id="@+id/tvProteinProgress"
+                style="@style/TabularValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/nutrition_protein"
@@ -410,6 +408,7 @@
 
             <TextView
                 android:id="@+id/tvCarbsProgress"
+                style="@style/TabularValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/nutrition_carbs"
@@ -428,6 +427,7 @@
 
             <TextView
                 android:id="@+id/tvFatProgress"
+                style="@style/TabularValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/nutrition_fat"

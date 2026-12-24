@@ -1,16 +1,10 @@
 package com.gymcore.app.service;
 
-
-import android.media.AudioManager;
 import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Binder;
@@ -20,18 +14,27 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 
-import androidx.core.app.NotificationCompat;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.app.ServiceCompat;
+import androidx.core.content.ContextCompat;
 
 import com.gymcore.app.R;
-import com.gymcore.app.WorkoutActivity;
 import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
 import com.gymcore.app.utils.LocaleHelper;
 
-import java.util.Locale;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArraySet;
 
+/**
+ * Unified ForegroundService powering two independent Live Update notifications:
+ * - {@link ActiveSessionNotificationHelper#NOTIFICATION_ID_WORKOUT}: Active workout chronometer
+ *   while an {@link ActiveWorkoutDraftStore} draft exists (even when minimized or switching tabs).
+ * - {@link ActiveSessionNotificationHelper#NOTIFICATION_ID_REST_TIMER}: Rest timer countdown
+ *   with Pause/Resume, +15 s, Skip, and alarm/vibration upon completion.
+ */
 public class RestTimerService extends Service {
 
     public static final String ACTION_START = "com.gymcore.app.action.REST_TIMER_START";
@@ -40,30 +43,79 @@ public class RestTimerService extends Service {
     public static final String ACTION_RESUME = "com.gymcore.app.action.REST_TIMER_RESUME";
     public static final String ACTION_SKIP = "com.gymcore.app.action.REST_TIMER_SKIP";
     public static final String ACTION_STOP = "com.gymcore.app.action.REST_TIMER_STOP";
+
+    public static final String ACTION_SYNC_WORKOUT = "com.gymcore.app.action.WORKOUT_LIVE_SYNC";
+    public static final String ACTION_WORKOUT_TOGGLE_PAUSE = "com.gymcore.app.action.WORKOUT_LIVE_TOGGLE_PAUSE";
+    public static final String ACTION_CLEAR_ALL = "com.gymcore.app.action.WORKOUT_LIVE_CLEAR_ALL";
+
     public static final String EXTRA_DURATION_MILLIS = "duration_millis";
     public static final String EXTRA_ADJUSTMENT_MILLIS = "adjustment_millis";
     public static final String EXTRA_EXERCISE_NAME = "exercise_name";
 
-    private static final String CHANNEL_TIMER = "rest_timer_countdown";
     private static final String CHANNEL_FINISHED_PREFIX = "rest_timer_finished_";
-    private static final int NOTIFICATION_ID = 4101;
     private static final long MIN_REST_MILLIS = 5_000L;
     private static final long MAX_REST_MILLIS = 600_000L;
     private static final long TICK_INTERVAL_MILLIS = 1_000L;
 
-    private final IBinder binder = new LocalBinder();
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private long remainingMillis;
-    private long totalMillis;
-    private long endElapsedRealtime;
-    private boolean running;
-    private boolean paused;
-    private String exerciseName = "Descanso";
-    private Listener listener;
-    private boolean hasStartedForeground;
-
     public interface Listener {
         void onRestTimerStateChanged(TimerState state);
+    }
+
+    public interface WorkoutDraftListener {
+        void onWorkoutDraftUpdatedFromNotification(
+                @NonNull ActiveWorkoutDraftStore.ActiveWorkoutDraft updatedDraft);
+    }
+
+    private static final Set<WorkoutDraftListener> WORKOUT_DRAFT_LISTENERS =
+            new CopyOnWriteArraySet<>();
+
+    public static void addWorkoutDraftListener(@Nullable WorkoutDraftListener listener) {
+        if (listener != null) {
+            WORKOUT_DRAFT_LISTENERS.add(listener);
+        }
+    }
+
+    public static void removeWorkoutDraftListener(@Nullable WorkoutDraftListener listener) {
+        if (listener != null) {
+            WORKOUT_DRAFT_LISTENERS.remove(listener);
+        }
+    }
+
+    /** Starts or updates the active workout Live Update notification safely (no crash if denied). */
+    public static void syncWorkoutNotification(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        if (ActiveWorkoutDraftStore.load(appCtx) == null) {
+            ActiveSessionNotificationHelper.cancelWorkoutNotification(appCtx);
+            return;
+        }
+        if (!ActiveSessionNotificationHelper.canPostNotifications(appCtx)) {
+            return;
+        }
+        Intent intent = new Intent(appCtx, RestTimerService.class).setAction(ACTION_SYNC_WORKOUT);
+        try {
+            ContextCompat.startForegroundService(appCtx, intent);
+        } catch (IllegalStateException | SecurityException ignored) {
+            // Fall back to direct notify if foreground start is temporarily blocked
+            ActiveSessionNotificationHelper.ensureBaseChannels(appCtx);
+            ActiveWorkoutDraftStore.ActiveWorkoutDraft draft = ActiveWorkoutDraftStore.load(appCtx);
+            if (draft != null) {
+                Notification notif = ActiveSessionNotificationHelper.buildWorkoutNotification(
+                        appCtx, draft, SystemClock.elapsedRealtime(), System.currentTimeMillis());
+                ActiveSessionNotificationHelper.notifyIfAllowed(
+                        appCtx, ActiveSessionNotificationHelper.NOTIFICATION_ID_WORKOUT, notif);
+            }
+        }
+    }
+
+    /** Cancels both active workout and rest timer notifications and stops the service cleanly. */
+    public static void clearAllLiveNotifications(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        ActiveSessionNotificationHelper.cancelAll(appCtx);
+        try {
+            appCtx.startService(new Intent(appCtx, RestTimerService.class).setAction(ACTION_CLEAR_ALL));
+        } catch (IllegalStateException | SecurityException ignored) {
+            // Service not running or background restricted; notifications already canceled above
+        }
     }
 
     public static final class TimerState {
@@ -93,21 +145,29 @@ public class RestTimerService extends Service {
         return Math.max(0L, endElapsedRealtime - nowElapsedRealtime);
     }
 
+    private final IBinder binder = new LocalBinder();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private long remainingMillis;
+    private long totalMillis;
+    private long endElapsedRealtime;
+    private boolean running;
+    private boolean paused;
+    private String exerciseName = "Temporizador";
+    private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
+    private int foregroundNotificationId = 0;
+
     private final Runnable timerTick = new Runnable() {
         @Override
         public void run() {
             if (!running) {
                 return;
             }
-
             remainingMillis = computeRemainingMillis(endElapsedRealtime, SystemClock.elapsedRealtime());
             if (remainingMillis == 0L) {
                 completeTimer();
                 return;
             }
-
             notifyListener();
-            updateOngoingNotification();
             long mod = remainingMillis % TICK_INTERVAL_MILLIS;
             long nextDelay = mod == 0L ? TICK_INTERVAL_MILLIS : mod;
             handler.postDelayed(this, Math.max(100L, nextDelay));
@@ -117,12 +177,15 @@ public class RestTimerService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        createNotificationChannels();
+        ActiveSessionNotificationHelper.ensureBaseChannels(this);
+        ActiveSessionNotificationHelper.ensureFinishedRestChannel(
+                this, getFinishedChannelId(), getFinishedSound(), isVibrationEnabled());
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) {
+            syncWorkoutNotificationInternal();
             return START_NOT_STICKY;
         }
 
@@ -139,7 +202,13 @@ public class RestTimerService extends Service {
         } else if (ACTION_RESUME.equals(action)) {
             resumeTimer();
         } else if (ACTION_SKIP.equals(action) || ACTION_STOP.equals(action)) {
-            stopTimer();
+            stopTimerOnly();
+        } else if (ACTION_SYNC_WORKOUT.equals(action)) {
+            syncWorkoutNotificationInternal();
+        } else if (ACTION_WORKOUT_TOGGLE_PAUSE.equals(action)) {
+            handleWorkoutTogglePauseFromNotification();
+        } else if (ACTION_CLEAR_ALL.equals(action)) {
+            clearAllAndStopSelf();
         }
         return START_NOT_STICKY;
     }
@@ -152,13 +221,28 @@ public class RestTimerService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(timerTick);
-        listener = null;
+        listeners.clear();
         super.onDestroy();
     }
 
+    public void addListener(Listener listener) {
+        if (listener == null) return;
+        listeners.add(listener);
+        listener.onRestTimerStateChanged(getState());
+    }
+
+    public void removeListener(Listener listener) {
+        if (listener == null) return;
+        listeners.remove(listener);
+    }
+
     public void setListener(Listener listener) {
-        this.listener = listener;
-        notifyListener();
+        if (listener == null) return;
+        addListener(listener);
+    }
+
+    public void startTimerDirect(long durationMillis, String exercise) {
+        startTimer(durationMillis, exercise);
     }
 
     public TimerState getState() {
@@ -185,10 +269,9 @@ public class RestTimerService extends Service {
             endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
             handler.removeCallbacks(timerTick);
             handler.post(timerTick);
-        } else {
-            notifyListener();
-            updateOngoingNotification();
         }
+        notifyListener();
+        postRestNotification(false);
     }
 
     private void startTimer(long durationMillis, String exercise) {
@@ -201,7 +284,13 @@ public class RestTimerService extends Service {
         running = true;
         paused = false;
         endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
-        startAsForeground();
+
+        postRestNotification(false);
+        // Keep active workout notification synced alongside rest timer if draft exists
+        if (ActiveWorkoutDraftStore.load(this) != null) {
+            postWorkoutNotification(false);
+        }
+
         handler.removeCallbacks(timerTick);
         notifyListener();
         handler.post(timerTick);
@@ -220,7 +309,7 @@ public class RestTimerService extends Service {
         paused = remainingMillis > 0L;
         handler.removeCallbacks(timerTick);
         notifyListener();
-        updateOngoingNotification();
+        postRestNotification(false);
     }
 
     private void resumeTimer() {
@@ -230,24 +319,27 @@ public class RestTimerService extends Service {
         running = true;
         paused = false;
         endElapsedRealtime = SystemClock.elapsedRealtime() + remainingMillis;
-        startAsForeground();
+        postRestNotification(false);
         handler.removeCallbacks(timerTick);
         handler.post(timerTick);
         notifyListener();
     }
 
-    private void stopTimer() {
+    private void stopTimerOnly() {
         handler.removeCallbacks(timerTick);
         running = false;
         paused = false;
         remainingMillis = 0L;
         notifyListener();
-        if (hasStartedForeground) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-            hasStartedForeground = false;
+
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft = ActiveWorkoutDraftStore.load(this);
+        if (draft != null) {
+            // Promote workout notification to foreground before cancelling rest timer notification
+            postWorkoutNotification(true);
+            ActiveSessionNotificationHelper.cancelRestNotification(this);
+        } else {
+            stopForegroundAndSelf();
         }
-        getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
-        stopSelf();
     }
 
     private void completeTimer() {
@@ -256,140 +348,131 @@ public class RestTimerService extends Service {
         paused = false;
         remainingMillis = 0L;
         notifyListener();
-        if (hasStartedForeground) {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-            hasStartedForeground = false;
-        }
-        NotificationManager notificationManager = getSystemService(NotificationManager.class);
+
         String finishedChannel = getFinishedChannelId();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            createFinishedChannel(notificationManager, finishedChannel);
+        ActiveSessionNotificationHelper.ensureFinishedRestChannel(
+                this, finishedChannel, getFinishedSound(), isVibrationEnabled());
+        Notification finishedNotification = ActiveSessionNotificationHelper.buildRestTimerNotification(
+                this, finishedChannel, exerciseName, 0L, false, true,
+                getFinishedSound(), isVibrationEnabled());
+
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft = ActiveWorkoutDraftStore.load(this);
+        if (draft != null) {
+            // Keep workout notification alive in foreground and post finished alarm independently
+            postWorkoutNotification(true);
+            ActiveSessionNotificationHelper.notifyIfAllowed(
+                    this, ActiveSessionNotificationHelper.NOTIFICATION_ID_REST_TIMER, finishedNotification);
+        } else {
+            if (foregroundNotificationId != 0) {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH);
+                foregroundNotificationId = 0;
+            }
+            ActiveSessionNotificationHelper.notifyIfAllowed(
+                    this, ActiveSessionNotificationHelper.NOTIFICATION_ID_REST_TIMER, finishedNotification);
+            stopSelf();
         }
-        notificationManager.notify(NOTIFICATION_ID, buildNotification(finishedChannel, true));
+    }
+
+    private void syncWorkoutNotificationInternal() {
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft = ActiveWorkoutDraftStore.load(this);
+        if (draft == null) {
+            ActiveSessionNotificationHelper.cancelWorkoutNotification(this);
+            if (!running && !paused) {
+                stopForegroundAndSelf();
+            }
+            return;
+        }
+        postWorkoutNotification(foregroundNotificationId == 0
+                || foregroundNotificationId == ActiveSessionNotificationHelper.NOTIFICATION_ID_WORKOUT);
+    }
+
+    private void handleWorkoutTogglePauseFromNotification() {
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft rawDraft = ActiveWorkoutDraftStore.load(this);
+        if (rawDraft == null) {
+            ActiveSessionNotificationHelper.cancelWorkoutNotification(this);
+            if (!running && !paused) {
+                stopForegroundAndSelf();
+            }
+            return;
+        }
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft updated =
+                ActiveSessionNotificationHelper.toggleDraftPause(
+                        rawDraft, SystemClock.elapsedRealtime(), System.currentTimeMillis());
+        ActiveWorkoutDraftStore.saveImmediate(this, updated);
+        postWorkoutNotification(foregroundNotificationId == 0
+                || foregroundNotificationId == ActiveSessionNotificationHelper.NOTIFICATION_ID_WORKOUT);
+
+        handler.post(() -> {
+            for (WorkoutDraftListener listener : WORKOUT_DRAFT_LISTENERS) {
+                listener.onWorkoutDraftUpdatedFromNotification(updated);
+            }
+        });
+    }
+
+    private void clearAllAndStopSelf() {
+        handler.removeCallbacks(timerTick);
+        running = false;
+        paused = false;
+        remainingMillis = 0L;
+        notifyListener();
+        stopForegroundAndSelf();
+    }
+
+    private void stopForegroundAndSelf() {
+        if (foregroundNotificationId != 0) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            foregroundNotificationId = 0;
+        }
+        ActiveSessionNotificationHelper.cancelAll(this);
         stopSelf();
     }
 
-    private void startAsForeground() {
-        Notification notification = buildNotification(CHANNEL_TIMER, false);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            );
+    private void postWorkoutNotification(boolean promoteToForeground) {
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft draft = ActiveWorkoutDraftStore.load(this);
+        if (draft == null) {
+            return;
+        }
+        Notification notif = ActiveSessionNotificationHelper.buildWorkoutNotification(
+                this, draft, SystemClock.elapsedRealtime(), System.currentTimeMillis());
+        if (promoteToForeground) {
+            startAsForeground(ActiveSessionNotificationHelper.NOTIFICATION_ID_WORKOUT, notif);
         } else {
-            startForeground(NOTIFICATION_ID, notification);
+            ActiveSessionNotificationHelper.notifyIfAllowed(
+                    this, ActiveSessionNotificationHelper.NOTIFICATION_ID_WORKOUT, notif);
         }
-        hasStartedForeground = true;
     }
 
-    private void updateOngoingNotification() {
-        if (!hasStartedForeground) {
-            return;
+    private void postRestNotification(boolean finished) {
+        String channelId = finished
+                ? getFinishedChannelId()
+                : ActiveSessionNotificationHelper.CHANNEL_REST_LIVE;
+        Notification notif = ActiveSessionNotificationHelper.buildRestTimerNotification(
+                this, channelId, exerciseName, remainingMillis, paused, finished,
+                getFinishedSound(), isVibrationEnabled());
+        if (!finished && (foregroundNotificationId == 0
+                || foregroundNotificationId == ActiveSessionNotificationHelper.NOTIFICATION_ID_REST_TIMER)) {
+            startAsForeground(ActiveSessionNotificationHelper.NOTIFICATION_ID_REST_TIMER, notif);
+        } else {
+            ActiveSessionNotificationHelper.notifyIfAllowed(
+                    this, ActiveSessionNotificationHelper.NOTIFICATION_ID_REST_TIMER, notif);
         }
-        getSystemService(NotificationManager.class).notify(
-                NOTIFICATION_ID,
-                buildNotification(CHANNEL_TIMER, false)
-        );
     }
 
-    private Notification buildNotification(String channelId, boolean finished) {
-        Context loc = LocaleHelper.localizedContext(this);
-        Intent activityIntent = new Intent(this, WorkoutActivity.class)
-                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        ActiveWorkoutDraftStore.ActiveWorkoutDraft activeDraft = ActiveWorkoutDraftStore.load(this);
-        if (activeDraft != null) {
-            activityIntent.putExtra(WorkoutActivity.EXTRA_SESSION_ID, activeDraft.sessionId);
-        }
-        PendingIntent contentIntent = PendingIntent.getActivity(
-                this, 0, activityIntent, pendingIntentFlags());
-
-        String content = finished
-                ? exerciseName + " - 00:00"
-                : exerciseName + " - " + formatTime(remainingMillis)
-                + (paused ? loc.getString(R.string.notif_rest_paused_suffix) : "");
-
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(loc.getString(finished
-                        ? R.string.notif_rest_title_finished : R.string.notif_rest_title_running))
-                .setContentText(content)
-                .setContentIntent(contentIntent)
-                .setCategory(finished
-                        ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_STOPWATCH)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setOnlyAlertOnce(!finished)
-                .setOngoing(!finished)
-                .setAutoCancel(finished);
-
-        if (!finished) {
-            builder.addAction(android.R.drawable.ic_media_rew, "-15s",
-                    serviceAction(ACTION_ADJUST, -15_000L, 1));
-            builder.addAction(android.R.drawable.ic_input_add, "+15s",
-                    serviceAction(ACTION_ADJUST, 15_000L, 2));
-            builder.addAction(android.R.drawable.ic_media_next,
-                    loc.getString(R.string.notif_rest_action_skip),
-                    serviceAction(ACTION_SKIP, 0L, 3));
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            Uri sound = getFinishedSound();
-            if (sound != null) {
-                builder.setSound(sound, AudioManager.STREAM_ALARM);
+    private void startAsForeground(int notificationId, @NonNull Notification notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                        notificationId,
+                        notification,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                );
+            } else {
+                startForeground(notificationId, notification);
             }
-            if (isVibrationEnabled()) {
-                builder.setVibrate(new long[]{0L, 500L, 250L, 500L});
-            }
+            foregroundNotificationId = notificationId;
+        } catch (IllegalStateException | SecurityException ignored) {
+            ActiveSessionNotificationHelper.notifyIfAllowed(this, notificationId, notification);
         }
-        return builder.build();
-    }
-
-    private PendingIntent serviceAction(String action, long adjustmentMillis, int requestCode) {
-        Intent intent = new Intent(this, RestTimerService.class).setAction(action);
-        if (ACTION_ADJUST.equals(action)) {
-            intent.putExtra(EXTRA_ADJUSTMENT_MILLIS, adjustmentMillis);
-        }
-        return PendingIntent.getService(this, requestCode, intent, pendingIntentFlags());
-    }
-
-    private int pendingIntentFlags() {
-        return PendingIntent.FLAG_UPDATE_CURRENT
-                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-    }
-
-    private void createNotificationChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-
-        Context loc = LocaleHelper.localizedContext(this);
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        NotificationChannel timerChannel = new NotificationChannel(
-                CHANNEL_TIMER, loc.getString(R.string.notif_rest_title_running),
-                NotificationManager.IMPORTANCE_LOW);
-        timerChannel.setDescription(loc.getString(R.string.notif_channel_timer_desc));
-        timerChannel.enableVibration(false);
-        timerChannel.setSound(null, null);
-        manager.createNotificationChannel(timerChannel);
-
-        createFinishedChannel(manager, getFinishedChannelId());
-    }
-
-    private void createFinishedChannel(NotificationManager manager, String channelId) {
-        Context loc = LocaleHelper.localizedContext(this);
-        NotificationChannel finishedChannel = new NotificationChannel(
-                channelId, loc.getString(R.string.notif_rest_title_finished),
-                NotificationManager.IMPORTANCE_HIGH);
-        finishedChannel.setDescription(loc.getString(R.string.notif_channel_finished_desc));
-        boolean vibrate = isVibrationEnabled();
-        finishedChannel.enableVibration(vibrate);
-        if (vibrate) {
-            finishedChannel.setVibrationPattern(new long[]{0L, 500L, 250L, 500L});
-        }
-        Uri sound = getFinishedSound();
-        finishedChannel.setSound(sound, sound == null ? null : new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build());
-        manager.createNotificationChannel(finishedChannel);
     }
 
     private String getFinishedChannelId() {
@@ -422,17 +505,13 @@ public class RestTimerService extends Service {
     }
 
     private void notifyListener() {
-        if (listener != null) {
-            listener.onRestTimerStateChanged(getState());
+        TimerState state = getState();
+        for (Listener l : listeners) {
+            l.onRestTimerStateChanged(state);
         }
     }
 
     private long clamp(long millis) {
         return Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, millis));
-    }
-
-    private String formatTime(long millis) {
-        long totalSeconds = Math.max(0L, (millis + 999L) / 1000L);
-        return String.format(Locale.US, "%02d:%02d", totalSeconds / 60L, totalSeconds % 60L);
     }
 }

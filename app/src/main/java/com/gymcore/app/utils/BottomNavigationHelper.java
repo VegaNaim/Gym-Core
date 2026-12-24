@@ -37,25 +37,25 @@ public final class BottomNavigationHelper {
             R.drawable.ic_nav_workout,
             R.drawable.ic_nav_nutrition,
             R.drawable.ic_nav_analytics,
-            R.drawable.ic_nav_pro
+            R.drawable.ic_account
     };
 
     private static final int[] LIGHT_ACTIVE_COLORS = {
-            0xFF2563EB, // Entrenar (Azul)
-            0xFF059669, // Nutrición (Verde)
-            0xFF7C3AED, // Análisis (Morado)
-            0xFFD97706  // Pro (Dorado)
+            0xFF0070F3, // Entrenar (Azul vívido)
+            0xFF00B86B, // Nutrición (Verde vívido)
+            0xFF7C2AE8, // Análisis (Morado vívido)
+            0xFFE6A800  // Pro (Dorado vívido)
     };
 
     private static final int[] DARK_ACTIVE_COLORS = {
-            0xFF38BDF8, // Entrenar (Azul)
-            0xFF34D399, // Nutrición (Verde)
-            0xFFA78BFA, // Análisis (Morado)
-            0xFFFBBF24  // Pro (Dorado)
+            0xFF00B4FF, // Entrenar (Azul neón)
+            0xFF00F59B, // Nutrición (Verde neón)
+            0xFFB55CFF, // Análisis (Morado neón)
+            0xFFFFD600  // Pro (Amarillo/Dorado neón)
     };
 
-    private static final int LIGHT_INACTIVE_COLOR = 0xFF71717A;
-    private static final int DARK_INACTIVE_COLOR = 0xFF71717A;
+    private static final int LIGHT_INACTIVE_COLOR = 0xFF52525B;
+    private static final int DARK_INACTIVE_COLOR = 0xFF8E8E9E;
     private static final int PILL_ALPHA_14_PERCENT = 36; // ~14% de 255
 
     private BottomNavigationHelper() {}

@@ -41,6 +41,59 @@ public final class MuscleVolumeCalculator {
     private MuscleVolumeCalculator() {
     }
 
+    public enum RadarCategory {
+        BACK,
+        CHEST,
+        CORE,
+        SHOULDERS,
+        ARMS,
+        LEGS;
+
+        @NonNull
+        public static RadarCategory fromMuscleGroup(@NonNull MuscleGroup group) {
+            switch (group) {
+                case UPPER_BACK_LATS:
+                case LOWER_BACK:
+                    return BACK;
+                case CHEST:
+                    return CHEST;
+                case ABS_CORE:
+                    return CORE;
+                case FRONT_DELTS:
+                case SIDE_DELTS:
+                case REAR_DELTS:
+                    return SHOULDERS;
+                case BICEPS:
+                case TRICEPS:
+                case FOREARMS:
+                    return ARMS;
+                case QUADS:
+                case HAMSTRINGS:
+                case GLUTES:
+                case CALVES:
+                case ADDUCTORS:
+                default:
+                    return LEGS;
+            }
+        }
+    }
+
+    public static final class RadarComparison {
+        @NonNull
+        public final Map<RadarCategory, Double> currentValues;
+        @NonNull
+        public final Map<RadarCategory, Double> previousValues;
+        public final double maxValue;
+
+        public RadarComparison(@NonNull Map<RadarCategory, Double> currentValues,
+                               @NonNull Map<RadarCategory, Double> previousValues,
+                               double maxValue) {
+            this.currentValues = Collections.unmodifiableMap(currentValues);
+            this.previousValues = Collections.unmodifiableMap(previousValues);
+            this.maxValue = maxValue;
+        }
+    }
+
     public enum TimeRange {
         DAYS_7(7),
         DAYS_30(30),
@@ -189,6 +242,74 @@ public final class MuscleVolumeCalculator {
         double secondaryEffectiveSets;
         final Map<String, MutableExerciseAcc> byExercise = new LinkedHashMap<>();
         final Map<Long, MutableSessionAcc> bySession = new HashMap<>();
+    }
+
+    @NonNull
+    public static RadarComparison computeRadarComparison(
+            @Nullable List<WorkoutSessionEntity> sessions,
+            @Nullable List<SetLogEntity> sets,
+            @Nullable List<ExerciseGuide> catalog,
+            @Nullable Map<String, CustomExerciseMuscleStore.MuscleAssignment> customMap,
+            @NonNull TimeRange range,
+            long nowEpochMillis) {
+        Map<RadarCategory, Double> current = new EnumMap<>(RadarCategory.class);
+        Map<RadarCategory, Double> previous = new EnumMap<>(RadarCategory.class);
+        for (RadarCategory cat : RadarCategory.values()) {
+            current.put(cat, 0.0);
+            previous.put(cat, 0.0);
+        }
+        if (sessions == null || sets == null || sessions.isEmpty() || sets.isEmpty()) {
+            return new RadarComparison(current, previous, 0.0);
+        }
+
+        long currentCutoff = range.cutoffEpochMillis(nowEpochMillis);
+        long prevStart = range.days > 0 ? currentCutoff - (range.days * DAY_MILLIS) : Long.MIN_VALUE;
+
+        Map<Long, Integer> sessionBucket = new HashMap<>();
+        for (WorkoutSessionEntity session : sessions) {
+            if (session == null || session.isDeleted) continue;
+            long ts = sessionTimestamp(session);
+            if (ts >= currentCutoff && ts <= nowEpochMillis) {
+                sessionBucket.put(session.id, 1); // current
+            } else if (range.days > 0 && ts >= prevStart && ts < currentCutoff) {
+                sessionBucket.put(session.id, 0); // previous
+            }
+        }
+
+        Map<String, ExerciseMuscleResolver.ResolvedMuscles> cache = new HashMap<>();
+        for (SetLogEntity set : sets) {
+            if (set == null || set.isDeleted || !set.isCompleted) continue;
+            if (SetType.fromValue(set.setType) == SetType.WARMUP) continue;
+            Integer bucket = sessionBucket.get(set.sessionId);
+            if (bucket == null) continue;
+            String rawName = set.exerciseName == null ? "" : set.exerciseName.trim();
+            if (rawName.isEmpty()) continue;
+
+            String normKey = ExerciseCatalogMatcher.normalize(rawName);
+            ExerciseMuscleResolver.ResolvedMuscles resolved;
+            if (cache.containsKey(normKey)) {
+                resolved = cache.get(normKey);
+            } else {
+                resolved = ExerciseMuscleResolver.resolve(rawName, catalog, customMap);
+                cache.put(normKey, resolved);
+            }
+            if (resolved == null) continue;
+
+            Map<RadarCategory, Double> target = (bucket == 1) ? current : previous;
+            RadarCategory primaryCat = RadarCategory.fromMuscleGroup(resolved.primary);
+            target.put(primaryCat, target.get(primaryCat) + PRIMARY_WEIGHT);
+            for (MuscleGroup sec : resolved.secondary) {
+                if (sec == resolved.primary) continue;
+                RadarCategory secCat = RadarCategory.fromMuscleGroup(sec);
+                target.put(secCat, target.get(secCat) + SECONDARY_WEIGHT);
+            }
+        }
+
+        double maxVal = 0.0;
+        for (RadarCategory cat : RadarCategory.values()) {
+            maxVal = Math.max(maxVal, Math.max(current.get(cat), previous.get(cat)));
+        }
+        return new RadarComparison(current, previous, maxVal);
     }
 
     @NonNull

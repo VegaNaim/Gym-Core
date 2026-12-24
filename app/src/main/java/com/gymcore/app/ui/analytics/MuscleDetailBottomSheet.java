@@ -1,40 +1,31 @@
 package com.gymcore.app.ui.analytics;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.MutableLiveData;
 
 import com.github.mikephil.charting.animation.Easing;
 import com.github.mikephil.charting.charts.LineChart;
 import com.github.mikephil.charting.components.Legend;
 import com.github.mikephil.charting.components.XAxis;
+import com.github.mikephil.charting.components.YAxis;
 import com.github.mikephil.charting.data.Entry;
 import com.github.mikephil.charting.data.LineData;
 import com.github.mikephil.charting.data.LineDataSet;
 import com.github.mikephil.charting.formatter.ValueFormatter;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
-import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
 import com.gymcore.app.models.MuscleGroup;
 import com.gymcore.app.util.MuscleVolumeCalculator;
 import com.gymcore.app.utils.DialogInsetsHelper;
-import com.gymcore.app.utils.HapticFeedbackHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -49,9 +40,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Interactive drill-down sheet shown when tapping any muscle on {@link com.gymcore.app.ui.view.BodyMuscleMapView}
- * or tapping a muscle bar in the effective-sets chart. Displays effective sets breakdown,
- * session-by-session progression chart, and exercises contributing to that muscle group.
+ * Interactive drill-down sheet shown when tapping any muscle on BodyMuscleMapView
+ * or tapping a muscle bar in the effective-sets list. Hosted in Jetpack Compose
+ * with MPAndroidChart LineChart embedded via AndroidView.
  */
 public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
 
@@ -59,6 +50,8 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
     private static final String ARG_RANGE_LABEL = "arg_range_label";
     private static final String ARG_WEIGHT_UNIT = "arg_weight_unit";
     private static final String ARG_BREAKDOWN_JSON = "arg_breakdown_json";
+
+    private final MutableLiveData<MuscleDetailUiState> uiStateLiveData = new MutableLiveData<>();
 
     public static MuscleDetailBottomSheet newInstance(@NonNull MuscleGroup muscleGroup,
                                                       @NonNull String rangeLabel,
@@ -83,98 +76,67 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.bottom_sheet_muscle_detail, container, false);
-    }
-
-    @Override
-    public void onStart() {
-        super.onStart();
-        View root = getView();
-        View inner = root != null ? root.findViewById(R.id.layoutMuscleDetailInner) : null;
-        DialogInsetsHelper.configureBottomSheet(getDialog(), inner);
-    }
-
-    @Override
-    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
         Context context = requireContext();
-
         Bundle args = getArguments();
         MuscleGroup group = MuscleGroup.fromKey(args != null ? args.getString(ARG_MUSCLE_KEY) : null);
         if (group == null) {
             group = MuscleGroup.CHEST;
         }
         String rangeLabel = args != null ? args.getString(ARG_RANGE_LABEL, "") : "";
-        String weightUnit = args != null ? args.getString(ARG_WEIGHT_UNIT, UnitConverter.UNIT_KG) : UnitConverter.UNIT_KG;
+        String weightUnit = args != null
+                ? args.getString(ARG_WEIGHT_UNIT, UnitConverter.UNIT_KG) : UnitConverter.UNIT_KG;
         MuscleVolumeCalculator.MuscleBreakdown breakdown = deserializeBreakdown(
                 group, args != null ? args.getString(ARG_BREAKDOWN_JSON) : null);
 
-        TextView tvTitle = view.findViewById(R.id.tvMuscleDetailTitle);
-        TextView tvPeriod = view.findViewById(R.id.tvMuscleDetailPeriod);
-        LinearLayout layoutSummary = view.findViewById(R.id.layoutMuscleDetailSummary);
-        TextView tvEmpty = view.findViewById(R.id.tvMuscleDetailEmpty);
-        TextView tvChartTitle = view.findViewById(R.id.tvMuscleDetailChartTitle);
-        LineChart chartEvolution = view.findViewById(R.id.chartMuscleEvolution);
-        TextView tvChartHint = view.findViewById(R.id.tvMuscleDetailChartHint);
-        TextView tvExercisesHeader = view.findViewById(R.id.tvMuscleDetailExercisesHeader);
-        LinearLayout layoutExercises = view.findViewById(R.id.layoutMuscleDetailExercises);
-        MaterialButton btnClose = view.findViewById(R.id.btnCloseMuscleDetail);
-
-        tvTitle.setText(group.labelRes);
-        tvPeriod.setText(getString(R.string.muscle_detail_period_subtitle, rangeLabel));
-
-        // Summary KPI strip: Total effective, Primary, Secondary
-        layoutSummary.removeAllViews();
-        layoutSummary.addView(createKpiBox(context,
-                getString(R.string.muscle_detail_kpi_total),
-                formatEffectiveSets(breakdown.totalEffectiveSets),
-                R.color.accent_analytics, true));
-        layoutSummary.addView(createKpiBox(context,
-                getString(R.string.muscle_detail_kpi_primary),
-                formatEffectiveSets(breakdown.primaryEffectiveSets),
-                R.color.text_primary, true));
-        layoutSummary.addView(createKpiBox(context,
-                getString(R.string.muscle_detail_kpi_secondary),
-                formatEffectiveSets(breakdown.secondaryEffectiveSets),
-                R.color.text_secondary, false));
-
-        if (breakdown.totalEffectiveSets <= 0.0) {
-            tvEmpty.setVisibility(View.VISIBLE);
-            tvChartTitle.setVisibility(View.GONE);
-            chartEvolution.setVisibility(View.GONE);
-            tvChartHint.setVisibility(View.GONE);
-            tvExercisesHeader.setVisibility(View.GONE);
-        } else {
-            tvEmpty.setVisibility(View.GONE);
-            renderEvolutionChart(context, chartEvolution, tvChartTitle, tvChartHint,
-                    breakdown.history, weightUnit);
-            renderExerciseList(context, layoutExercises, tvExercisesHeader,
-                    breakdown.exercises, weightUnit);
+        String unitSuffix = UnitConverter.UNIT_LB.equals(weightUnit) ? "lb" : "kg";
+        List<MuscleExerciseItemUi> exerciseItems = new ArrayList<>(breakdown.exercises.size());
+        for (MuscleVolumeCalculator.ExerciseContribution ex : breakdown.exercises) {
+            String meta = getString(R.string.muscle_detail_exercise_meta,
+                    formatEffectiveSets(ex.effectiveSets),
+                    ex.workingSets);
+            if (ex.bestEst1RmKg > 0.0) {
+                double maxW = UnitConverter.fromStorageKg(ex.bestWeightKg, weightUnit);
+                double bestRm = UnitConverter.fromStorageKg(ex.bestEst1RmKg, weightUnit);
+                meta += "  ·  " + getString(R.string.muscle_detail_exercise_strength,
+                        String.format(Locale.US, "%.1f %s", maxW, unitSuffix),
+                        String.format(Locale.US, "%.1f %s", bestRm, unitSuffix));
+            }
+            exerciseItems.add(new MuscleExerciseItemUi(ex.exerciseName, ex.isPrimary, meta));
         }
 
-        UiHelper.attachPressAnimation(btnClose);
-        btnClose.setOnClickListener(v -> {
-            UiHelper.vibrateClick(context);
-            dismiss();
-        });
-        HapticFeedbackHelper.enableGlobalTouchHaptics(view);
+        uiStateLiveData.setValue(new MuscleDetailUiState(
+                getString(group.labelRes),
+                getString(R.string.muscle_detail_period_subtitle, rangeLabel),
+                formatEffectiveSets(breakdown.totalEffectiveSets),
+                formatEffectiveSets(breakdown.primaryEffectiveSets),
+                formatEffectiveSets(breakdown.secondaryEffectiveSets),
+                breakdown.totalEffectiveSets > 0.0,
+                breakdown.history.size() >= 2,
+                exerciseItems
+        ));
+
+        return MuscleDetailComposeHost.createComposeView(
+                context,
+                uiStateLiveData,
+                ctx -> createConfiguredEvolutionChart(ctx, breakdown.history, weightUnit),
+                () -> {
+                    UiHelper.vibrateClick(requireContext());
+                    dismiss();
+                }
+        );
     }
 
-    private void renderEvolutionChart(@NonNull Context context,
-                                      @NonNull LineChart chart,
-                                      @NonNull TextView tvChartTitle,
-                                      @NonNull TextView tvChartHint,
-                                      @NonNull List<MuscleVolumeCalculator.MuscleSessionPoint> history,
-                                      @NonNull String weightUnit) {
-        tvChartTitle.setVisibility(View.VISIBLE);
-        if (history.size() < 2) {
-            chart.setVisibility(View.GONE);
-            tvChartHint.setVisibility(View.VISIBLE);
-            return;
-        }
-        chart.setVisibility(View.VISIBLE);
-        tvChartHint.setVisibility(View.GONE);
+    @Override
+    public void onStart() {
+        super.onStart();
+        DialogInsetsHelper.configureBottomSheet(getDialog(), getView());
+    }
 
+    private LineChart createConfiguredEvolutionChart(
+            @NonNull Context context,
+            @NonNull List<MuscleVolumeCalculator.MuscleSessionPoint> history,
+            @NonNull String weightUnit) {
+        LineChart chart = new LineChart(context);
         int labelColor = ContextCompat.getColor(context, R.color.text_secondary);
         chart.setDescription(null);
         chart.setDrawGridBackground(false);
@@ -245,7 +207,6 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
         setsDs.setDrawValues(false);
 
         if (hasStrength && strengthEntries.size() >= 2) {
-            // Show best 1RM on right axis so scale stays readable alongside effective sets
             chart.getAxisRight().setEnabled(true);
             chart.getAxisRight().setTextColor(ContextCompat.getColor(context, R.color.positive_gain));
             chart.getAxisRight().setTextSize(10f);
@@ -254,7 +215,7 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
             int strengthColor = ContextCompat.getColor(context, R.color.positive_gain);
             LineDataSet rmDs = new LineDataSet(strengthEntries,
                     getString(R.string.muscle_detail_legend_1rm, unitSuffix));
-            rmDs.setAxisDependency(com.github.mikephil.charting.components.YAxis.AxisDependency.RIGHT);
+            rmDs.setAxisDependency(YAxis.AxisDependency.RIGHT);
             rmDs.setColor(strengthColor);
             rmDs.setLineWidth(2.0f);
             rmDs.enableDashedLine(8f, 5f, 0f);
@@ -270,111 +231,7 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
 
         chart.animateX(450, Easing.EaseInOutCubic);
         chart.invalidate();
-    }
-
-    private void renderExerciseList(@NonNull Context context,
-                                    @NonNull LinearLayout container,
-                                    @NonNull TextView header,
-                                    @NonNull List<MuscleVolumeCalculator.ExerciseContribution> exercises,
-                                    @NonNull String weightUnit) {
-        container.removeAllViews();
-        if (exercises.isEmpty()) {
-            header.setVisibility(View.GONE);
-            return;
-        }
-        header.setVisibility(View.VISIBLE);
-        String unitSuffix = UnitConverter.UNIT_LB.equals(weightUnit) ? "lb" : "kg";
-
-        for (MuscleVolumeCalculator.ExerciseContribution ex : exercises) {
-            LinearLayout card = new LinearLayout(context);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-            card.setPadding(dp(14), dp(12), dp(14), dp(12));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, 0, 0, dp(8));
-            card.setLayoutParams(lp);
-
-            LinearLayout top = new LinearLayout(context);
-            top.setOrientation(LinearLayout.HORIZONTAL);
-            top.setGravity(Gravity.CENTER_VERTICAL);
-
-            TextView tvName = new TextView(context);
-            tvName.setText(ex.exerciseName);
-            tvName.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-            tvName.setTextSize(14f);
-            tvName.setTypeface(tvName.getTypeface(), Typeface.BOLD);
-            tvName.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView tvRole = new TextView(context);
-            tvRole.setText(ex.isPrimary
-                    ? R.string.muscle_detail_role_primary
-                    : R.string.muscle_detail_role_secondary);
-            tvRole.setTextColor(ContextCompat.getColor(context,
-                    ex.isPrimary ? R.color.accent_analytics : R.color.text_muted));
-            tvRole.setTextSize(11.5f);
-            tvRole.setTypeface(tvRole.getTypeface(), Typeface.BOLD);
-
-            top.addView(tvName);
-            top.addView(tvRole);
-            card.addView(top);
-
-            String meta = getString(R.string.muscle_detail_exercise_meta,
-                    formatEffectiveSets(ex.effectiveSets),
-                    ex.workingSets);
-            if (ex.bestEst1RmKg > 0.0) {
-                double maxW = UnitConverter.fromStorageKg(ex.bestWeightKg, weightUnit);
-                double bestRm = UnitConverter.fromStorageKg(ex.bestEst1RmKg, weightUnit);
-                meta += "  ·  " + getString(R.string.muscle_detail_exercise_strength,
-                        String.format(Locale.US, "%.1f %s", maxW, unitSuffix),
-                        String.format(Locale.US, "%.1f %s", bestRm, unitSuffix));
-            }
-            TextView tvMeta = new TextView(context);
-            tvMeta.setText(meta);
-            tvMeta.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
-            tvMeta.setTextSize(12.5f);
-            tvMeta.setLineSpacing(0f, 1.15f);
-            tvMeta.setPadding(0, dp(4), 0, 0);
-            card.addView(tvMeta);
-
-            container.addView(card);
-        }
-    }
-
-    private LinearLayout createKpiBox(@NonNull Context context, @NonNull String label,
-                                      @NonNull String value, int valueColorRes, boolean addEndMargin) {
-        LinearLayout box = new LinearLayout(context);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-        box.setPadding(dp(8), dp(10), dp(8), dp(10));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (addEndMargin) {
-            lp.setMargins(0, 0, dp(6), 0);
-        }
-        box.setLayoutParams(lp);
-
-        TextView tvLbl = new TextView(context);
-        tvLbl.setText(label);
-        tvLbl.setGravity(Gravity.CENTER);
-        tvLbl.setMaxLines(1);
-        tvLbl.setTextSize(11f);
-        tvLbl.setTextColor(ContextCompat.getColor(context, R.color.text_muted));
-
-        TextView tvVal = new TextView(context);
-        tvVal.setText(value);
-        tvVal.setGravity(Gravity.CENTER);
-        tvVal.setMaxLines(1);
-        tvVal.setTextSize(15f);
-        tvVal.setTypeface(tvVal.getTypeface(), Typeface.BOLD);
-        tvVal.setTextColor(ContextCompat.getColor(context, valueColorRes));
-        tvVal.setPadding(0, dp(2), 0, 0);
-
-        box.addView(tvLbl);
-        box.addView(tvVal);
-        return box;
+        return chart;
     }
 
     @NonNull
@@ -470,9 +327,5 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
         }
         return new MuscleVolumeCalculator.MuscleBreakdown(
                 group, total, primary, secondary, exercises, history);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

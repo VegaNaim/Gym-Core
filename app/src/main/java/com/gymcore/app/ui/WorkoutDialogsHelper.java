@@ -75,6 +75,135 @@ public final class WorkoutDialogsHelper {
                 .show();
     }
 
+    public static void showSessionElapsedTimePickerDialog(@NonNull Activity activity,
+                                                           long initialElapsedSeconds,
+                                                           @NonNull Consumer<Long> onPicked) {
+        long clamped = Math.max(0L, Math.min(24L * 3600L - 1L, initialElapsedSeconds));
+        int initHours = (int) (clamped / 3600L);
+        int initMins = (int) ((clamped % 3600L) / 60L);
+        int initSecs = (int) (clamped % 60L);
+
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 20), dp(activity, 8));
+
+        LinearLayout pickersRow = new LinearLayout(activity);
+        pickersRow.setOrientation(LinearLayout.HORIZONTAL);
+        pickersRow.setGravity(Gravity.CENTER);
+
+        NumberPicker npHours = new NumberPicker(activity);
+        npHours.setMinValue(0);
+        npHours.setMaxValue(23);
+        npHours.setValue(initHours);
+        npHours.setFormatter(val -> String.format(Locale.US, "%02d", val));
+        npHours.setWrapSelectorWheel(false);
+
+        NumberPicker npMins = new NumberPicker(activity);
+        npMins.setMinValue(0);
+        npMins.setMaxValue(59);
+        npMins.setValue(initMins);
+        npMins.setFormatter(val -> String.format(Locale.US, "%02d", val));
+        npMins.setWrapSelectorWheel(true);
+
+        NumberPicker npSecs = new NumberPicker(activity);
+        npSecs.setMinValue(0);
+        npSecs.setMaxValue(59);
+        npSecs.setValue(initSecs);
+        npSecs.setFormatter(val -> String.format(Locale.US, "%02d", val));
+        npSecs.setWrapSelectorWheel(true);
+
+        pickersRow.addView(buildPickerColumn(activity,
+                activity.getString(R.string.workout_timer_picker_hours), npHours));
+        pickersRow.addView(buildPickerColon(activity));
+        pickersRow.addView(buildPickerColumn(activity,
+                activity.getString(R.string.workout_rest_picker_minutes), npMins));
+        pickersRow.addView(buildPickerColon(activity));
+        pickersRow.addView(buildPickerColumn(activity,
+                activity.getString(R.string.workout_rest_picker_seconds), npSecs));
+        root.addView(pickersRow);
+
+        // Quick adjustment shortcuts (-15, -5, +5, +15, +30) updating the wheels live
+        LinearLayout shortcutsRow = new LinearLayout(activity);
+        shortcutsRow.setOrientation(LinearLayout.HORIZONTAL);
+        shortcutsRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams shortcutsParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shortcutsParams.setMargins(0, dp(activity, 12), 0, 0);
+        shortcutsRow.setLayoutParams(shortcutsParams);
+
+        for (int deltaSec : new int[]{-15, -5, 5, 15, 30}) {
+            MaterialButton chip = new MaterialButton(activity);
+            chip.setAllCaps(false);
+            chip.setText(deltaSec > 0 ? "+" + deltaSec : String.valueOf(deltaSec));
+            chip.setTextSize(12f);
+            chip.setSingleLine(true);
+            chip.setInsetTop(0);
+            chip.setInsetBottom(0);
+            chip.setMinWidth(0);
+            chip.setMinHeight(0);
+            chip.setPadding(dp(activity, 4), 0, dp(activity, 4), 0);
+            chip.setCornerRadius(dp(activity, 10));
+            chip.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
+            chip.setTextColor(ContextCompat.getColor(activity, R.color.btn_secondary_text));
+            chip.setStrokeColorResource(R.color.btn_secondary_stroke);
+            chip.setStrokeWidth(dp(activity, 1));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(activity, 36), 1f);
+            cp.setMargins(dp(activity, 2), 0, dp(activity, 2), 0);
+            chip.setLayoutParams(cp);
+            chip.setOnClickListener(v -> {
+                UiHelper.vibrateClick(activity);
+                long curTotal = npHours.getValue() * 3600L
+                        + npMins.getValue() * 60L
+                        + npSecs.getValue();
+                long nextTotal = Math.max(0L, Math.min(24L * 3600L - 1L, curTotal + deltaSec));
+                npHours.setValue((int) (nextTotal / 3600L));
+                npMins.setValue((int) ((nextTotal % 3600L) / 60L));
+                npSecs.setValue((int) (nextTotal % 60L));
+            });
+            shortcutsRow.addView(chip);
+        }
+        root.addView(shortcutsRow);
+
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.workout_timer_picker_title)
+                .setView(root)
+                .setNegativeButton(R.string.common_cancel, (d, w) -> UiHelper.vibrateClick(activity))
+                .setPositiveButton(R.string.common_save, (d, w) -> {
+                    long total = npHours.getValue() * 3600L
+                            + npMins.getValue() * 60L
+                            + npSecs.getValue();
+                    UiHelper.vibrateSuccess(activity);
+                    onPicked.accept(total);
+                })
+                .show();
+    }
+
+    private static LinearLayout buildPickerColumn(@NonNull Activity activity,
+                                                  @NonNull String label,
+                                                  @NonNull NumberPicker picker) {
+        LinearLayout col = new LinearLayout(activity);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView tv = new TextView(activity);
+        tv.setText(label);
+        tv.setTextSize(12f);
+        tv.setTextColor(ContextCompat.getColor(activity, R.color.text_secondary));
+        col.addView(tv);
+        col.addView(picker);
+        return col;
+    }
+
+    private static TextView buildPickerColon(@NonNull Activity activity) {
+        TextView tv = new TextView(activity);
+        tv.setText(":");
+        tv.setTextSize(22f);
+        tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
+        tv.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
+        tv.setPadding(dp(activity, 8), dp(activity, 16), dp(activity, 8), 0);
+        return tv;
+    }
+
     public static void showRestDurationPickerDialog(@NonNull Activity activity,
                                                     int initialSeconds,
                                                     @NonNull IntConsumer onPicked) {
@@ -145,7 +274,7 @@ public final class WorkoutDialogsHelper {
         pickersRow.addView(secCol);
         root.addView(pickersRow);
 
-        // Quick preset pills for effortless 1-tap selection
+        // Quick delta shortcut pills (-15, -5, +5, +15, +30) updating the wheels live
         LinearLayout presetsRow = new LinearLayout(activity);
         presetsRow.setOrientation(LinearLayout.HORIZONTAL);
         presetsRow.setGravity(Gravity.CENTER);
@@ -154,11 +283,11 @@ public final class WorkoutDialogsHelper {
         presetsParams.setMargins(0, dp(activity, 12), 0, 0);
         presetsRow.setLayoutParams(presetsParams);
 
-        for (int presetSec : new int[]{45, 60, 90, 120, 180}) {
+        for (int deltaSec : new int[]{-15, -5, 5, 15, 30}) {
             MaterialButton chip = new MaterialButton(activity);
             chip.setAllCaps(false);
-            chip.setText(WorkoutTimerController.formatRestSecondsMmSs(presetSec));
-            chip.setTextSize(11.5f);
+            chip.setText(deltaSec > 0 ? "+" + deltaSec : String.valueOf(deltaSec));
+            chip.setTextSize(12f);
             chip.setSingleLine(true);
             chip.setInsetTop(0);
             chip.setInsetBottom(0);
@@ -170,13 +299,15 @@ public final class WorkoutDialogsHelper {
             chip.setTextColor(ContextCompat.getColor(activity, R.color.btn_secondary_text));
             chip.setStrokeColorResource(R.color.btn_secondary_stroke);
             chip.setStrokeWidth(dp(activity, 1));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(activity, 34), 1f);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(activity, 36), 1f);
             cp.setMargins(dp(activity, 2), 0, dp(activity, 2), 0);
             chip.setLayoutParams(cp);
             chip.setOnClickListener(v -> {
                 UiHelper.vibrateClick(activity);
-                npMin.setValue(presetSec / 60);
-                npSec.setValue(presetSec % 60);
+                int curTotal = npMin.getValue() * 60 + npSec.getValue();
+                int nextTotal = Math.max(5, Math.min(600, curTotal + deltaSec));
+                npMin.setValue(nextTotal / 60);
+                npSec.setValue(nextTotal % 60);
             });
             presetsRow.addView(chip);
         }
@@ -310,20 +441,21 @@ public final class WorkoutDialogsHelper {
 
         MaterialButton btnPickRest = new MaterialButton(activity);
         btnPickRest.setAllCaps(false);
-        btnPickRest.setText("⏱");
-        btnPickRest.setTextSize(16f);
+        btnPickRest.setText(R.string.workout_rest_picker_short_btn);
+        btnPickRest.setTextSize(12f);
         btnPickRest.setInsetTop(0);
         btnPickRest.setInsetBottom(0);
         btnPickRest.setMinWidth(0);
         btnPickRest.setMinHeight(0);
-        btnPickRest.setPadding(0, 0, 0, 0);
+        btnPickRest.setPadding(dp(activity, 10), 0, dp(activity, 10), 0);
         btnPickRest.setCornerRadius(dp(activity, 12));
         btnPickRest.setBackgroundTintList(ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg));
         btnPickRest.setTextColor(ContextCompat.getColor(activity, R.color.text_primary));
         btnPickRest.setStrokeColorResource(R.color.btn_secondary_stroke);
         btnPickRest.setStrokeWidth(dp(activity, 1));
         btnPickRest.setContentDescription(activity.getString(R.string.workout_rest_picker_cd));
-        btnPickRest.setLayoutParams(new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
+        btnPickRest.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 44)));
         btnPickRest.setOnClickListener(v -> {
             UiHelper.vibrateClick(activity);
             int curSec = WorkoutTimerController.parseRestToSeconds(etRest.getText().toString(), 90);
@@ -337,6 +469,8 @@ public final class WorkoutDialogsHelper {
         // Normalized muscle group assignment row (auto-detects catalog match or lets user pick for custom exercises)
         final MuscleGroup[] chosenPrimary = {null};
         final List<MuscleGroup> chosenSecondary = new ArrayList<>();
+        final String[] chosenEquipment = {""};
+        final String[] chosenNotes = {""};
 
         TextView tvMuscleStatus = new TextView(activity);
         tvMuscleStatus.setTextColor(ContextCompat.getColor(activity, R.color.text_secondary));
@@ -398,12 +532,15 @@ public final class WorkoutDialogsHelper {
             String candidate = etExercise.getText() == null ? "" : etExercise.getText().toString().trim();
             String labelForPicker = candidate.isEmpty()
                     ? activity.getString(R.string.dialog_new_exercise_title) : candidate;
-            CustomExerciseMusclePickerDialog.show(activity, labelForPicker, (primary, secondary) -> {
-                chosenPrimary[0] = primary;
-                chosenSecondary.clear();
-                chosenSecondary.addAll(secondary);
-                refreshMuscleLabel.run();
-            });
+            CustomExerciseMusclePickerDialog.showFull(activity, labelForPicker,
+                    (primary, secondary, equipmentKey, notes) -> {
+                        chosenPrimary[0] = primary;
+                        chosenSecondary.clear();
+                        chosenSecondary.addAll(secondary);
+                        chosenEquipment[0] = equipmentKey;
+                        chosenNotes[0] = notes;
+                        refreshMuscleLabel.run();
+                    });
         });
 
         container.addView(etExercise);
@@ -420,7 +557,8 @@ public final class WorkoutDialogsHelper {
             if (!name.isEmpty()) {
                 if (chosenPrimary[0] != null) {
                     CustomExerciseMuscleStore.save(
-                            activity, name, chosenPrimary[0], chosenSecondary);
+                            activity, name, chosenPrimary[0], chosenSecondary,
+                            chosenEquipment[0], chosenNotes[0]);
                 }
                 onAdded.accept(name, formattedRest);
             }

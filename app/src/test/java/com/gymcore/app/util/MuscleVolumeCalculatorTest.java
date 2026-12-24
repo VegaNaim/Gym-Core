@@ -120,6 +120,79 @@ public class MuscleVolumeCalculatorTest {
         assertFalse(mappedAll.getSortedNonZeroBreakdowns().isEmpty());
     }
 
+    @Test
+    public void resolvesWristCurlsToForearmsInsteadOfBicepsAndRoundTripsCustomDetails() throws Exception {
+        ExerciseMuscleResolver.ResolvedMuscles prono = ExerciseMuscleResolver.resolve(
+                "Curl de muñeca prono", catalog, Collections.emptyMap());
+        assertNotNull(prono);
+        assertEquals(MuscleGroup.FOREARMS, prono.primary);
+
+        ExerciseMuscleResolver.ResolvedMuscles supino = ExerciseMuscleResolver.resolve(
+                "Curl de muñeca supino", catalog, Collections.emptyMap());
+        assertNotNull(supino);
+        assertEquals(MuscleGroup.FOREARMS, supino.primary);
+
+        // Verify custom exercise store preserves equipment & notes and prioritizes custom override
+        String key = ExerciseCatalogMatcher.normalize("Curl Zottman Especial");
+        Map<String, CustomExerciseMuscleStore.MuscleAssignment> original = new HashMap<>();
+        original.put(key, new CustomExerciseMuscleStore.MuscleAssignment(
+                key,
+                "Curl Zottman Especial",
+                MuscleGroup.FOREARMS,
+                Collections.singletonList(MuscleGroup.BICEPS),
+                "DUMBBELL",
+                "Subida supina y bajada prona controlada"
+        ));
+        String json = CustomExerciseMuscleStore.toJson(original);
+        Map<String, CustomExerciseMuscleStore.MuscleAssignment> parsed =
+                CustomExerciseMuscleStore.parseJson(json);
+        assertTrue(parsed.containsKey(key));
+        assertEquals("DUMBBELL", parsed.get(key).equipmentKey);
+        assertEquals("Subida supina y bajada prona controlada", parsed.get(key).notes);
+        assertEquals(MuscleGroup.FOREARMS, parsed.get(key).primary);
+        assertEquals(Collections.singletonList(MuscleGroup.BICEPS), parsed.get(key).secondary);
+
+        ExerciseMuscleResolver.ResolvedMuscles resolvedCustom =
+                ExerciseMuscleResolver.resolve("Curl Zottman Especial", catalog, parsed);
+        assertNotNull(resolvedCustom);
+        assertTrue(resolvedCustom.fromCustomStore);
+        assertEquals(MuscleGroup.FOREARMS, resolvedCustom.primary);
+    }
+
+    @Test
+    public void groupsAllFifteenMusclesIntoSixRadarCategoriesForCurrentAndPreviousPeriods() {
+        WorkoutSessionEntity curSession = makeSession(1L, NOW - 2L * DAY);
+        WorkoutSessionEntity prevSession = makeSession(2L, NOW - 10L * DAY);
+
+        // Press de banca plano -> Primary: CHEST (+1.0), Secondary: TRICEPS (+0.5 ARMS), FRONT_DELTS (+0.5 SHOULDERS)
+        // Sentadilla trasera con barra -> Primary: QUADS (+1.0 LEGS), Secondary: GLUTES (+0.5 LEGS), LOWER_BACK (+0.5 BACK)
+        // Plancha abdominal -> Primary: ABS_CORE (+1.0 CORE)
+        List<SetLogEntity> sets = Arrays.asList(
+                makeSet(1L, "Press de banca plano", SetType.NORMAL, 80.0, 8, true, false),
+                makeSet(1L, "Press de banca plano", SetType.WARMUP, 40.0, 12, true, false), // excluded (0.0)
+                makeSet(1L, "Sentadilla trasera con barra", SetType.NORMAL, 100.0, 6, true, false),
+                makeSet(2L, "Press de banca plano", SetType.NORMAL, 75.0, 8, true, false),
+                makeSet(2L, "Press de banca plano", SetType.NORMAL, 75.0, 8, true, false)
+        );
+
+        MuscleVolumeCalculator.RadarComparison cmp = MuscleVolumeCalculator.computeRadarComparison(
+                Arrays.asList(curSession, prevSession), sets, catalog, Collections.emptyMap(),
+                MuscleVolumeCalculator.TimeRange.DAYS_7, NOW);
+
+        assertEquals(6, MuscleVolumeCalculator.RadarCategory.values().length);
+        // Current (last 7 days): 1 bench + 1 squat
+        assertEquals(1.0, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.CHEST), 0.0001);
+        assertEquals(0.5, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.ARMS), 0.0001);
+        assertEquals(0.5, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.SHOULDERS), 0.0001);
+        assertTrue(cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.LEGS) >= 1.0);
+        // Previous (7 to 14 days ago): 2 bench sets
+        assertEquals(2.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.CHEST), 0.0001);
+        assertEquals(1.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.ARMS), 0.0001);
+        assertEquals(1.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.SHOULDERS), 0.0001);
+        assertEquals(0.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.LEGS), 0.0001);
+        assertTrue(cmp.maxValue >= 2.0);
+    }
+
     private static WorkoutSessionEntity makeSession(long id, long ts) {
         WorkoutSessionEntity s = new WorkoutSessionEntity();
         s.id = id;

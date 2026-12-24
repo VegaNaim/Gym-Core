@@ -2,12 +2,12 @@ package com.gymcore.app;
 
 import android.app.Application;
 
-import androidx.appcompat.app.AppCompatDelegate;
+import com.gymcore.app.utils.ThemePreferences;
 
 public class GymCoreApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
+        ThemePreferences.applySavedTheme(this);
     }
 }

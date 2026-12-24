@@ -38,6 +38,12 @@ public final class WorkoutTimerController {
     private final TextView tvChronometer;
     @Nullable
     private TextView tvCompactChronometer;
+    @Nullable
+    private android.view.View btnBottomStartRest;
+    @Nullable
+    private android.view.View layoutBottomRestGroup;
+    @Nullable
+    private TextView tvBottomRestTimer;
     private final TextView tvRestTimer;
     private final Button btnRestToggle;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -52,9 +58,35 @@ public final class WorkoutTimerController {
     private long defaultRestMillis = 90_000L;
     private long restRemainingMillis = 90_000L;
     private boolean isRestRunning = false;
+    private boolean isRestPaused = false;
+    private long localRestEndElapsedMs = -1L;
+    private long pendingStartDurationMs = -1L;
+    @Nullable
+    private String pendingStartExerciseName = null;
     private String currentRestExerciseName;
     private RestTimerService restTimerService;
     private boolean isRestTimerBound;
+
+    private final Runnable localRestFallbackRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isRestRunning || isRestPaused || localRestEndElapsedMs <= 0L) {
+                return;
+            }
+            long remaining = RestTimerService.computeRemainingMillis(
+                    localRestEndElapsedMs, SystemClock.elapsedRealtime());
+            restRemainingMillis = remaining;
+            updateRestDisplay(remaining);
+            if (remaining <= 0L) {
+                isRestRunning = false;
+                isRestPaused = false;
+                localRestEndElapsedMs = -1L;
+                applyRestButtonsUi();
+                return;
+            }
+            handler.postDelayed(this, 250L);
+        }
+    };
 
     private final RestTimerService.Listener restTimerListener = this::onRestTimerStateChanged;
     private final ServiceConnection restTimerConnection = new ServiceConnection() {
@@ -62,7 +94,14 @@ public final class WorkoutTimerController {
         public void onServiceConnected(ComponentName name, IBinder binder) {
             RestTimerService.LocalBinder localBinder = (RestTimerService.LocalBinder) binder;
             restTimerService = localBinder.getService();
-            restTimerService.setListener(restTimerListener);
+            restTimerService.addListener(restTimerListener);
+            if (pendingStartDurationMs > 0L) {
+                long dur = pendingStartDurationMs;
+                String ex = pendingStartExerciseName;
+                pendingStartDurationMs = -1L;
+                pendingStartExerciseName = null;
+                restTimerService.startTimerDirect(dur, ex);
+            }
         }
 
         @Override
@@ -100,6 +139,14 @@ public final class WorkoutTimerController {
         refreshSessionChronometerNow();
     }
 
+    public void setBottomBarViews(@Nullable android.view.View bottomStartRestBtn,
+                                  @Nullable android.view.View bottomRestGroup,
+                                  @Nullable TextView bottomRestTimer) {
+        this.btnBottomStartRest = bottomStartRestBtn;
+        this.layoutBottomRestGroup = bottomRestGroup;
+        this.tvBottomRestTimer = bottomRestTimer;
+    }
+
     // ==================== PURE MONOTONIC TIME MATH (UNIT-TESTABLE) ====================
 
     public static long computeElapsedSeconds(long startElapsedRealtimeMs,
@@ -108,6 +155,25 @@ public final class WorkoutTimerController {
         long activeMillis = Math.max(0L,
                 nowElapsedRealtimeMs - startElapsedRealtimeMs - Math.max(0L, accumulatedPausedMs));
         return activeMillis / 1000L;
+    }
+
+    public static long[] computeManualAdjustedClock(long desiredElapsedSeconds,
+                                                    long nowElapsedMs,
+                                                    long nowWallMs,
+                                                    boolean paused) {
+        long maxSeconds = 24L * 3600L - 1L;
+        long clampedSeconds = Math.max(0L, Math.min(maxSeconds, desiredElapsedSeconds));
+        long desiredMs = clampedSeconds * 1000L;
+        long newStartElapsed = nowElapsedMs - desiredMs;
+        long newStartWall = nowWallMs - desiredMs;
+        long newPauseElapsed = paused ? nowElapsedMs : -1L;
+        long newPauseWall = paused ? nowWallMs : -1L;
+        return new long[]{newStartElapsed, newStartWall, 0L, newPauseElapsed, newPauseWall};
+    }
+
+    public static long computeFreshRestEndElapsed(long durationMillis, long nowElapsedMs) {
+        long clamped = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, durationMillis));
+        return nowElapsedMs + clamped;
     }
 
     public static long computeActiveElapsedSeconds(long startElapsedRealtimeMs,
@@ -243,6 +309,19 @@ public final class WorkoutTimerController {
         refreshSessionChronometerNow();
     }
 
+    public void setElapsedSecondsManually(long desiredElapsedSeconds) {
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long nowWall = System.currentTimeMillis();
+        boolean paused = isSessionPaused();
+        long[] clock = computeManualAdjustedClock(desiredElapsedSeconds, nowElapsed, nowWall, paused);
+        this.sessionStartElapsedRealtime = clock[0];
+        this.sessionStartWallClockMillis = clock[1];
+        this.accumulatedPausedMillis = clock[2];
+        this.pauseStartedElapsedRealtime = clock[3];
+        this.pauseStartedWallClockMillis = clock[4];
+        refreshSessionChronometerNow();
+    }
+
     public boolean isSessionPaused() {
         return pauseStartedElapsedRealtime >= 0L;
     }
@@ -341,8 +420,10 @@ public final class WorkoutTimerController {
                 pauseRestTimer();
             } else {
                 long toStart = restRemainingMillis <= 1000L ? defaultRestMillis : restRemainingMillis;
-                if (restTimerService != null && restTimerService.getState().paused) {
-                    sendRestTimerCommand(RestTimerService.ACTION_RESUME, 0L, null);
+                boolean servicePaused = (restTimerService != null && restTimerService.getState().paused)
+                        || isRestPaused;
+                if (servicePaused && restRemainingMillis > 1000L) {
+                    resumeRestTimer();
                 } else {
                     startRestTimer(toStart, currentRestExerciseName);
                 }
@@ -357,27 +438,91 @@ public final class WorkoutTimerController {
     }
 
     public void startRestTimer(long durationMillis, @Nullable String exerciseName) {
-        restRemainingMillis = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, durationMillis));
+        long clamped = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, durationMillis));
+        defaultRestMillis = clamped;
+        restRemainingMillis = clamped;
+        isRestPaused = false;
+        isRestRunning = true;
+        localRestEndElapsedMs = computeFreshRestEndElapsed(clamped, SystemClock.elapsedRealtime());
         currentRestExerciseName = exerciseName == null || exerciseName.trim().isEmpty()
                 ? context.getString(R.string.workout_rest_default_label) : exerciseName;
-        sendRestTimerCommand(RestTimerService.ACTION_START, restRemainingMillis, currentRestExerciseName);
+
+        // Immediate UI & local fallback tick so timer never freezes even before service binds
+        updateRestDisplay(restRemainingMillis);
+        applyRestButtonsUi();
+        handler.removeCallbacks(localRestFallbackRunnable);
+        handler.postDelayed(localRestFallbackRunnable, 250L);
+
+        if (restTimerService != null) {
+            pendingStartDurationMs = -1L;
+            pendingStartExerciseName = null;
+            restTimerService.startTimerDirect(clamped, currentRestExerciseName);
+        } else {
+            pendingStartDurationMs = clamped;
+            pendingStartExerciseName = currentRestExerciseName;
+        }
+        sendRestTimerCommand(RestTimerService.ACTION_START, clamped, currentRestExerciseName);
     }
 
     public void pauseRestTimer() {
+        isRestRunning = false;
+        isRestPaused = restRemainingMillis > 0L;
+        if (localRestEndElapsedMs > 0L) {
+            restRemainingMillis = RestTimerService.computeRemainingMillis(
+                    localRestEndElapsedMs, SystemClock.elapsedRealtime());
+        }
+        handler.removeCallbacks(localRestFallbackRunnable);
+        updateRestDisplay(restRemainingMillis);
+        applyRestButtonsUi();
         sendRestTimerCommand(RestTimerService.ACTION_PAUSE, 0L, null);
     }
 
+    public void resumeRestTimer() {
+        if (restRemainingMillis <= 0L) {
+            startRestTimer(defaultRestMillis, currentRestExerciseName);
+            return;
+        }
+        isRestPaused = false;
+        isRestRunning = true;
+        localRestEndElapsedMs = computeFreshRestEndElapsed(
+                restRemainingMillis, SystemClock.elapsedRealtime());
+        updateRestDisplay(restRemainingMillis);
+        applyRestButtonsUi();
+        handler.removeCallbacks(localRestFallbackRunnable);
+        handler.postDelayed(localRestFallbackRunnable, 250L);
+        sendRestTimerCommand(RestTimerService.ACTION_RESUME, 0L, null);
+    }
+
     public void stopRestTimer() {
+        isRestRunning = false;
+        isRestPaused = false;
+        localRestEndElapsedMs = -1L;
+        pendingStartDurationMs = -1L;
+        pendingStartExerciseName = null;
+        restRemainingMillis = 0L;
+        handler.removeCallbacks(localRestFallbackRunnable);
+        updateRestDisplay(0L);
+        applyRestButtonsUi();
         sendRestTimerCommand(RestTimerService.ACTION_STOP, 0L, null);
+    }
+
+    public void setRestTimerManually(long durationMillis) {
+        startRestTimer(durationMillis, currentRestExerciseName);
     }
 
     public void adjustRestTimer(long deltaMillis) {
         long updated = Math.min(MAX_REST_MILLIS, Math.max(MIN_REST_MILLIS, restRemainingMillis + deltaMillis));
-        if (restTimerService != null
-                && (isRestRunning || restTimerService.getState().paused)) {
+        if (isRestRunning || isRestPaused
+                || (restTimerService != null && restTimerService.getState().paused)) {
+            restRemainingMillis = updated;
+            if (isRestRunning) {
+                localRestEndElapsedMs = computeFreshRestEndElapsed(updated, SystemClock.elapsedRealtime());
+            }
+            updateRestDisplay(updated);
             sendRestTimerCommand(RestTimerService.ACTION_ADJUST, deltaMillis, null);
         } else {
             restRemainingMillis = updated;
+            defaultRestMillis = updated;
             updateRestDisplay(restRemainingMillis);
         }
     }
@@ -395,7 +540,7 @@ public final class WorkoutTimerController {
     public void unbindRestService() {
         if (isRestTimerBound) {
             if (restTimerService != null) {
-                restTimerService.setListener(null);
+                restTimerService.removeListener(restTimerListener);
             }
             context.unbindService(restTimerConnection);
             isRestTimerBound = false;
@@ -405,26 +550,62 @@ public final class WorkoutTimerController {
 
     public void destroy() {
         stopSessionChronometer();
+        handler.removeCallbacks(localRestFallbackRunnable);
     }
 
     private void updateRestDisplay(long millis) {
         long totalSec = (millis + 999L) / 1000L;
         long mins = totalSec / 60L;
         long secs = totalSec % 60L;
-        tvRestTimer.setText(String.format(Locale.US, "%02d:%02d", mins, secs));
+        String formatted = String.format(Locale.US, "%02d:%02d", mins, secs);
+        tvRestTimer.setText(formatted);
+        if (tvBottomRestTimer != null) {
+            tvBottomRestTimer.setText(formatted);
+        }
+    }
+
+    private void applyRestButtonsUi() {
+        boolean showBottomRest = (isRestRunning || isRestPaused) && restRemainingMillis > 0L;
+        if (layoutBottomRestGroup != null) {
+            layoutBottomRestGroup.setVisibility(showBottomRest
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+        if (btnBottomStartRest != null) {
+            btnBottomStartRest.setVisibility(showBottomRest
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
+        }
+        if (isRestRunning) {
+            btnRestToggle.setText(R.string.workout_rest_pause);
+            tvRestTimer.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
+        } else if (isRestPaused) {
+            btnRestToggle.setText(R.string.workout_rest_resume);
+            tvRestTimer.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        } else {
+            btnRestToggle.setText(R.string.workout_rest_start);
+            tvRestTimer.setTextColor(ContextCompat.getColor(context,
+                    restRemainingMillis == 0L ? R.color.positive_gain : R.color.text_secondary));
+        }
     }
 
     private void sendRestTimerCommand(String action, long value, @Nullable String exerciseName) {
         Intent intent = new Intent(context, RestTimerService.class).setAction(action);
-        if (RestTimerService.ACTION_START.equals(action)) {
-            intent.putExtra(RestTimerService.EXTRA_DURATION_MILLIS, value);
-            intent.putExtra(RestTimerService.EXTRA_EXERCISE_NAME, exerciseName);
-            ContextCompat.startForegroundService(context, intent);
-        } else {
-            if (RestTimerService.ACTION_ADJUST.equals(action)) {
-                intent.putExtra(RestTimerService.EXTRA_ADJUSTMENT_MILLIS, value);
+        try {
+            if (RestTimerService.ACTION_START.equals(action)) {
+                intent.putExtra(RestTimerService.EXTRA_DURATION_MILLIS, value);
+                intent.putExtra(RestTimerService.EXTRA_EXERCISE_NAME, exerciseName);
+                ContextCompat.startForegroundService(context, intent);
+            } else {
+                if (RestTimerService.ACTION_ADJUST.equals(action)) {
+                    intent.putExtra(RestTimerService.EXTRA_ADJUSTMENT_MILLIS, value);
+                }
+                context.startService(intent);
             }
-            context.startService(intent);
+        } catch (Exception ignored) {
+            try {
+                context.startService(intent);
+            } catch (Exception ignoredAgain) {
+                // Local fallback countdown remains active and responsive
+            }
         }
     }
 
@@ -435,19 +616,17 @@ public final class WorkoutTimerController {
         boolean wasRunning = isRestRunning;
         restRemainingMillis = state.remainingMillis;
         isRestRunning = state.active;
+        isRestPaused = state.paused;
         currentRestExerciseName = state.exerciseName;
-        updateRestDisplay(restRemainingMillis);
-        if (isRestRunning) {
-            btnRestToggle.setText(R.string.workout_rest_pause);
-            tvRestTimer.setTextColor(ContextCompat.getColor(context, R.color.text_primary));
-        } else if (state.paused) {
-            btnRestToggle.setText(R.string.workout_rest_resume);
-            tvRestTimer.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
+        if (isRestRunning && restRemainingMillis > 0L) {
+            localRestEndElapsedMs = SystemClock.elapsedRealtime() + restRemainingMillis;
+            handler.removeCallbacks(localRestFallbackRunnable);
+            handler.postDelayed(localRestFallbackRunnable, 250L);
         } else {
-            btnRestToggle.setText(R.string.workout_rest_start);
-            tvRestTimer.setTextColor(ContextCompat.getColor(context,
-                    restRemainingMillis == 0L ? R.color.positive_gain : R.color.text_secondary));
+            handler.removeCallbacks(localRestFallbackRunnable);
         }
+        updateRestDisplay(restRemainingMillis);
+        applyRestButtonsUi();
         if (wasRunning && restRemainingMillis == 0L) {
             Toast.makeText(context, context.getString(R.string.workout_rest_finished_toast),
                     Toast.LENGTH_SHORT).show();

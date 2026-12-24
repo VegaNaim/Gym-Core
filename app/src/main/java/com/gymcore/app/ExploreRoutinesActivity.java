@@ -5,24 +5,28 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.data.local.RoutineCategory;
 import com.gymcore.app.models.PresetRoutine;
 import com.gymcore.app.models.RoutineExerciseConfig;
 import com.gymcore.app.ui.ExerciseGuideBottomSheet;
+import com.gymcore.app.ui.workout.ExploreCategoryChipUi;
+import com.gymcore.app.ui.workout.ExploreRoutinesActions;
+import com.gymcore.app.ui.workout.ExploreRoutinesComposeHost;
+import com.gymcore.app.ui.workout.ExploreRoutinesUiState;
+import com.gymcore.app.ui.workout.PresetExercisePreviewUi;
+import com.gymcore.app.ui.workout.PresetRoutineUi;
 import com.gymcore.app.util.PresetRoutineLoader;
 import com.gymcore.app.utils.DialogInsetsHelper;
 import com.gymcore.app.utils.HapticFeedbackHelper;
@@ -30,8 +34,10 @@ import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class ExploreRoutinesActivity extends AppCompatActivity {
@@ -39,10 +45,10 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
     private static final String CATEGORY_ALL = "all";
 
     private MainViewModel viewModel;
-    private LinearLayout layoutCategoryFilters;
-    private LinearLayout layoutRoutinesContainer;
-    private TextView tvExploreSubtitle;
+    private final MutableLiveData<ExploreRoutinesUiState> uiStateLiveData =
+            new MutableLiveData<>(new ExploreRoutinesUiState());
     private PresetRoutine.Catalog catalog;
+    private final Map<String, PresetRoutine> routinesById = new HashMap<>();
     private String selectedCategoryId = CATEGORY_ALL;
     private final Set<String> clonedIds = new HashSet<>();
     private boolean isEnglish;
@@ -50,31 +56,108 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_explore_routines);
-        UiHelper.applyNotchSafePadding(this, findViewById(R.id.rootExploreRoutines));
 
         isEnglish = LocaleHelper.isEnglish(this);
         viewModel = new ViewModelProvider(this).get(MainViewModel.class);
 
-        layoutCategoryFilters = findViewById(R.id.layoutCategoryFilters);
-        layoutRoutinesContainer = findViewById(R.id.layoutPresetRoutinesContainer);
-        tvExploreSubtitle = findViewById(R.id.tvExploreSubtitle);
-        Button btnBack = findViewById(R.id.btnExploreBack);
-
-        UiHelper.enableSmoothLayoutTransitions(layoutRoutinesContainer);
-        UiHelper.attachPressAnimation(btnBack);
-        btnBack.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            finish();
-        });
+        setContentView(ExploreRoutinesComposeHost.createComposeView(
+                this,
+                uiStateLiveData,
+                buildActions()));
 
         try {
             catalog = PresetRoutineLoader.loadFromAssets(this);
-            renderCategoryChips();
-            renderRoutines();
+            routinesById.clear();
+            if (catalog != null && catalog.routines != null) {
+                for (PresetRoutine r : catalog.routines) {
+                    routinesById.put(r.id, r);
+                }
+            }
+            publishUiState();
         } catch (Exception exception) {
             UiHelper.showToast(this, getString(R.string.explore_load_error));
         }
+    }
+
+    private ExploreRoutinesActions buildActions() {
+        return new ExploreRoutinesActions() {
+            @Override
+            public void onBack() {
+                UiHelper.vibrateClick(ExploreRoutinesActivity.this);
+                finish();
+            }
+
+            @Override
+            public void onSelectCategory(@NonNull String categoryId) {
+                if (!selectedCategoryId.equals(categoryId)) {
+                    UiHelper.vibrateClick(ExploreRoutinesActivity.this);
+                    selectedCategoryId = categoryId;
+                    publishUiState();
+                }
+            }
+
+            @Override
+            public void onPreviewRoutine(@NonNull String routineId) {
+                PresetRoutine routine = routinesById.get(routineId);
+                if (routine == null) return;
+                UiHelper.vibrateClick(ExploreRoutinesActivity.this);
+                showRoutinePreviewDialog(routine);
+            }
+
+            @Override
+            public void onImportRoutine(@NonNull String routineId) {
+                PresetRoutine routine = routinesById.get(routineId);
+                if (routine == null) return;
+                clonePresetRoutine(routine);
+            }
+        };
+    }
+
+    private void publishUiState() {
+        if (catalog == null) {
+            return;
+        }
+        List<ExploreCategoryChipUi> categoryChips = new ArrayList<>();
+        categoryChips.add(new ExploreCategoryChipUi(
+                CATEGORY_ALL,
+                getString(R.string.explore_category_all),
+                CATEGORY_ALL.equals(selectedCategoryId)));
+        for (PresetRoutine.PresetCategory category : catalog.categories) {
+            categoryChips.add(new ExploreCategoryChipUi(
+                    category.id,
+                    category.getLocalizedName(isEnglish),
+                    category.id.equals(selectedCategoryId)));
+        }
+
+        List<PresetRoutineUi> filtered = new ArrayList<>();
+        for (PresetRoutine routine : catalog.routines) {
+            if (CATEGORY_ALL.equals(selectedCategoryId) || selectedCategoryId.equals(routine.categoryId)) {
+                int previewLimit = Math.min(3, routine.exercises.size());
+                List<PresetExercisePreviewUi> previews = new ArrayList<>(previewLimit);
+                for (int i = 0; i < previewLimit; i++) {
+                    PresetRoutine.PresetExercise ex = routine.exercises.get(i);
+                    previews.add(new PresetExercisePreviewUi(
+                            ex.getLocalizedName(isEnglish),
+                            ex.sets != null ? ex.sets : ""));
+                }
+                int extraCount = Math.max(0, routine.exercises.size() - previewLimit);
+                filtered.add(new PresetRoutineUi(
+                        routine.id,
+                        routine.getLocalizedName(isEnglish),
+                        routine.getLocalizedCategory(isEnglish),
+                        getLocalizedLevel(routine.level),
+                        getString(R.string.explore_days_per_week, routine.daysPerWeek),
+                        routine.getLocalizedDescription(isEnglish),
+                        previews,
+                        extraCount,
+                        clonedIds.contains(routine.id)));
+            }
+        }
+
+        uiStateLiveData.setValue(new ExploreRoutinesUiState(
+                getString(R.string.explore_subtitle, filtered.size()),
+                categoryChips,
+                filtered));
     }
 
     @Override
@@ -85,218 +168,6 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
         } else {
             overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right);
         }
-    }
-
-    private void renderCategoryChips() {
-        if (catalog == null) {
-            return;
-        }
-        layoutCategoryFilters.removeAllViews();
-
-        addCategoryChip(CATEGORY_ALL, getString(R.string.explore_category_all));
-        for (PresetRoutine.PresetCategory category : catalog.categories) {
-            addCategoryChip(category.id, category.getLocalizedName(isEnglish));
-        }
-    }
-
-    private void addCategoryChip(String categoryId, String label) {
-        boolean active = categoryId.equals(selectedCategoryId);
-        MaterialButton chip = new MaterialButton(this);
-        chip.setAllCaps(false);
-        chip.setText(label);
-        chip.setTextSize(13f);
-        chip.setSingleLine(true);
-        chip.setInsetTop(0);
-        chip.setInsetBottom(0);
-        chip.setMinWidth(0);
-        chip.setMinHeight(0);
-        chip.setPadding(dp(14), 0, dp(14), 0);
-        chip.setCornerRadius(dp(12));
-
-        if (active) {
-            chip.setTypeface(chip.getTypeface(), Typeface.BOLD);
-            chip.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.pastel_blue));
-            chip.setTextColor(ContextCompat.getColor(this, R.color.bg_dark));
-            chip.setStrokeWidth(0);
-        } else {
-            chip.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
-            chip.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
-            chip.setStrokeColorResource(R.color.btn_secondary_stroke);
-            chip.setStrokeWidth(dp(1));
-        }
-
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-        params.setMargins(0, 0, dp(8), 0);
-        chip.setLayoutParams(params);
-        UiHelper.attachPressAnimation(chip);
-
-        chip.setOnClickListener(v -> {
-            if (!selectedCategoryId.equals(categoryId)) {
-                UiHelper.vibrateClick(this);
-                selectedCategoryId = categoryId;
-                renderCategoryChips();
-                renderRoutines();
-            }
-        });
-        layoutCategoryFilters.addView(chip);
-    }
-
-    private void renderRoutines() {
-        if (catalog == null) {
-            return;
-        }
-        layoutRoutinesContainer.removeAllViews();
-
-        List<PresetRoutine> filtered = new ArrayList<>();
-        for (PresetRoutine routine : catalog.routines) {
-            if (CATEGORY_ALL.equals(selectedCategoryId) || selectedCategoryId.equals(routine.categoryId)) {
-                filtered.add(routine);
-            }
-        }
-
-        tvExploreSubtitle.setText(getString(R.string.explore_subtitle, filtered.size()));
-
-        if (filtered.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText(R.string.explore_empty_category);
-            empty.setGravity(Gravity.CENTER);
-            empty.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-            empty.setTextSize(14f);
-            empty.setPadding(dp(12), dp(32), dp(12), dp(32));
-            layoutRoutinesContainer.addView(empty);
-            return;
-        }
-
-        for (PresetRoutine routine : filtered) {
-            layoutRoutinesContainer.addView(createRoutineCard(routine));
-        }
-    }
-
-    private View createRoutineCard(PresetRoutine routine) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_card_rounded));
-        card.setElevation(dp(2));
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-
-        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardParams.setMargins(0, 0, 0, dp(12));
-        card.setLayoutParams(cardParams);
-
-        // Título
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText(routine.getLocalizedName(isEnglish));
-        tvTitle.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-        tvTitle.setTextSize(16f);
-        tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
-        card.addView(tvTitle);
-
-        // Badges de categoría, nivel y frecuencia
-        HorizontalScrollView badgesScroll = new HorizontalScrollView(this);
-        badgesScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout.LayoutParams badgesParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        badgesParams.setMargins(0, dp(8), 0, dp(8));
-        badgesScroll.setLayoutParams(badgesParams);
-
-        LinearLayout badgesRow = new LinearLayout(this);
-        badgesRow.setOrientation(LinearLayout.HORIZONTAL);
-        badgesRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        badgesRow.addView(createMetaBadge(routine.getLocalizedCategory(isEnglish), R.color.accent_workout));
-        badgesRow.addView(createMetaBadge(getLocalizedLevel(routine.level), R.color.text_secondary));
-        badgesRow.addView(createMetaBadge(
-                getString(R.string.explore_days_per_week, routine.daysPerWeek), R.color.text_secondary));
-        badgesScroll.addView(badgesRow);
-        card.addView(badgesScroll);
-
-        // Descripción breve
-        TextView tvDesc = new TextView(this);
-        tvDesc.setText(routine.getLocalizedDescription(isEnglish));
-        tvDesc.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
-        tvDesc.setTextSize(13f);
-        tvDesc.setPadding(0, 0, 0, dp(10));
-        card.addView(tvDesc);
-
-        // Vista previa de ejercicios (hasta 3 en tarjeta)
-        int previewLimit = Math.min(3, routine.exercises.size());
-        for (int i = 0; i < previewLimit; i++) {
-            PresetRoutine.PresetExercise ex = routine.exercises.get(i);
-            TextView tvEx = new TextView(this);
-            tvEx.setText("• " + ex.getLocalizedName(isEnglish) + "  ·  " + ex.sets);
-            tvEx.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
-            tvEx.setTextSize(13f);
-            tvEx.setPadding(0, 0, 0, dp(4));
-            card.addView(tvEx);
-        }
-
-        if (routine.exercises.size() > previewLimit) {
-            TextView tvMore = new TextView(this);
-            tvMore.setText(getString(R.string.explore_more_exercises,
-                    routine.exercises.size() - previewLimit));
-            tvMore.setTextColor(ContextCompat.getColor(this, R.color.text_muted));
-            tvMore.setTextSize(12f);
-            tvMore.setPadding(0, dp(2), 0, dp(12));
-            card.addView(tvMore);
-        }
-
-        // Botones de acción (Ver ejercicios + Guardar en mis rutinas)
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-
-        MaterialButton btnPreview = new MaterialButton(this);
-        btnPreview.setAllCaps(false);
-        btnPreview.setText(R.string.explore_preview_button);
-        btnPreview.setTextSize(12.5f);
-        btnPreview.setSingleLine(true);
-        btnPreview.setInsetTop(0);
-        btnPreview.setInsetBottom(0);
-        btnPreview.setMinWidth(0);
-        btnPreview.setPadding(dp(12), 0, dp(12), 0);
-        btnPreview.setCornerRadius(dp(12));
-        btnPreview.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.btn_secondary_bg));
-        btnPreview.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
-        btnPreview.setStrokeColorResource(R.color.btn_secondary_stroke);
-        btnPreview.setStrokeWidth(dp(1));
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
-        previewParams.setMargins(0, 0, dp(8), 0);
-        btnPreview.setLayoutParams(previewParams);
-        btnPreview.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            showRoutinePreviewDialog(routine);
-        });
-
-        boolean alreadySaved = clonedIds.contains(routine.id);
-        MaterialButton btnSave = new MaterialButton(this);
-        btnSave.setAllCaps(false);
-        btnSave.setText(alreadySaved ? R.string.explore_saved_button : R.string.explore_save_button);
-        btnSave.setTextSize(12.5f);
-        btnSave.setTypeface(btnSave.getTypeface(), Typeface.BOLD);
-        btnSave.setSingleLine(true);
-        btnSave.setInsetTop(0);
-        btnSave.setInsetBottom(0);
-        btnSave.setMinWidth(0);
-        btnSave.setPadding(dp(10), 0, dp(10), 0);
-        btnSave.setCornerRadius(dp(12));
-        styleSaveButton(btnSave, alreadySaved);
-        btnSave.setLayoutParams(new LinearLayout.LayoutParams(0, dp(40), 1f));
-        btnSave.setOnClickListener(v -> clonePresetRoutine(routine, btnSave));
-
-        UiHelper.attachPressAnimation(btnPreview, btnSave);
-        actions.addView(btnPreview);
-        actions.addView(btnSave);
-        card.addView(actions);
-
-        card.setOnClickListener(v -> {
-            UiHelper.vibrateClick(this);
-            showRoutinePreviewDialog(routine);
-        });
-
-        return card;
     }
 
     private void showRoutinePreviewDialog(PresetRoutine routine) {
@@ -383,14 +254,14 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
                 .setView(scrollView)
                 .setNegativeButton(R.string.common_close, (d, w) -> UiHelper.vibrateClick(this))
                 .setPositiveButton(R.string.explore_save_button, (d, w) -> {
-                    clonePresetRoutine(routine, null);
+                    clonePresetRoutine(routine);
                 })
                 .create();
         previewDialog.show();
         DialogInsetsHelper.configureCenteredAlertDialog(previewDialog);
     }
 
-    private void clonePresetRoutine(PresetRoutine routine, MaterialButton targetButton) {
+    private void clonePresetRoutine(PresetRoutine routine) {
         HapticFeedbackHelper.setCompleted(this);
         UiHelper.vibrateSuccess(this);
 
@@ -414,48 +285,10 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
             }
             if (id != null && id > 0) {
                 clonedIds.add(routine.id);
-                if (targetButton != null) {
-                    targetButton.setText(R.string.explore_saved_button);
-                    styleSaveButton(targetButton, true);
-                } else {
-                    renderRoutines();
-                }
+                publishUiState();
                 UiHelper.showToast(this, getString(R.string.explore_saved_toast, localizedName));
             }
         });
-    }
-
-    private void styleSaveButton(MaterialButton button, boolean saved) {
-        if (saved) {
-            button.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.completed_set_bg));
-            button.setTextColor(ContextCompat.getColor(this, R.color.positive_gain));
-            button.setStrokeColorResource(R.color.completed_set_border);
-            button.setStrokeWidth(dp(1));
-        } else {
-            button.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.pastel_blue));
-            button.setTextColor(ContextCompat.getColor(this, R.color.bg_dark));
-            button.setStrokeWidth(0);
-        }
-    }
-
-    private TextView createMetaBadge(String text, int textColorRes) {
-        TextView badge = new TextView(this);
-        badge.setText(text);
-        badge.setTextSize(11f);
-        badge.setTypeface(badge.getTypeface(), Typeface.BOLD);
-        badge.setTextColor(ContextCompat.getColor(this, textColorRes));
-        badge.setPadding(dp(8), dp(4), dp(8), dp(4));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ContextCompat.getColor(this, R.color.surface_elevated));
-        bg.setCornerRadius(dp(8));
-        badge.setBackground(bg);
-
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, 0, dp(6), 0);
-        badge.setLayoutParams(params);
-        return badge;
     }
 
     private String getLocalizedLevel(String levelKey) {

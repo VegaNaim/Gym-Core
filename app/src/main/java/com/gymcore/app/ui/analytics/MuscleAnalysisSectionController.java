@@ -1,6 +1,8 @@
 package com.gymcore.app.ui.analytics;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -17,6 +19,13 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.FragmentManager;
 
+import com.github.mikephil.charting.charts.RadarChart;
+import com.github.mikephil.charting.components.XAxis;
+import com.github.mikephil.charting.components.YAxis;
+import com.github.mikephil.charting.data.RadarData;
+import com.github.mikephil.charting.data.RadarDataSet;
+import com.github.mikephil.charting.data.RadarEntry;
+import com.github.mikephil.charting.formatter.IndexAxisValueFormatter;
 import com.google.android.material.button.MaterialButton;
 import com.gymcore.app.R;
 import com.gymcore.app.data.local.SetLogEntity;
@@ -55,67 +64,255 @@ public final class MuscleAnalysisSectionController {
     private final Context context;
     private final FragmentManager fragmentManager;
     private final LinearLayout layoutRangeChips;
+    private final MaterialButton btnModeMap;
+    private final MaterialButton btnModeRadar;
     private final LinearLayout layoutContentSplit;
     private final View frameMapWrapper;
     private final BodyMuscleMapView bodyMuscleMapView;
+    private final MaterialButton btnExpandMap;
+    private final View layoutRadarContainer;
+    private final RadarChart radarChart;
     private final LinearLayout layoutMuscleRankedList;
-    private final TextView tvMuscleEmpty;
+    private final View layoutMuscleEmpty;
+    private final MaterialButton btnEmptyGoWorkout;
+    private final MaterialButton btnEmptyShowAll;
     private final LinearLayout layoutUnmappedBanner;
     private final LinearLayout layoutUnmappedChips;
+    @Nullable
+    private final Runnable onGoToWorkout;
 
     private List<WorkoutSessionEntity> sessions = Collections.emptyList();
     private List<SetLogEntity> setLogs = Collections.emptyList();
     private MuscleVolumeCalculator.TimeRange selectedRange = MuscleVolumeCalculator.TimeRange.DAYS_30;
+    private boolean showRadarMode = false;
     @Nullable
     private MuscleVolumeCalculator.MuscleVolumeReport currentReport;
+    @Nullable
+    private MuscleVolumeCalculator.RadarComparison currentRadarComparison;
 
     public MuscleAnalysisSectionController(@NonNull Context context,
                                            @NonNull FragmentManager fragmentManager,
                                            @NonNull View sectionRoot) {
+        this(context, fragmentManager, sectionRoot, null);
+    }
+
+    public MuscleAnalysisSectionController(@NonNull Context context,
+                                           @NonNull FragmentManager fragmentManager,
+                                           @NonNull View sectionRoot,
+                                           @Nullable Runnable onGoToWorkout) {
         this.context = context;
         this.fragmentManager = fragmentManager;
+        this.onGoToWorkout = onGoToWorkout;
         this.layoutRangeChips = sectionRoot.findViewById(R.id.layoutMuscleRangeChips);
+        this.btnModeMap = sectionRoot.findViewById(R.id.btnMuscleModeMap);
+        this.btnModeRadar = sectionRoot.findViewById(R.id.btnMuscleModeRadar);
         this.layoutContentSplit = sectionRoot.findViewById(R.id.layoutMuscleContentSplit);
         this.frameMapWrapper = sectionRoot.findViewById(R.id.frameMuscleMapWrapper);
         this.bodyMuscleMapView = sectionRoot.findViewById(R.id.viewBodyMuscleMap);
+        this.btnExpandMap = sectionRoot.findViewById(R.id.btnExpandMuscleMap);
+        this.layoutRadarContainer = sectionRoot.findViewById(R.id.layoutMuscleRadarContainer);
+        this.radarChart = sectionRoot.findViewById(R.id.chartMuscleRadar);
         this.layoutMuscleRankedList = sectionRoot.findViewById(R.id.layoutMuscleRankedList);
-        this.tvMuscleEmpty = sectionRoot.findViewById(R.id.tvMuscleAnalysisEmpty);
+        this.layoutMuscleEmpty = sectionRoot.findViewById(R.id.layoutMuscleAnalysisEmpty);
+        this.btnEmptyGoWorkout = sectionRoot.findViewById(R.id.btnMuscleEmptyGoWorkout);
+        this.btnEmptyShowAll = sectionRoot.findViewById(R.id.btnMuscleEmptyShowAll);
         this.layoutUnmappedBanner = sectionRoot.findViewById(R.id.layoutMuscleUnmappedBanner);
         this.layoutUnmappedChips = sectionRoot.findViewById(R.id.layoutMuscleUnmappedChips);
 
-        applyResponsiveSplitLayout();
+        if (btnModeMap != null) {
+            UiHelper.attachPressAnimation(btnModeMap);
+            btnModeMap.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                showRadarMode = false;
+                updateModeToggleUi();
+            });
+        }
+        if (btnModeRadar != null) {
+            UiHelper.attachPressAnimation(btnModeRadar);
+            btnModeRadar.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                showRadarMode = true;
+                updateModeToggleUi();
+                renderRadarChart();
+            });
+        }
+        if (btnExpandMap != null) {
+            UiHelper.attachPressAnimation(btnExpandMap);
+            btnExpandMap.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                showExpandedMuscleMapDialog();
+            });
+        }
+
+        if (btnEmptyGoWorkout != null) {
+            UiHelper.attachPressAnimation(btnEmptyGoWorkout);
+            btnEmptyGoWorkout.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                if (this.onGoToWorkout != null) {
+                    this.onGoToWorkout.run();
+                }
+            });
+        }
+        if (btnEmptyShowAll != null) {
+            UiHelper.attachPressAnimation(btnEmptyShowAll);
+            btnEmptyShowAll.setOnClickListener(v -> {
+                UiHelper.vibrateClick(context);
+                selectedRange = MuscleVolumeCalculator.TimeRange.ALL;
+                renderRangeChips();
+                recomputeAndRender();
+            });
+        }
+
         bodyMuscleMapView.setOnMuscleSelectedListener(this::openMuscleDetail);
 
+        configureRadarChartStyle();
+        updateModeToggleUi();
         renderRangeChips();
         recomputeAndRender();
     }
 
-    private void applyResponsiveSplitLayout() {
+    private void updateModeToggleUi() {
+        styleModePill(btnModeMap, !showRadarMode);
+        styleModePill(btnModeRadar, showRadarMode);
+        if (frameMapWrapper != null) {
+            frameMapWrapper.setVisibility(showRadarMode ? View.GONE : View.VISIBLE);
+        }
+        if (layoutRadarContainer != null) {
+            layoutRadarContainer.setVisibility(showRadarMode ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void styleModePill(@Nullable MaterialButton btn, boolean active) {
+        if (btn == null) return;
+        if (active) {
+            btn.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.accent_analytics));
+            btn.setTextColor(ContextCompat.getColor(context, R.color.bg_dark));
+            btn.setStrokeWidth(0);
+        } else {
+            btn.setBackgroundTintList(ContextCompat.getColorStateList(context, R.color.btn_secondary_bg));
+            btn.setTextColor(ContextCompat.getColor(context, R.color.btn_secondary_text));
+            btn.setStrokeColorResource(R.color.btn_secondary_stroke);
+            btn.setStrokeWidth(dp(1));
+        }
+    }
+
+    private void applyResponsiveSplitLayout(boolean hasData) {
+        // Always keep horizontal bars list at 100% width so labels never truncate.
         if (layoutContentSplit == null || frameMapWrapper == null || layoutMuscleRankedList == null) {
             return;
         }
-        boolean wide = context.getResources().getConfiguration().screenWidthDp >= 560;
-        if (wide) {
-            layoutContentSplit.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(0, dp(276), 1.0f);
-            mapLp.setMargins(0, 0, dp(12), 0);
-            frameMapWrapper.setLayoutParams(mapLp);
+        layoutContentSplit.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        frameMapWrapper.setLayoutParams(mapLp);
 
-            LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f);
-            listLp.setMargins(0, 0, 0, 0);
-            layoutMuscleRankedList.setLayoutParams(listLp);
-        } else {
-            layoutContentSplit.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams mapLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(248));
-            frameMapWrapper.setLayoutParams(mapLp);
+        LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        listLp.setMargins(0, dp(10), 0, 0);
+        layoutMuscleRankedList.setLayoutParams(listLp);
+    }
 
-            LinearLayout.LayoutParams listLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            listLp.setMargins(0, dp(12), 0, 0);
-            layoutMuscleRankedList.setLayoutParams(listLp);
+    private void configureRadarChartStyle() {
+        if (radarChart == null) return;
+        int border = ColorUtils.setAlphaComponent(
+                ContextCompat.getColor(context, R.color.border_subtle), 190);
+        int textSecondary = ContextCompat.getColor(context, R.color.text_secondary);
+
+        radarChart.getDescription().setEnabled(false);
+        radarChart.getLegend().setEnabled(false);
+        radarChart.setRotationEnabled(false);
+        radarChart.setHighlightPerTapEnabled(false);
+        radarChart.setWebLineWidth(1f);
+        radarChart.setWebColor(border);
+        radarChart.setWebLineWidthInner(0.8f);
+        radarChart.setWebColorInner(border);
+        radarChart.setWebAlpha(210);
+        radarChart.setExtraOffsets(10f, 10f, 10f, 10f);
+
+        XAxis xAxis = radarChart.getXAxis();
+        xAxis.setTextSize(11.5f);
+        xAxis.setTextColor(textSecondary);
+        xAxis.setYOffset(0f);
+        xAxis.setXOffset(0f);
+        xAxis.setValueFormatter(new IndexAxisValueFormatter(new String[]{
+                context.getString(R.string.muscle_radar_back),
+                context.getString(R.string.muscle_radar_chest),
+                context.getString(R.string.muscle_radar_core),
+                context.getString(R.string.muscle_radar_shoulders),
+                context.getString(R.string.muscle_radar_arms),
+                context.getString(R.string.muscle_radar_legs)
+        }));
+
+        YAxis yAxis = radarChart.getYAxis();
+        yAxis.setLabelCount(4, true);
+        yAxis.setAxisMinimum(0f);
+        yAxis.setDrawLabels(false);
+    }
+
+    private void renderRadarChart() {
+        if (radarChart == null || currentRadarComparison == null) return;
+        MuscleVolumeCalculator.RadarCategory[] cats = MuscleVolumeCalculator.RadarCategory.values();
+        List<RadarEntry> prevEntries = new java.util.ArrayList<>(cats.length);
+        List<RadarEntry> curEntries = new java.util.ArrayList<>(cats.length);
+        for (MuscleVolumeCalculator.RadarCategory cat : cats) {
+            Double pv = currentRadarComparison.previousValues.get(cat);
+            Double cv = currentRadarComparison.currentValues.get(cat);
+            prevEntries.add(new RadarEntry(pv == null ? 0f : pv.floatValue()));
+            curEntries.add(new RadarEntry(cv == null ? 0f : cv.floatValue()));
         }
+
+        int accentColor = ContextCompat.getColor(context, R.color.accent_analytics);
+        int mutedColor = ContextCompat.getColor(context, R.color.text_muted);
+
+        RadarDataSet prevSet = new RadarDataSet(prevEntries, context.getString(R.string.muscle_radar_prev_period));
+        prevSet.setColor(ColorUtils.setAlphaComponent(mutedColor, 180));
+        prevSet.setFillColor(mutedColor);
+        prevSet.setDrawFilled(true);
+        prevSet.setFillAlpha(55);
+        prevSet.setLineWidth(1.6f);
+        prevSet.setDrawValues(false);
+
+        RadarDataSet curSet = new RadarDataSet(curEntries, context.getString(R.string.muscle_radar_curr_period));
+        curSet.setColor(accentColor);
+        curSet.setFillColor(accentColor);
+        curSet.setDrawFilled(true);
+        curSet.setFillAlpha(95);
+        curSet.setLineWidth(2.4f);
+        curSet.setDrawValues(false);
+
+        float axisMax = (float) Math.max(4.0, Math.ceil(currentRadarComparison.maxValue * 1.15));
+        radarChart.getYAxis().setAxisMaximum(axisMax);
+        RadarData data = new RadarData(prevSet, curSet);
+        data.setDrawValues(false);
+        radarChart.setData(data);
+        radarChart.invalidate();
+    }
+
+    private void showExpandedMuscleMapDialog() {
+        BodyMuscleMapView largeMap = new BodyMuscleMapView(context);
+        if (currentReport != null) {
+            largeMap.setMuscleVolumes(
+                    currentReport.effectiveSetsByMuscle, currentReport.maxEffectiveSets);
+        }
+        largeMap.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(420)));
+
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(12), dp(10), dp(12), dp(8));
+        container.addView(largeMap);
+
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle(R.string.muscle_analysis_title)
+                .setView(container)
+                .setNegativeButton(R.string.common_close, null)
+                .create();
+
+        largeMap.setOnMuscleSelectedListener(group -> {
+            dialog.dismiss();
+            openMuscleDetail(group);
+        });
+        dialog.show();
     }
 
     public void setData(@Nullable List<WorkoutSessionEntity> sessions,
@@ -151,22 +348,37 @@ public final class MuscleAnalysisSectionController {
         List<ExerciseGuide> catalog = ExerciseCatalogMatcher.getCatalog(context);
         Map<String, CustomExerciseMuscleStore.MuscleAssignment> customMap =
                 CustomExerciseMuscleStore.loadAll(context);
+        long now = System.currentTimeMillis();
         currentReport = MuscleVolumeCalculator.compute(
-                sessions, setLogs, catalog, customMap, selectedRange, System.currentTimeMillis());
+                sessions, setLogs, catalog, customMap, selectedRange, now);
+        currentRadarComparison = MuscleVolumeCalculator.computeRadarComparison(
+                sessions, setLogs, catalog, customMap, selectedRange, now);
 
         bodyMuscleMapView.setMuscleVolumes(
                 currentReport.effectiveSetsByMuscle, currentReport.maxEffectiveSets);
+        renderRadarChart();
 
         List<MuscleVolumeCalculator.MuscleBreakdown> sortedDesc =
                 currentReport.getSortedNonZeroBreakdowns();
-        if (sortedDesc.isEmpty()) {
-            tvMuscleEmpty.setVisibility(View.VISIBLE);
+        boolean hasData = !sortedDesc.isEmpty();
+        applyResponsiveSplitLayout(hasData);
+
+        if (!hasData) {
+            if (layoutMuscleEmpty != null) {
+                layoutMuscleEmpty.setVisibility(View.VISIBLE);
+            }
+            if (btnEmptyShowAll != null) {
+                btnEmptyShowAll.setVisibility(
+                        selectedRange != MuscleVolumeCalculator.TimeRange.ALL ? View.VISIBLE : View.GONE);
+            }
             if (layoutMuscleRankedList != null) {
                 layoutMuscleRankedList.removeAllViews();
                 layoutMuscleRankedList.setVisibility(View.GONE);
             }
         } else {
-            tvMuscleEmpty.setVisibility(View.GONE);
+            if (layoutMuscleEmpty != null) {
+                layoutMuscleEmpty.setVisibility(View.GONE);
+            }
             renderRankedMuscleList(sortedDesc, currentReport.maxEffectiveSets);
         }
 
@@ -218,15 +430,11 @@ public final class MuscleAnalysisSectionController {
 
             LinearLayout rowCard = new LinearLayout(context);
             rowCard.setOrientation(LinearLayout.VERTICAL);
-            rowCard.setBackground(ContextCompat.getDrawable(context, R.drawable.bg_input_rounded));
-            rowCard.setPadding(dp(12), dp(10), dp(12), dp(10));
+            rowCard.setPadding(dp(4), dp(8), dp(4), dp(8));
             rowCard.setClickable(true);
             rowCard.setFocusable(true);
             LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i < sortedDesc.size() - 1) {
-                cardLp.setMargins(0, 0, 0, dp(8));
-            }
             rowCard.setLayoutParams(cardLp);
 
             // Top row: circular badge + name/subtitle + tier pill
@@ -240,29 +448,28 @@ public final class MuscleAnalysisSectionController {
                     : muscleName.substring(0, 1).toUpperCase(Locale.getDefault());
             tvBadgeIcon.setText(initial);
             tvBadgeIcon.setGravity(Gravity.CENTER);
-            tvBadgeIcon.setTextSize(12f);
+            tvBadgeIcon.setTextSize(11.5f);
             tvBadgeIcon.setTypeface(Typeface.DEFAULT_BOLD);
             tvBadgeIcon.setTextColor(barAccentColor);
             GradientDrawable circleBg = new GradientDrawable();
             circleBg.setShape(GradientDrawable.OVAL);
-            circleBg.setColor(ColorUtils.setAlphaComponent(barAccentColor, 38));
-            circleBg.setStroke(dp(1), ColorUtils.setAlphaComponent(barAccentColor, 95));
+            circleBg.setColor(ColorUtils.setAlphaComponent(barAccentColor, 36));
             tvBadgeIcon.setBackground(circleBg);
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-            iconLp.setMargins(0, 0, dp(10), 0);
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(26), dp(26));
+            iconLp.setMargins(0, 0, dp(8), 0);
             tvBadgeIcon.setLayoutParams(iconLp);
 
             LinearLayout textCol = new LinearLayout(context);
             textCol.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            colLp.setMargins(0, 0, dp(8), 0);
+            colLp.setMargins(0, 0, dp(6), 0);
             textCol.setLayoutParams(colLp);
 
             TextView tvName = new TextView(context);
             tvName.setText(muscleName);
             tvName.setTextColor(textPrimary);
-            tvName.setTextSize(13.5f);
+            tvName.setTextSize(13f);
             tvName.setTypeface(Typeface.DEFAULT_BOLD);
             tvName.setMaxLines(1);
             tvName.setEllipsize(TextUtils.TruncateAt.END);
@@ -272,6 +479,7 @@ public final class MuscleAnalysisSectionController {
                     R.string.muscle_row_sets_percent,
                     MuscleDetailBottomSheet.formatEffectiveSets(sets),
                     pct));
+            tvSub.setFontFeatureSettings("tnum");
             tvSub.setTextColor(textSecondary);
             tvSub.setTextSize(11.5f);
             tvSub.setMaxLines(1);
@@ -283,14 +491,14 @@ public final class MuscleAnalysisSectionController {
 
             TextView tvTierPill = new TextView(context);
             tvTierPill.setText(tierLabelRes);
-            tvTierPill.setTextSize(10.5f);
+            tvTierPill.setTextSize(10f);
             tvTierPill.setTypeface(Typeface.DEFAULT_BOLD);
             tvTierPill.setMaxLines(1);
             tvTierPill.setTextColor(tierColor);
-            tvTierPill.setPadding(dp(8), dp(3), dp(8), dp(3));
+            tvTierPill.setPadding(dp(7), dp(2), dp(7), dp(2));
             GradientDrawable pillBg = new GradientDrawable();
             pillBg.setCornerRadius(dp(99));
-            pillBg.setColor(ColorUtils.setAlphaComponent(tierColor, 34));
+            pillBg.setColor(ColorUtils.setAlphaComponent(tierColor, 30));
             tvTierPill.setBackground(pillBg);
 
             topRow.addView(tvBadgeIcon);
@@ -298,15 +506,15 @@ public final class MuscleAnalysisSectionController {
             topRow.addView(tvTierPill);
             rowCard.addView(topRow);
 
-            // Bottom rounded horizontal progress bar proportional to max sets
+            // Bottom rounded 6dp horizontal progress bar proportional to max sets
             FrameLayout barTrack = new FrameLayout(context);
             LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(5));
-            trackLp.setMargins(0, dp(8), 0, 0);
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+            trackLp.setMargins(0, dp(7), 0, 0);
             barTrack.setLayoutParams(trackLp);
             GradientDrawable trackDrawable = new GradientDrawable();
             trackDrawable.setCornerRadius(dp(99));
-            trackDrawable.setColor(ColorUtils.setAlphaComponent(trackBg, 150));
+            trackDrawable.setColor(ColorUtils.setAlphaComponent(trackBg, 130));
             barTrack.setBackground(trackDrawable);
 
             LinearLayout barFillRow = new LinearLayout(context);
@@ -342,6 +550,14 @@ public final class MuscleAnalysisSectionController {
             });
 
             layoutMuscleRankedList.addView(rowCard);
+
+            if (i < sortedDesc.size() - 1) {
+                View divider = new View(context);
+                divider.setBackgroundColor(ColorUtils.setAlphaComponent(trackBg, 110));
+                divider.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+                layoutMuscleRankedList.addView(divider);
+            }
         }
     }
 
@@ -353,7 +569,7 @@ public final class MuscleAnalysisSectionController {
         layoutUnmappedBanner.setVisibility(View.VISIBLE);
         layoutUnmappedChips.removeAllViews();
         for (String exerciseName : unmapped) {
-            MaterialButton chip = createUnmappedChip("+ " + exerciseName);
+            MaterialButton chip = createUnmappedChip(exerciseName);
             chip.setOnClickListener(v -> {
                 UiHelper.vibrateClick(context);
                 CustomExerciseMusclePickerDialog.show(context, exerciseName, (primary, sec) -> {

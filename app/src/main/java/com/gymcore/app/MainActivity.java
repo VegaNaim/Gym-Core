@@ -48,6 +48,35 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvMiniBarTitle;
     private TextView tvMiniBarSubtitle;
     private MaterialButton btnMiniBarPauseResume;
+    private com.gymcore.app.service.RestTimerService restTimerService;
+    private boolean restTimerBound = false;
+    private long liveRestRemainingMillis = 0L;
+    private boolean liveRestActive = false;
+    private final com.gymcore.app.service.RestTimerService.Listener restTimerListener = state -> {
+        liveRestActive = state.active || state.paused;
+        liveRestRemainingMillis = state.remainingMillis;
+        refreshActiveWorkoutMiniBarInternal();
+    };
+    private final com.gymcore.app.service.RestTimerService.WorkoutDraftListener workoutNotificationListener =
+            updatedDraft -> refreshActiveWorkoutMiniBar();
+    private final android.content.ServiceConnection restTimerConnection =
+            new android.content.ServiceConnection() {
+                @Override
+                public void onServiceConnected(android.content.ComponentName name,
+                                               android.os.IBinder binder) {
+                    com.gymcore.app.service.RestTimerService.LocalBinder lb =
+                            (com.gymcore.app.service.RestTimerService.LocalBinder) binder;
+                    restTimerService = lb.getService();
+                    restTimerService.addListener(restTimerListener);
+                }
+
+                @Override
+                public void onServiceDisconnected(android.content.ComponentName name) {
+                    restTimerService = null;
+                    liveRestActive = false;
+                    liveRestRemainingMillis = 0L;
+                }
+            };
     private final Handler miniBarHandler = new Handler(Looper.getMainLooper());
     private final Runnable miniBarTickRunnable = new Runnable() {
         @Override
@@ -92,6 +121,12 @@ public class MainActivity extends AppCompatActivity {
         BottomNavigationHelper.bindWithViewPager(bottomNavigation, viewPagerMain, initialTab);
 
         setupActiveWorkoutMiniBar();
+
+        if (savedInstanceState == null
+                && com.gymcore.app.ui.QuickGuideBottomSheet.shouldShowFirstTime(this)) {
+            com.gymcore.app.ui.QuickGuideBottomSheet.newInstance()
+                    .show(getSupportFragmentManager(), "quick_guide_first_launch");
+        }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -242,10 +277,10 @@ public class MainActivity extends AppCompatActivity {
         }
         if (btnMiniBarPauseResume != null) {
             UiHelper.attachPressAnimation(btnMiniBarPauseResume);
+            btnMiniBarPauseResume.setText(R.string.minibar_resume);
             btnMiniBarPauseResume.setOnClickListener(v -> {
                 UiHelper.vibrateClick(this);
-                ActiveWorkoutDraftStore.togglePause(this);
-                refreshActiveWorkoutMiniBar();
+                resumeActiveWorkoutFromMiniBar();
             });
         }
     }
@@ -284,10 +319,18 @@ public class MainActivity extends AppCompatActivity {
 
         long elapsedSeconds = ActiveWorkoutDraftStore.computeElapsedSeconds(draft, nowElapsed, nowWall);
         String timeText = UnitConverter.formatDuration(elapsedSeconds);
+        String restSuffix = "";
+        if (liveRestActive && liveRestRemainingMillis > 0L) {
+            long totalSec = (liveRestRemainingMillis + 999L) / 1000L;
+            String restMmSs = String.format(java.util.Locale.US, "%02d:%02d",
+                    totalSec / 60L, totalSec % 60L);
+            restSuffix = " " + getString(R.string.minibar_rest_inline, restMmSs);
+        }
 
         if (draft.paused) {
             if (tvMiniBarSubtitle != null) {
-                tvMiniBarSubtitle.setText(timeText + " · " + getString(R.string.minibar_paused_label));
+                tvMiniBarSubtitle.setText(timeText + " · "
+                        + getString(R.string.minibar_paused_label) + restSuffix);
                 tvMiniBarSubtitle.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
             }
             if (viewMiniBarAccent != null) {
@@ -295,21 +338,19 @@ public class MainActivity extends AppCompatActivity {
             }
             if (btnMiniBarPauseResume != null) {
                 btnMiniBarPauseResume.setText(R.string.minibar_resume);
-                btnMiniBarPauseResume.setTextColor(ContextCompat.getColor(this, R.color.accent_workout));
             }
-            return false;
+            return liveRestActive && liveRestRemainingMillis > 0L;
         }
 
         if (tvMiniBarSubtitle != null) {
-            tvMiniBarSubtitle.setText(timeText + " · " + getString(R.string.minibar_tap_to_return));
+            tvMiniBarSubtitle.setText(timeText + restSuffix);
             tvMiniBarSubtitle.setTextColor(ContextCompat.getColor(this, R.color.accent_workout));
         }
         if (viewMiniBarAccent != null) {
             viewMiniBarAccent.setBackgroundColor(ContextCompat.getColor(this, R.color.accent_workout));
         }
         if (btnMiniBarPauseResume != null) {
-            btnMiniBarPauseResume.setText(R.string.minibar_pause);
-            btnMiniBarPauseResume.setTextColor(ContextCompat.getColor(this, R.color.btn_secondary_text));
+            btnMiniBarPauseResume.setText(R.string.minibar_resume);
         }
         return true;
     }
@@ -332,6 +373,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refreshActiveWorkoutMiniBar();
+        if (ActiveWorkoutDraftStore.load(this) != null) {
+            com.gymcore.app.service.RestTimerService.syncWorkoutNotification(this);
+        }
         if (syncManager != null) {
             syncManager.resumeSync();
             syncManager.syncAll(error -> {
@@ -348,6 +392,33 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         miniBarHandler.removeCallbacks(miniBarTickRunnable);
         super.onPause();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        com.gymcore.app.service.RestTimerService.addWorkoutDraftListener(workoutNotificationListener);
+        if (!restTimerBound) {
+            restTimerBound = bindService(
+                    new Intent(this, com.gymcore.app.service.RestTimerService.class),
+                    restTimerConnection,
+                    Context.BIND_AUTO_CREATE
+            );
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        com.gymcore.app.service.RestTimerService.removeWorkoutDraftListener(workoutNotificationListener);
+        if (restTimerBound) {
+            if (restTimerService != null) {
+                restTimerService.removeListener(restTimerListener);
+            }
+            unbindService(restTimerConnection);
+            restTimerBound = false;
+            restTimerService = null;
+        }
+        super.onStop();
     }
 
     @Override

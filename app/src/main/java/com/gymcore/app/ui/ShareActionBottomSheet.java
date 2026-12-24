@@ -253,7 +253,8 @@ public class ShareActionBottomSheet extends BottomSheetDialogFragment {
                 ShareLinkCodec.SharePayload freshPayload = resolveFreshPayload(appContext);
                 File file = isPdf
                         ? ReportExportManager.exportPayloadToPdf(
-                                appContext, freshPayload, nutritionGoals, sessionVolumes, english)
+                                appContext, freshPayload, nutritionGoals, sessionVolumes, english,
+                                com.gymcore.app.utils.ThemePreferences.isDarkActive(appContext))
                         : ReportExportManager.exportPayloadToXlsx(
                                 appContext, freshPayload, nutritionGoals, sessionVolumes, english);
                 String mime = isPdf ? ReportExportManager.MIME_PDF : ReportExportManager.MIME_XLSX;

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Espaciado y márgenes uniformes (estilo ShotLab) -->
+    <dimen name="screen_margin_horizontal">18dp</dimen>
+    <dimen name="section_spacing">18dp</dimen>
+    <dimen name="card_spacing">12dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="hero_card_padding">18dp</dimen>
+
+    <!-- Radios estandarizados -->
+    <dimen name="radius_hero_card">20dp</dimen>
+    <dimen name="radius_card">16dp</dimen>
+    <dimen name="radius_button_primary">14dp</dimen>
+    <dimen name="radius_chip_input">12dp</dimen>
+
+    <!-- Alturas táctiles -->
+    <dimen name="height_primary_action">52dp</dimen>
+    <dimen name="height_secondary_action">44dp</dimen>
+    <dimen name="height_chip_compact">36dp</dimen>
+</resources>

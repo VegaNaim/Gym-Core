@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.kotlin.compose)
 }
 
 def localProperties = new Properties()
@@ -15,6 +16,7 @@ android {
     namespace 'com.gymcore.app'
     buildFeatures {
         buildConfig true
+        compose true
     }
     compileSdk {
         version = release(37)
@@ -24,8 +26,8 @@ android {
         applicationId "com.gymcore.app"
         minSdk 24
         targetSdk 37
-        versionCode 29
-        versionName "2.29"
+        versionCode 39
+        versionName "2.39"
 
         // Never embed private AI API keys into release BuildConfig; on-device ML Kit is primary.
         buildConfigField "String", "GEMINI_API_KEY", "\"\""
@@ -68,7 +70,19 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+    }
+}
+
 dependencies {
+    implementation platform(libs.compose.bom)
+    implementation libs.compose.ui
+    implementation libs.compose.ui.tooling.preview
+    implementation libs.compose.material3
+    implementation libs.compose.runtime.livedata
+    debugImplementation libs.compose.ui.tooling
     implementation platform(libs.firebase.bom)
     implementation libs.firebase.auth
     implementation libs.firebase.firestore
@@ -77,6 +91,7 @@ dependencies {
     implementation libs.constraintlayout
     implementation libs.material
     implementation 'androidx.viewpager2:viewpager2:1.0.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
     implementation libs.room.runtime
     implementation("com.android.billingclient:billing:7.1.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
