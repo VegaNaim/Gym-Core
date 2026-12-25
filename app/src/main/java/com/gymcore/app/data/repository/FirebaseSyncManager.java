@@ -2,6 +2,9 @@ package com.gymcore.app.data.repository;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -17,6 +20,7 @@ import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
@@ -42,11 +46,124 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public final class FirebaseSyncManager {
-    private static final String TAG = "FirebaseSyncManager";
+    private static final String TAG = "GymCoreSync";
+    public static final long SYNC_TIMEOUT_MS = 18_000L;
     private static final String KEY_INITIAL_BACKUP_COMPLETE = "initial_backup_complete";
+    private static final String KEY_LAST_SUCCESSFUL_SYNC_MS = "last_successful_sync_ms";
+
+    public enum SyncErrorReason {
+        OFFLINE,
+        TIMEOUT,
+        PERMISSION_DENIED,
+        UNAUTHENTICATED,
+        PRO_REQUIRED,
+        PAUSED,
+        UNKNOWN
+    }
+
+    public static final class SyncException extends Exception {
+        @NonNull
+        public final SyncErrorReason reason;
+
+        public SyncException(@NonNull SyncErrorReason reason, @NonNull String message) {
+            super(message);
+            this.reason = reason;
+        }
+
+        public SyncException(@NonNull SyncErrorReason reason, @NonNull String message, @Nullable Throwable cause) {
+            super(message, cause);
+            this.reason = reason;
+        }
+    }
+
+    /**
+     * Pure JVM-testable lifecycle gate guaranteeing that the syncing lock is always released
+     * and the completion callback is invoked exactly once even on Throwable or timeout.
+     */
+    public static final class SyncLifecycleGate {
+        private final AtomicBoolean syncing = new AtomicBoolean(false);
+
+        public boolean isSyncing() {
+            return syncing.get();
+        }
+
+        public boolean tryAcquire() {
+            return syncing.compareAndSet(false, true);
+        }
+
+        public void runProtected(@NonNull Runnable work, @NonNull Consumer<Throwable> onComplete) {
+            if (!tryAcquire()) {
+                onComplete.accept(new SyncException(SyncErrorReason.UNKNOWN, "Sync already in progress"));
+                return;
+            }
+            AtomicBoolean notified = new AtomicBoolean(false);
+            Throwable caught = null;
+            try {
+                work.run();
+            } catch (Throwable t) {
+                caught = t;
+            } finally {
+                syncing.set(false);
+                if (notified.compareAndSet(false, true)) {
+                    onComplete.accept(caught);
+                }
+            }
+        }
+    }
+
+    @NonNull
+    public static SyncErrorReason classifyError(@Nullable Throwable error) {
+        if (error == null) {
+            return SyncErrorReason.UNKNOWN;
+        }
+        if (error instanceof SyncException) {
+            return ((SyncException) error).reason;
+        }
+        if (error instanceof TimeoutException) {
+            return SyncErrorReason.TIMEOUT;
+        }
+        if (error instanceof FirebaseFirestoreException) {
+            FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) error).getCode();
+            if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                return SyncErrorReason.PERMISSION_DENIED;
+            }
+            if (code == FirebaseFirestoreException.Code.UNAUTHENTICATED) {
+                return SyncErrorReason.UNAUTHENTICATED;
+            }
+            if (code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED) {
+                return SyncErrorReason.TIMEOUT;
+            }
+            if (code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                return SyncErrorReason.OFFLINE;
+            }
+        }
+        Throwable cause = error.getCause();
+        if (cause != null && cause != error) {
+            SyncErrorReason causeReason = classifyError(cause);
+            if (causeReason != SyncErrorReason.UNKNOWN) {
+                return causeReason;
+            }
+        }
+        String msg = error.getMessage() == null ? "" : error.getMessage().toUpperCase(java.util.Locale.US);
+        if (msg.contains("PERMISSION_DENIED") || msg.contains("MISSING OR INSUFFICIENT PERMISSIONS")) {
+            return SyncErrorReason.PERMISSION_DENIED;
+        }
+        if (msg.contains("UNAUTHENTICATED") || msg.contains("AUTH")) {
+            return SyncErrorReason.UNAUTHENTICATED;
+        }
+        if (msg.contains("TIMEOUT") || msg.contains("DEADLINE_EXCEEDED")) {
+            return SyncErrorReason.TIMEOUT;
+        }
+        if (msg.contains("OFFLINE") || msg.contains("UNAVAILABLE") || msg.contains("UNABLE TO RESOLVE HOST")) {
+            return SyncErrorReason.OFFLINE;
+        }
+        return SyncErrorReason.UNKNOWN;
+    }
     private static final String KEY_LAST_SYNC_ROUTINES = "last_sync_routines";
     private static final String KEY_LAST_SYNC_SESSIONS = "last_sync_sessions";
     private static final String KEY_LAST_SYNC_SET_LOGS = "last_sync_set_logs";
@@ -62,6 +179,7 @@ public final class FirebaseSyncManager {
 
     private static final Map<String, FirebaseSyncManager> INSTANCES = new HashMap<>();
 
+    private final Context appContext;
     private final AppDatabase database;
     private final SharedPreferences syncPreferences;
     private final BillingManager billingManager;
@@ -75,7 +193,7 @@ public final class FirebaseSyncManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object syncLock = new Object();
     private final List<Consumer<Exception>> callbacks = new ArrayList<>();
-    private boolean syncing;
+    private final AtomicBoolean isSyncing = new AtomicBoolean(false);
     private boolean syncRequested;
     private volatile boolean syncPaused;
     private ListenerRegistration routinesListener;
@@ -86,7 +204,8 @@ public final class FirebaseSyncManager {
     private ListenerRegistration bodyMeasurementsListener;
 
     private FirebaseSyncManager(Context context, String userId) {
-        database = AppDatabase.getInstance(context, userId);
+        appContext = context.getApplicationContext();
+        database = AppDatabase.getInstance(appContext, userId);
         syncPreferences = context.getSharedPreferences(
                 "cloud_sync_state_" + userId, Context.MODE_PRIVATE);
         billingManager = BillingManager.getInstance(context);
@@ -110,115 +229,201 @@ public final class FirebaseSyncManager {
         return manager;
     }
 
+    public long getLastSuccessfulSyncMillis() {
+        return Math.max(0L, syncPreferences.getLong(KEY_LAST_SUCCESSFUL_SYNC_MS, 0L));
+    }
+
+    private boolean hasActiveNetwork() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private void notifyImmediate(@Nullable Consumer<Exception> callback, @Nullable Exception error) {
+        if (callback == null) return;
+        mainHandler.post(() -> callback.accept(error));
+    }
+
     public void syncAll(@Nullable Consumer<Exception> callback) {
-        if (syncPaused || !isCloudSyncAllowed()) {
+        if (syncPaused) {
+            Exception err = new SyncException(SyncErrorReason.PAUSED, "Cloud sync is paused");
+            Log.e(TAG, "Sync aborted: paused", err);
+            notifyImmediate(callback, err);
             return;
         }
+        if (!isCloudSyncAllowed()) {
+            Exception err = new SyncException(SyncErrorReason.PRO_REQUIRED,
+                    "Continuous cloud sync requires Gym Core Pro after initial backup");
+            Log.e(TAG, "Sync blocked by entitlement (free initial backup already complete)", err);
+            notifyImmediate(callback, err);
+            return;
+        }
+        if (!hasActiveNetwork()) {
+            Exception err = new SyncException(SyncErrorReason.OFFLINE, "No active internet connection");
+            Log.e(TAG, "Sync aborted: offline", err);
+            notifyImmediate(callback, err);
+            return;
+        }
+
         synchronized (syncLock) {
             if (callback != null) {
                 callbacks.add(callback);
             }
-            if (syncing) {
+            if (!isSyncing.compareAndSet(false, true)) {
                 syncRequested = true;
                 return;
             }
-            syncing = true;
         }
 
-        // Server-timestamp cursors per collection (0 = full fetch, also the fallback for legacy docs
-        // written before serverUpdatedAt existed).
-        final long lastRoutinesSync = getServerCursor(KEY_LAST_SYNC_ROUTINES);
-        final long lastSessionsSync = getServerCursor(KEY_LAST_SYNC_SESSIONS);
-        final long lastSetLogsSync = getServerCursor(KEY_LAST_SYNC_SET_LOGS);
-        final long lastMealsSync = getServerCursor(KEY_LAST_SYNC_MEALS);
-        final long lastMealGroupsSync = getServerCursor(KEY_LAST_SYNC_MEAL_GROUPS);
-        final long lastBodyMeasurementsSync = getServerCursor(KEY_LAST_SYNC_BODY_MEASUREMENTS);
+        final AtomicBoolean runCompleted = new AtomicBoolean(false);
+        final Runnable timeoutWatchdog = () -> {
+            if (runCompleted.compareAndSet(false, true)) {
+                Exception timeoutErr = new SyncException(
+                        SyncErrorReason.TIMEOUT,
+                        "Firestore sync timed out after " + SYNC_TIMEOUT_MS + "ms",
+                        new TimeoutException("Sync timeout"));
+                Log.e(TAG, "Sync watchdog triggered timeout", timeoutErr);
+                finishSync(timeoutErr, false);
+            }
+        };
+        mainHandler.postDelayed(timeoutWatchdog, SYNC_TIMEOUT_MS);
 
-        Task<QuerySnapshot> routinesTask = queryIncremental(routines, lastRoutinesSync);
-        Task<QuerySnapshot> sessionsTask = queryIncremental(sessions, lastSessionsSync);
-        Task<QuerySnapshot> setLogsTask = queryIncremental(setLogs, lastSetLogsSync);
-        Task<QuerySnapshot> mealsTask = queryIncremental(meals, lastMealsSync);
-        Task<QuerySnapshot> mealGroupsTask = queryIncremental(mealGroups, lastMealGroupsSync);
-        Task<QuerySnapshot> bodyMeasurementsTask = queryIncremental(bodyMeasurements, lastBodyMeasurementsSync);
+        try {
+            // Server-timestamp cursors per collection (0 = full fetch, also the fallback for legacy docs
+            // written before serverUpdatedAt existed).
+            final long lastRoutinesSync = getServerCursor(KEY_LAST_SYNC_ROUTINES);
+            final long lastSessionsSync = getServerCursor(KEY_LAST_SYNC_SESSIONS);
+            final long lastSetLogsSync = getServerCursor(KEY_LAST_SYNC_SET_LOGS);
+            final long lastMealsSync = getServerCursor(KEY_LAST_SYNC_MEALS);
+            final long lastMealGroupsSync = getServerCursor(KEY_LAST_SYNC_MEAL_GROUPS);
+            final long lastBodyMeasurementsSync = getServerCursor(KEY_LAST_SYNC_BODY_MEASUREMENTS);
 
-        // Aísla cada colección con Tasks.whenAllComplete para que un fallo parcial nunca bloquee a las demás
-        Tasks.whenAllComplete(
-                        routinesTask, sessionsTask, setLogsTask,
-                        mealsTask, mealGroupsTask, bodyMeasurementsTask)
-                .addOnCompleteListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
-                    // Meal groups first so synced meals keep their custom group on a second device.
-                    CollectionSyncResult mealGroupsResult = syncCollectionSafely(
-                            "meal_groups", KEY_LAST_SYNC_MEAL_GROUPS, lastMealGroupsSync, mealGroupsTask,
-                            (snapshot, writes) -> mergeMealGroups(snapshot, lastMealGroupsSync == 0L, writes));
+            Task<QuerySnapshot> routinesTask = queryIncremental(routines, lastRoutinesSync);
+            Task<QuerySnapshot> sessionsTask = queryIncremental(sessions, lastSessionsSync);
+            Task<QuerySnapshot> setLogsTask = queryIncremental(setLogs, lastSetLogsSync);
+            Task<QuerySnapshot> mealsTask = queryIncremental(meals, lastMealsSync);
+            Task<QuerySnapshot> mealGroupsTask = queryIncremental(mealGroups, lastMealGroupsSync);
+            Task<QuerySnapshot> bodyMeasurementsTask = queryIncremental(bodyMeasurements, lastBodyMeasurementsSync);
 
-                    CollectionSyncResult routinesResult = syncCollectionSafely(
-                            "routines", KEY_LAST_SYNC_ROUTINES, lastRoutinesSync, routinesTask,
-                            (snapshot, writes) -> mergeRoutines(snapshot, lastRoutinesSync == 0L, writes));
+            // Aísla cada colección con Tasks.whenAllComplete para que un fallo parcial nunca bloquee a las demás
+            Tasks.whenAllComplete(
+                            routinesTask, sessionsTask, setLogsTask,
+                            mealsTask, mealGroupsTask, bodyMeasurementsTask)
+                    .addOnCompleteListener(ignored -> AppDatabase.databaseWriteExecutor.execute(() -> {
+                        if (runCompleted.get()) return;
+                        try {
+                            // Meal groups first so synced meals keep their custom group on a second device.
+                            CollectionSyncResult mealGroupsResult = syncCollectionSafely(
+                                    "meal_groups", KEY_LAST_SYNC_MEAL_GROUPS, lastMealGroupsSync, mealGroupsTask,
+                                    (snapshot, writes) -> mergeMealGroups(snapshot, lastMealGroupsSync == 0L, writes));
 
-                    CollectionSyncResult sessionsResult = syncCollectionSafely(
-                            "sessions", KEY_LAST_SYNC_SESSIONS, lastSessionsSync, sessionsTask,
-                            (snapshot, writes) -> mergeSessions(snapshot, lastSessionsSync == 0L, writes));
+                            CollectionSyncResult routinesResult = syncCollectionSafely(
+                                    "routines", KEY_LAST_SYNC_ROUTINES, lastRoutinesSync, routinesTask,
+                                    (snapshot, writes) -> mergeRoutines(snapshot, lastRoutinesSync == 0L, writes));
 
-                    CollectionSyncResult setLogsResult = syncCollectionSafely(
-                            "set_logs", KEY_LAST_SYNC_SET_LOGS, lastSetLogsSync, setLogsTask,
-                            (snapshot, writes) -> mergeSetLogs(snapshot, lastSetLogsSync == 0L, writes));
+                            CollectionSyncResult sessionsResult = syncCollectionSafely(
+                                    "sessions", KEY_LAST_SYNC_SESSIONS, lastSessionsSync, sessionsTask,
+                                    (snapshot, writes) -> mergeSessions(snapshot, lastSessionsSync == 0L, writes));
 
-                    CollectionSyncResult mealsResult = syncCollectionSafely(
-                            "meals", KEY_LAST_SYNC_MEALS, lastMealsSync, mealsTask,
-                            (snapshot, writes) -> mergeMeals(snapshot, lastMealsSync == 0L, writes));
+                            CollectionSyncResult setLogsResult = syncCollectionSafely(
+                                    "set_logs", KEY_LAST_SYNC_SET_LOGS, lastSetLogsSync, setLogsTask,
+                                    (snapshot, writes) -> mergeSetLogs(snapshot, lastSetLogsSync == 0L, writes));
 
-                    CollectionSyncResult bodyMeasurementsResult = syncCollectionSafely(
-                            "body_measurements", KEY_LAST_SYNC_BODY_MEASUREMENTS,
-                            lastBodyMeasurementsSync, bodyMeasurementsTask,
-                            (snapshot, writes) -> mergeBodyMeasurements(
-                                    snapshot, lastBodyMeasurementsSync == 0L, writes));
+                            CollectionSyncResult mealsResult = syncCollectionSafely(
+                                    "meals", KEY_LAST_SYNC_MEALS, lastMealsSync, mealsTask,
+                                    (snapshot, writes) -> mergeMeals(snapshot, lastMealsSync == 0L, writes));
 
-                    List<CollectionSyncResult> results = new ArrayList<>(6);
-                    results.add(mealGroupsResult);
-                    results.add(routinesResult);
-                    results.add(sessionsResult);
-                    results.add(setLogsResult);
-                    results.add(mealsResult);
-                    results.add(bodyMeasurementsResult);
+                            CollectionSyncResult bodyMeasurementsResult = syncCollectionSafely(
+                                    "body_measurements", KEY_LAST_SYNC_BODY_MEASUREMENTS,
+                                    lastBodyMeasurementsSync, bodyMeasurementsTask,
+                                    (snapshot, writes) -> mergeBodyMeasurements(
+                                            snapshot, lastBodyMeasurementsSync == 0L, writes));
 
-                    List<Task<Void>> allWrites = new ArrayList<>();
-                    for (CollectionSyncResult r : results) {
-                        allWrites.addAll(r.writeTasks);
-                    }
+                            List<CollectionSyncResult> results = new ArrayList<>(6);
+                            results.add(mealGroupsResult);
+                            results.add(routinesResult);
+                            results.add(sessionsResult);
+                            results.add(setLogsResult);
+                            results.add(mealsResult);
+                            results.add(bodyMeasurementsResult);
 
-                    Tasks.whenAllComplete(allWrites).addOnCompleteListener(writeDone -> {
-                        Exception firstError = null;
-                        int succeededCollections = 0;
+                            List<Task<Void>> allWrites = new ArrayList<>();
+                            for (CollectionSyncResult r : results) {
+                                allWrites.addAll(r.writeTasks);
+                            }
 
-                        for (CollectionSyncResult r : results) {
-                            Exception collectionError = r.readOrMergeError;
-                            if (collectionError == null) {
-                                for (Task<Void> writeTask : r.writeTasks) {
-                                    if (!writeTask.isSuccessful()) {
-                                        collectionError = writeTask.getException() != null
-                                                ? writeTask.getException()
-                                                : new IllegalStateException("Write failed in " + r.name);
-                                        break;
+                            Tasks.whenAllComplete(allWrites).addOnCompleteListener(writeDone -> {
+                                Exception firstError = null;
+                                boolean allCollectionsSucceeded = false;
+                                try {
+                                    int succeededCollections = 0;
+
+                                    for (CollectionSyncResult r : results) {
+                                        Exception collectionError = r.readOrMergeError;
+                                        if (collectionError == null) {
+                                            for (Task<Void> writeTask : r.writeTasks) {
+                                                if (!writeTask.isSuccessful()) {
+                                                    collectionError = writeTask.getException() != null
+                                                            ? writeTask.getException()
+                                                            : new IllegalStateException("Write failed in " + r.name);
+                                                    break;
+                                                }
+                                            }
+                                        }
+
+                                        if (collectionError == null) {
+                                            succeededCollections++;
+                                            persistServerCursor(r.prefKey,
+                                                    computeNextServerCursor(r.previousWatermark, r.maxServerUpdatedAtMs));
+                                        } else {
+                                            Log.e(TAG, "Isolated sync failure in collection '" + r.name + "'", collectionError);
+                                            if (firstError == null) {
+                                                firstError = collectionError;
+                                            }
+                                        }
+                                    }
+
+                                    allCollectionsSucceeded = succeededCollections == results.size();
+                                } catch (Throwable t) {
+                                    Log.e(TAG, "Unexpected error finalizing sync writes", t);
+                                    firstError = t instanceof Exception
+                                            ? (Exception) t
+                                            : new SyncException(SyncErrorReason.UNKNOWN, "Sync write finalization failed", t);
+                                } finally {
+                                    mainHandler.removeCallbacks(timeoutWatchdog);
+                                    if (runCompleted.compareAndSet(false, true)) {
+                                        finishSync(firstError, allCollectionsSucceeded);
                                     }
                                 }
-                            }
-
-                            if (collectionError == null) {
-                                succeededCollections++;
-                                persistServerCursor(r.prefKey,
-                                        computeNextServerCursor(r.previousWatermark, r.maxServerUpdatedAtMs));
-                            } else {
-                                Log.e(TAG, "Isolated sync failure in collection '" + r.name + "'", collectionError);
-                                if (firstError == null) {
-                                    firstError = collectionError;
-                                }
+                            });
+                        } catch (Throwable t) {
+                            Log.e(TAG, "Unexpected error during Room/Firestore merge", t);
+                            mainHandler.removeCallbacks(timeoutWatchdog);
+                            if (runCompleted.compareAndSet(false, true)) {
+                                Exception wrapped = t instanceof Exception
+                                        ? (Exception) t
+                                        : new SyncException(SyncErrorReason.UNKNOWN, "Sync merge failed", t);
+                                finishSync(wrapped, false);
                             }
                         }
-
-                        boolean allCollectionsSucceeded = succeededCollections == results.size();
-                        finishSync(firstError, allCollectionsSucceeded);
-                    });
-                }));
+                    }));
+        } catch (Throwable t) {
+            Log.e(TAG, "Unexpected error launching Firestore sync", t);
+            mainHandler.removeCallbacks(timeoutWatchdog);
+            if (runCompleted.compareAndSet(false, true)) {
+                Exception wrapped = t instanceof Exception
+                        ? (Exception) t
+                        : new SyncException(SyncErrorReason.UNKNOWN, "Sync launch failed", t);
+                finishSync(wrapped, false);
+            }
+        }
     }
 
     private interface CollectionMerger {
@@ -856,29 +1061,36 @@ public final class FirebaseSyncManager {
     }
 
     private void finishSync(@Nullable Exception error, boolean allCollectionsSucceeded) {
-        if (allCollectionsSucceeded && !syncPreferences.getBoolean(KEY_INITIAL_BACKUP_COMPLETE, false)) {
-            syncPreferences.edit().putBoolean(KEY_INITIAL_BACKUP_COMPLETE, true).apply();
-        }
-        if (error != null) {
-            Log.e(TAG, "Firebase synchronization completed with partial/full error.", error);
-        }
+        try {
+            if (allCollectionsSucceeded) {
+                SharedPreferences.Editor editor = syncPreferences.edit()
+                        .putLong(KEY_LAST_SUCCESSFUL_SYNC_MS, System.currentTimeMillis());
+                if (!syncPreferences.getBoolean(KEY_INITIAL_BACKUP_COMPLETE, false)) {
+                    editor.putBoolean(KEY_INITIAL_BACKUP_COMPLETE, true);
+                }
+                editor.apply();
+            }
+            if (error != null) {
+                Log.e(TAG, "Firebase synchronization completed with error.", error);
+            }
+        } finally {
+            List<Consumer<Exception>> completedCallbacks;
+            boolean runAgain;
+            synchronized (syncLock) {
+                completedCallbacks = new ArrayList<>(callbacks);
+                callbacks.clear();
+                isSyncing.set(false);
+                runAgain = syncRequested && error == null;
+                syncRequested = false;
+            }
 
-        List<Consumer<Exception>> completedCallbacks;
-        boolean runAgain;
-        synchronized (syncLock) {
-            completedCallbacks = new ArrayList<>(callbacks);
-            callbacks.clear();
-            syncing = false;
-            runAgain = syncRequested;
-            syncRequested = false;
-        }
-
-        Exception syncError = error;
-        for (Consumer<Exception> callback : completedCallbacks) {
-            mainHandler.post(() -> callback.accept(syncError));
-        }
-        if (runAgain) {
-            syncAll(null);
+            Exception syncError = error;
+            for (Consumer<Exception> callback : completedCallbacks) {
+                mainHandler.post(() -> callback.accept(syncError));
+            }
+            if (runAgain) {
+                syncAll(null);
+            }
         }
     }
 

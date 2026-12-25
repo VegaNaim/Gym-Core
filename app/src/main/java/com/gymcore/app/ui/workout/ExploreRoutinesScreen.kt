@@ -57,7 +57,6 @@ import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 @Immutable
 data class ExploreCategoryChipUi(
@@ -171,8 +170,7 @@ fun ExploreRoutinesScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .gymNeonScrollbar(listState = listState, topPadding = 8.dp, bottomPadding = 24.dp),
+                .weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -199,22 +197,15 @@ fun ExploreRoutinesScreen(
 
             if (state.routines.isEmpty()) {
                 item(key = "explore_empty") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colorScheme.surface,
-                        border = BorderStroke(1.dp, accents.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.explore_empty_category),
-                            style = GymCoreTextStyles.BodyCompact,
-                            color = colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 28.dp)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.explore_empty_category),
+                        style = GymCoreTextStyles.BodyCompact,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 32.dp)
+                    )
                 }
             } else {
                 items(items = state.routines, key = { it.id }) { routine ->

@@ -2,20 +2,28 @@ package com.gymcore.app.ui.analytics
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,12 +49,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -71,7 +81,6 @@ import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 import com.gymcore.app.ui.view.BodyMuscleMapView
 import kotlinx.coroutines.launch
 
@@ -144,7 +153,10 @@ data class BodyHistoryRowUi(
 @Immutable
 data class AnalyticsUiState(
     val unitHeaderText: String = "",
-    // Weekly summary
+    // Unified accumulated period bar
+    val unifiedPeriodChips: List<AnalyticsChipUi> = emptyList(),
+    // Weekly summary (dynamic per selected period)
+    val weeklyTitleText: String = "",
     val weeklySessionsText: String = "",
     val weeklyMetrics: List<WeeklyMetricUi> = emptyList(),
     val weeklyNoWeightText: String = "",
@@ -152,7 +164,7 @@ data class AnalyticsUiState(
     val weeklyHighlightTone: Int = 0, // 0 = default, 1 = positive, 2 = pro, 3 = muted
     val weeklyMissingItems: List<String> = emptyList(),
     // Muscle analysis
-    val muscleRangeChips: List<AnalyticsChipUi> = emptyList(),
+    val selectedSilhouetteKey: String = "MALE",
     val showRadarMode: Boolean = false,
     val hasMuscleData: Boolean = false,
     val showMuscleAllRangeAction: Boolean = false,
@@ -160,7 +172,6 @@ data class AnalyticsUiState(
     val unmappedExercises: List<String> = emptyList(),
     val muscleRevision: Int = 0,
     // Training progress
-    val periodButtonLabel: String = "",
     val isPeriodLocked: Boolean = false,
     val sessionVolumeTitle: String = "",
     val hasSessionVolumeChartData: Boolean = false,
@@ -176,7 +187,6 @@ data class AnalyticsUiState(
     val lengthUnitLabel: String = "cm",
     val hasBodyMeasurements: Boolean = false,
     val bodyKpis: List<BodyKpiUi> = emptyList(),
-    val bodyRangeChips: List<AnalyticsChipUi> = emptyList(),
     val bodyMetricChips: List<AnalyticsChipUi> = emptyList(),
     val bodyChartMetaBanner: String = "",
     val hasBodyChartData: Boolean = false,
@@ -188,14 +198,14 @@ data class AnalyticsUiState(
 
 interface AnalyticsActions {
     fun onOpenWeeklyDetail()
-    fun onSelectMuscleRange(rangeName: String)
+    fun onSelectUnifiedPeriod(periodKey: String)
+    fun onSelectSilhouette(silhouetteKey: String)
     fun onSelectMuscleMode(showRadar: Boolean)
     fun onExpandMuscleMap()
     fun onSelectMuscleGroup(groupKey: String)
     fun onMuscleEmptyGoWorkout()
     fun onMuscleEmptyShowAll()
     fun onAssignUnmappedExercise(exerciseName: String)
-    fun onTogglePeriod()
     fun onExportReport()
     fun onShareStoryCard()
     fun onUnlockPro()
@@ -207,7 +217,6 @@ interface AnalyticsActions {
     fun onToggleAllSessions()
     fun onToggleLengthUnit()
     fun onAddBodyMeasurement()
-    fun onSelectBodyRange(rangeName: String)
     fun onSelectBodyMetric(metricName: String)
     fun onOpenBodyMeasurementDetail(recordId: Long)
     fun onToggleAllBodyHistory()
@@ -255,19 +264,29 @@ fun AnalyticsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .statusBarsPadding()
-            .gymNeonScrollbar(listState = listState, topPadding = 12.dp, bottomPadding = 96.dp),
+            .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 0: Weekly cross summary card (starts directly without page header)
+        // 0: Single unified minimalist segmented period bar (drives muscles, charts & measurements)
+        if (state.unifiedPeriodChips.isNotEmpty()) {
+            item(key = "unified_period_bar") {
+                MinimalSegmentedBar(
+                    options = state.unifiedPeriodChips,
+                    onSelect = actions::onSelectUnifiedPeriod,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 1: Weekly cross summary card (starts cleanly without page header)
         item(key = "weekly_summary") {
             WeeklySummaryCard(
                 state = state,
                 onOpenDetail = haptics.wrap(actions::onOpenWeeklyDetail),
                 onGoToMuscles = {
                     haptics.click()
-                    coroutineScope.launch { listState.animateScrollToItem(1) }
+                    coroutineScope.launch { listState.animateScrollToItem(2) }
                 },
                 onGoToMeasurements = {
                     haptics.click()
@@ -281,7 +300,7 @@ fun AnalyticsScreen(
             )
         }
 
-        // 1: Muscle analysis card
+        // 2: Muscle analysis card
         item(key = "muscle_analysis") {
             MuscleAnalysisCard(
                 state = state,
@@ -289,7 +308,7 @@ fun AnalyticsScreen(
             )
         }
 
-        // 3: Training progress header + period / export actions
+        // 3: Training progress header + export/story actions
         item(key = "training_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -298,8 +317,6 @@ fun AnalyticsScreen(
                     color = colorScheme.onSurfaceVariant
                 )
                 TrainingActionsRow(
-                    periodLabel = state.periodButtonLabel,
-                    onTogglePeriod = actions::onTogglePeriod,
                     onExportReport = actions::onExportReport,
                     onShareStoryCard = actions::onShareStoryCard
                 )
@@ -341,22 +358,15 @@ fun AnalyticsScreen(
 
             if (state.exerciseProgressCards.isEmpty()) {
                 item(key = "exercises_empty") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colorScheme.surface,
-                        border = BorderStroke(1.dp, accents.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.analytics_empty_exercises),
-                            style = GymCoreTextStyles.BodyCompact,
-                            color = colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 28.dp)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.analytics_empty_exercises),
+                        style = GymCoreTextStyles.BodyCompact,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp)
+                    )
                 }
             } else {
                 items(
@@ -479,7 +489,7 @@ private fun WeeklySummaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.weekly_summary_title),
+                    text = state.weeklyTitleText.ifBlank { stringResource(R.string.weekly_summary_title) },
                     style = GymCoreTextStyles.CardTitle.copy(fontSize = 15.5.sp),
                     color = accents.analytics,
                     maxLines = 1,
@@ -722,60 +732,62 @@ private fun MuscleAnalysisCard(
                 )
             }
 
-            if (state.muscleRangeChips.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    state.muscleRangeChips.forEach { chip ->
-                        Surface(
-                            onClick = { actions.onSelectMuscleRange(chip.key) },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (chip.selected) accents.analytics else colorScheme.surfaceVariant,
-                            border = if (chip.selected) null else BorderStroke(1.dp, colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = chip.label,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (chip.selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (chip.selected) colorScheme.onTertiary else colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Selector Mapa / Radar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ModeTogglePill(
-                    label = stringResource(R.string.muscle_view_mode_map),
-                    selected = !state.showRadarMode,
-                    onClick = { actions.onSelectMuscleMode(false) },
-                    modifier = Modifier.weight(1f)
-                )
-                ModeTogglePill(
-                    label = stringResource(R.string.muscle_view_mode_radar),
-                    selected = state.showRadarMode,
-                    onClick = { actions.onSelectMuscleMode(true) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            // Selector minimalista Mapa | Radar
+            val modeOptions = listOf(
+                AnalyticsChipUi("MAP", stringResource(R.string.muscle_view_mode_map), !state.showRadarMode),
+                AnalyticsChipUi("RADAR", stringResource(R.string.muscle_view_mode_radar), state.showRadarMode)
+            )
+            MinimalSegmentedBar(
+                options = modeOptions,
+                onSelect = { key -> actions.onSelectMuscleMode(key == "RADAR") },
+                heightDp = 36,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             if (!state.showRadarMode) {
+                val silhouetteOptions = listOf(
+                    AnalyticsChipUi(
+                        "MALE",
+                        stringResource(R.string.muscle_map_silhouette_male),
+                        state.selectedSilhouetteKey != "FEMALE"
+                    ),
+                    AnalyticsChipUi(
+                        "FEMALE",
+                        stringResource(R.string.muscle_map_silhouette_female),
+                        state.selectedSilhouetteKey == "FEMALE"
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    MinimalSegmentedBar(
+                        options = silhouetteOptions,
+                        onSelect = actions::onSelectSilhouette,
+                        heightDp = 32,
+                        modifier = Modifier.width(168.dp)
+                    )
+                    TextButton(
+                        onClick = actions::onExpandMuscleMap,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.muscle_expand_map_btn),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accents.analytics
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
                 AndroidView(
                     factory = { ctx ->
                         BodyMuscleMapView(ctx).apply {
@@ -787,27 +799,14 @@ private fun MuscleAnalysisCard(
                     update = { mapView ->
                         @Suppress("UNUSED_EXPRESSION")
                         state.muscleRevision
+                        @Suppress("UNUSED_EXPRESSION")
+                        state.selectedSilhouetteKey
                         actions.bindMuscleMap(mapView)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(248.dp)
+                        .height(320.dp)
                 )
-
-                TextButton(
-                    onClick = actions::onExpandMuscleMap,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .height(34.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.muscle_expand_map_btn),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accents.analytics
-                    )
-                }
             } else {
                 AndroidView(
                     factory = { ctx -> RadarChart(ctx) },
@@ -818,7 +817,7 @@ private fun MuscleAnalysisCard(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(268.dp)
+                        .height(292.dp)
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -996,30 +995,86 @@ private fun MuscleLegendDotItem(
 }
 
 @Composable
-private fun ModeTogglePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun MinimalSegmentedBar(
+    options: List<AnalyticsChipUi>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    heightDp: Int = 40
 ) {
+    if (options.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val haptics = rememberGymHaptics()
+    val isDark = colorScheme.background.luminance() < 0.5f
+    val trackBg = if (isDark) Color(0xFF121214) else Color(0xFFF2F2F7)
+    val selectedIndex = options.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val outerRadius = if (heightDp >= 38) 14.dp else 11.dp
+    val innerRadius = if (heightDp >= 38) 11.dp else 8.5.dp
 
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) accents.analytics else colorScheme.surfaceVariant,
-        border = if (selected) null else BorderStroke(1.dp, colorScheme.outlineVariant),
-        modifier = modifier.height(34.dp)
+        shape = RoundedCornerShape(outerRadius),
+        color = trackBg,
+        border = BorderStroke(0.5.dp, accents.borderSubtle.copy(alpha = 0.55f)),
+        modifier = modifier.height(heightDp.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (selected) colorScheme.onTertiary else colorScheme.onSurface,
-                maxLines = 1
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp)
+        ) {
+            val segmentWidth = maxWidth / options.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "segmentedIndicatorOffset"
             )
+
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(innerRadius))
+                    .background(accents.analytics)
+            )
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                options.forEach { option ->
+                    val textColor by animateColorAsState(
+                        targetValue = if (option.selected) colorScheme.onTertiary else colorScheme.onSurfaceVariant,
+                        label = "segmentedTextColor"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(innerRadius))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) {
+                                haptics.tick()
+                                onSelect(option.key)
+                            }
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = GymCoreTextStyles.TabularMetric.copy(
+                                fontSize = if (heightDp >= 38) 12.5.sp else 11.5.sp,
+                                fontWeight = if (option.selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1119,13 +1174,12 @@ private fun MuscleRankedRow(
 
 @Composable
 private fun TrainingActionsRow(
-    periodLabel: String,
-    onTogglePeriod: () -> Unit,
     onExportReport: () -> Unit,
     onShareStoryCard: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val haptics = rememberGymHaptics()
     val storyCd = stringResource(R.string.story_card_share_btn_cd)
 
     Row(
@@ -1134,20 +1188,20 @@ private fun TrainingActionsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         OutlinedButton(
-            onClick = onTogglePeriod,
+            onClick = haptics.wrap(onExportReport),
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, colorScheme.outlineVariant),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = colorScheme.surfaceVariant,
                 contentColor = colorScheme.onSurface
             ),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.2f)
+                .weight(1f)
                 .height(44.dp)
         ) {
             Text(
-                text = periodLabel,
+                text = stringResource(R.string.analytics_export_report_btn),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -1157,30 +1211,7 @@ private fun TrainingActionsRow(
         }
 
         OutlinedButton(
-            onClick = onExportReport,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colorScheme.surfaceVariant,
-                contentColor = colorScheme.onSurface
-            ),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-            modifier = Modifier
-                .weight(1f)
-                .height(44.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.analytics_export_report_btn),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        OutlinedButton(
-            onClick = onShareStoryCard,
+            onClick = haptics.wrap(onShareStoryCard),
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, accents.analytics),
             colors = ButtonDefaults.outlinedButtonColors(
@@ -1266,28 +1297,23 @@ private fun SessionVolumeCard(
                 modifier = Modifier.padding(bottom = 8.dp)
             )
         }
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = colorScheme.surface,
-            border = BorderStroke(1.dp, accents.borderSubtle),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (!hasData) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .padding(horizontal = 20.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.analytics_chart_no_data),
-                        style = GymCoreTextStyles.BodyCompact.copy(lineHeight = 19.sp),
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            } else {
+        if (!hasData) {
+            Text(
+                text = stringResource(R.string.analytics_chart_no_data),
+                style = GymCoreTextStyles.BodyCompact.copy(lineHeight = 19.sp),
+                color = colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 28.dp)
+            )
+        } else {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colorScheme.surface,
+                border = BorderStroke(1.dp, accents.borderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 AndroidView(
                     factory = { ctx -> BarChart(ctx) },
                     update = { chart ->
@@ -1393,10 +1419,7 @@ private fun ExerciseProgressCard(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colorScheme.surfaceVariant)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 24.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.analytics_chart_no_data),
@@ -1711,19 +1734,15 @@ private fun BodyMeasurementsCard(
 
             if (!state.hasBodyMeasurements) {
                 Spacer(modifier = Modifier.height(14.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.body_measurements_empty),
-                        style = GymCoreTextStyles.BodyCompact.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.body_measurements_empty),
+                    style = GymCoreTextStyles.BodyCompact.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                    color = colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 18.dp)
+                )
             } else {
                 // KPI grid 2x2
                 if (state.bodyKpis.isNotEmpty()) {
@@ -1775,27 +1794,9 @@ private fun BodyMeasurementsCard(
                     }
                 }
 
-                // Chips de periodo
-                if (state.bodyRangeChips.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(items = state.bodyRangeChips, key = { it.key }) { chip ->
-                            AnalyticsPillChip(
-                                label = chip.label,
-                                selected = chip.selected,
-                                onClick = { actions.onSelectBodyRange(chip.key) }
-                            )
-                        }
-                    }
-                }
-
-                // Chips de métrica
+                // Chips de métrica (el periodo acumulado se sincroniza desde la barra unificada superior)
                 if (state.bodyMetricChips.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1845,22 +1846,18 @@ private fun BodyMeasurementsCard(
                             .height(220.dp)
                     )
                 } else {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.body_measurements_chart_empty),
-                            style = GymCoreTextStyles.CaptionMuted.copy(
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.sp
-                            ),
-                            color = colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.body_measurements_chart_empty),
+                        style = GymCoreTextStyles.CaptionMuted.copy(
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp
+                        ),
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 20.dp)
+                    )
                 }
 
                 if (state.bodyHistoryRows.isNotEmpty()) {
@@ -2023,6 +2020,13 @@ private fun AnalyticsPillChip(
 
 private val PreviewAnalyticsState = AnalyticsUiState(
     unitHeaderText = "Unidad activa: KG",
+    unifiedPeriodChips = listOf(
+        AnalyticsChipUi("DAYS_7", "7D", true),
+        AnalyticsChipUi("DAYS_30", "30D", false),
+        AnalyticsChipUi("MONTHS_3", "3M", false),
+        AnalyticsChipUi("YEAR_1", "1A", false),
+        AnalyticsChipUi("ALL", "Todo", false)
+    ),
     weeklySessionsText = "4 entrenamientos completados esta semana",
     weeklyMetrics = listOf(
         WeeklyMetricUi("Peso actual", "74.8 kg"),
@@ -2032,12 +2036,7 @@ private val PreviewAnalyticsState = AnalyticsUiState(
     ),
     weeklyHighlightText = "Tu cintura bajó 1.0 cm y tu Press de banca subió 2.5 kg.",
     weeklyHighlightTone = 1,
-    muscleRangeChips = listOf(
-        AnalyticsChipUi("DAYS_7", "7D", false),
-        AnalyticsChipUi("DAYS_30", "30D", true),
-        AnalyticsChipUi("MONTHS_3", "3M", false),
-        AnalyticsChipUi("ALL", "Todo", false)
-    ),
+    selectedSilhouetteKey = "MALE",
     showRadarMode = false,
     hasMuscleData = true,
     muscleRows = listOf(
@@ -2045,7 +2044,6 @@ private val PreviewAnalyticsState = AnalyticsUiState(
         MuscleRowUi("LATS", "E", "Espalda alta / Dorsales", "10.5 series · 21%", "Secundario", 1, 0.75f),
         MuscleRowUi("QUADS", "C", "Cuádriceps", "6.0 series · 12%", "Bajo", 2, 0.43f)
     ),
-    periodButtonLabel = "Periodo: Semana  ↻",
     isPeriodLocked = false,
     sessionVolumeTitle = "Volumen por sesión (kg)",
     hasSessionVolumeChartData = false,
@@ -2073,11 +2071,6 @@ private val PreviewAnalyticsState = AnalyticsUiState(
         BodyKpiUi("Cintura", "80.5 cm", 2),
         BodyKpiUi("% Grasa", "15.2 %", 3)
     ),
-    bodyRangeChips = listOf(
-        AnalyticsChipUi("DAYS_7", "7D", false),
-        AnalyticsChipUi("DAYS_30", "30D", true),
-        AnalyticsChipUi("MONTHS_3", "3M", false)
-    ),
     bodyMetricChips = listOf(
         AnalyticsChipUi("WEIGHT", "Peso", true),
         AnalyticsChipUi("WAIST", "Cintura", false),
@@ -2091,14 +2084,14 @@ private val PreviewAnalyticsState = AnalyticsUiState(
 
 private val NoOpAnalyticsActions = object : AnalyticsActions {
     override fun onOpenWeeklyDetail() = Unit
-    override fun onSelectMuscleRange(rangeName: String) = Unit
+    override fun onSelectUnifiedPeriod(periodKey: String) = Unit
+    override fun onSelectSilhouette(silhouetteKey: String) = Unit
     override fun onSelectMuscleMode(showRadar: Boolean) = Unit
     override fun onExpandMuscleMap() = Unit
     override fun onSelectMuscleGroup(groupKey: String) = Unit
     override fun onMuscleEmptyGoWorkout() = Unit
     override fun onMuscleEmptyShowAll() = Unit
     override fun onAssignUnmappedExercise(exerciseName: String) = Unit
-    override fun onTogglePeriod() = Unit
     override fun onExportReport() = Unit
     override fun onShareStoryCard() = Unit
     override fun onUnlockPro() = Unit
@@ -2110,7 +2103,6 @@ private val NoOpAnalyticsActions = object : AnalyticsActions {
     override fun onToggleAllSessions() = Unit
     override fun onToggleLengthUnit() = Unit
     override fun onAddBodyMeasurement() = Unit
-    override fun onSelectBodyRange(rangeName: String) = Unit
     override fun onSelectBodyMetric(metricName: String) = Unit
     override fun onOpenBodyMeasurementDetail(recordId: Long) = Unit
     override fun onToggleAllBodyHistory() = Unit

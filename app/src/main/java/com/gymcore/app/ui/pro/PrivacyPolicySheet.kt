@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -52,7 +54,6 @@ import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 @Immutable
 private data class PrivacySectionUi(
@@ -93,15 +94,6 @@ fun PrivacyPolicySheet(
     val listState = rememberLazyListState()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
 
-    val isAtTop by remember(listState) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }
-    }
-    LaunchedEffect(isAtTop) {
-        actions.onScrollAtTopChanged(isAtTop)
-    }
-
     val sections = remember {
         listOf(
             PrivacySectionUi(R.string.privacy_sec1_title, R.string.privacy_sec1_body),
@@ -113,30 +105,18 @@ fun PrivacyPolicySheet(
         )
     }
 
+    val isDarkSheet = colors.background.luminance() < 0.5f
+    val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
+
     Surface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = colors.surface,
+        color = sheetBg,
         modifier = modifier
             .fillMaxWidth()
+            .nestedScroll(nestedScrollInterop)
             .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Drag handle
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(accents.borderSubtle)
-                )
-            }
-
-            // Formal header
+            // Formal header (native drag handle lives above in GymBottomSheetHelper)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -175,14 +155,13 @@ fun PrivacyPolicySheet(
 
             HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
 
-            // Scrollable formal sections with interactive neon scrollbar
+            // Scrollable formal sections
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .nestedScroll(nestedScrollInterop)
-                    .gymNeonScrollbar(listState = listState, topPadding = 8.dp, bottomPadding = 12.dp),
+                    .nestedScroll(nestedScrollInterop),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

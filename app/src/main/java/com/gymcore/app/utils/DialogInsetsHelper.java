@@ -42,17 +42,27 @@ public final class DialogInsetsHelper {
         Window window = bottomSheetDialog.getWindow();
         if (window != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false);
+            window.setDimAmount(0.72f);
         }
 
         View sheet = bottomSheetDialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
         if (sheet == null) {
             return;
         }
+        ViewGroup.LayoutParams sheetLp = sheet.getLayoutParams();
+        if (sheetLp != null && sheetLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+            sheetLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            sheet.setLayoutParams(sheetLp);
+        }
 
         final Context context = sheet.getContext();
         final int windowHeight = resolveWindowHeightPx(context, window);
         final BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
+        behavior.setFitToContents(true);
         behavior.setSkipCollapsed(true);
+        behavior.setHideable(true);
+        behavior.setDraggable(true);
+        behavior.setPeekHeight(0);
 
         // Initial conservative cap before the first inset pass arrives.
         int initialTopMargin = dp(context, 40);

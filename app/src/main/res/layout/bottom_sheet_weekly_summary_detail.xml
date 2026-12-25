@@ -27,13 +27,8 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:fadeScrollbars="false"
         android:overScrollMode="ifContentScrolls"
-        android:scrollbarSize="6dp"
-        android:scrollbarStyle="outsideOverlay"
-        android:scrollbarThumbVertical="@drawable/bg_scrollbar_thumb_neon"
-        android:scrollbarTrackVertical="@drawable/bg_scrollbar_track_neon"
-        android:scrollbars="vertical">
+        android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/layoutWeeklyDetailInner"
@@ -46,6 +41,7 @@
             android:paddingBottom="36dp">
 
             <TextView
+                android:id="@+id/tvWeeklyDetailTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/weekly_summary_title"
@@ -54,6 +50,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvWeeklyDetailSubtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"

@@ -26,6 +26,7 @@ import com.gymcore.app.R;
 import com.gymcore.app.models.MuscleGroup;
 import com.gymcore.app.util.MuscleVolumeCalculator;
 import com.gymcore.app.utils.DialogInsetsHelper;
+import com.gymcore.app.utils.GymBottomSheetHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
 
@@ -115,7 +116,7 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
                 exerciseItems
         ));
 
-        return MuscleDetailComposeHost.createComposeView(
+        View composeView = MuscleDetailComposeHost.createComposeView(
                 context,
                 uiStateLiveData,
                 ctx -> createConfiguredEvolutionChart(ctx, breakdown.history, weightUnit),
@@ -124,12 +125,13 @@ public class MuscleDetailBottomSheet extends BottomSheetDialogFragment {
                     dismiss();
                 }
         );
+        return GymBottomSheetHelper.wrapComposeWithDragHandle(context, composeView);
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        DialogInsetsHelper.configureBottomSheet(getDialog(), getView());
+        GymBottomSheetHelper.configure(getDialog(), null);
     }
 
     private LineChart createConfiguredEvolutionChart(

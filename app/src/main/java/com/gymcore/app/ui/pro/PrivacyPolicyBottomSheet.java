@@ -8,19 +8,15 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.gymcore.app.R;
-import com.gymcore.app.utils.DialogInsetsHelper;
+import com.gymcore.app.utils.GymBottomSheetHelper;
 
 /**
  * Formal, structured Privacy Policy bottom sheet rendered in Jetpack Compose
- * with interactive neon scrollbar, haptics, and safe top-only drag dismissal.
+ * with native drag-handle header and single-swipe dismissal via {@link GymBottomSheetHelper}.
  */
 public class PrivacyPolicyBottomSheet extends BottomSheetDialogFragment {
-
-    private boolean lastDraggableState = true;
 
     public static PrivacyPolicyBottomSheet newInstance() {
         return new PrivacyPolicyBottomSheet();
@@ -35,44 +31,13 @@ public class PrivacyPolicyBottomSheet extends BottomSheetDialogFragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        return PrivacyPolicyComposeHost.createComposeView(requireContext(), new PrivacyPolicyActions() {
-            @Override
-            public void onClose() {
-                dismiss();
-            }
-
-            @Override
-            public void onScrollAtTopChanged(boolean atTop) {
-                updateSheetDraggable(atTop);
-            }
-        });
+        View composeView = PrivacyPolicyComposeHost.createComposeView(requireContext(), this::dismiss);
+        return GymBottomSheetHelper.wrapComposeWithDragHandle(requireContext(), composeView);
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        DialogInsetsHelper.configureBottomSheet(getDialog(), null);
-        if (getDialog() instanceof BottomSheetDialog) {
-            View sheet = ((BottomSheetDialog) getDialog())
-                    .findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
-                behavior.setSkipCollapsed(true);
-                behavior.setDraggable(lastDraggableState);
-                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-            }
-        }
-    }
-
-    private void updateSheetDraggable(boolean draggable) {
-        if (lastDraggableState == draggable) return;
-        lastDraggableState = draggable;
-        if (getDialog() instanceof BottomSheetDialog) {
-            View sheet = ((BottomSheetDialog) getDialog())
-                    .findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior.from(sheet).setDraggable(draggable);
-            }
-        }
+        GymBottomSheetHelper.configure(getDialog(), null);
     }
 }

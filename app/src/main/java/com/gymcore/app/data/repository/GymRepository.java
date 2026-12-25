@@ -1494,6 +1494,8 @@ public class GymRepository {
                 return now - 7L * 24L * 3600L * 1000L;
             case "MONTH":
                 return now - 30L * 24L * 3600L * 1000L;
+            case "MONTHS_3":
+                return now - 90L * 24L * 3600L * 1000L;
             case "YEAR":
                 return now - 365L * 24L * 3600L * 1000L;
             case "DAY":

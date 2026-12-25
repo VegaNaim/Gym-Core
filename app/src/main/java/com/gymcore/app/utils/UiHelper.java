@@ -171,7 +171,7 @@ public class UiHelper {
             tv.setText(message);
             Toast toast = new Toast(context.getApplicationContext());
             toast.setDuration(Toast.LENGTH_SHORT);
-            int yOffset = Math.round(68 * context.getResources().getDisplayMetrics().density);
+            int yOffset = Math.round(16 * context.getResources().getDisplayMetrics().density);
             toast.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, yOffset);
             toast.setView(layout);
             toast.show();

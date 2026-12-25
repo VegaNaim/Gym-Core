@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,6 +36,7 @@ import com.gymcore.app.ui.pro.ProComposeHost;
 import com.gymcore.app.ui.pro.ProUiState;
 import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore;
 import com.gymcore.app.util.BackupManager;
+import com.gymcore.app.util.DateTimeFormatHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.ThemePreferences;
 import com.gymcore.app.utils.UiHelper;
@@ -85,6 +87,17 @@ public class ProFragment extends Fragment {
         String displayName = user != null && user.getDisplayName() != null ? user.getDisplayName() : "";
         String email = user != null && user.getEmail() != null ? user.getEmail() : "";
         boolean signedIn = user != null;
+        String initialSyncStatus = "";
+        if (signedIn) {
+            long lastSyncMs = FirebaseSyncManager
+                    .getInstance(context.getApplicationContext(), user.getUid())
+                    .getLastSuccessfulSyncMillis();
+            if (lastSyncMs > 0L) {
+                initialSyncStatus = getString(
+                        R.string.sync_status_last_synced,
+                        DateTimeFormatHelper.formatDateTime(lastSyncMs));
+            }
+        }
 
         uiStateLiveData.setValue(new ProUiState(
                 Boolean.TRUE.equals(billingManager.getIsProUser().getValue()),
@@ -97,6 +110,7 @@ public class ProFragment extends Fragment {
                 email,
                 signedIn,
                 false,
+                initialSyncStatus,
                 ThemePreferences.getThemeMode(context).storageKey,
                 getString(R.string.language_button_label, LocaleHelper.getDisplayLanguage(context)),
                 BuildConfig.DEBUG,
@@ -123,6 +137,7 @@ public class ProFragment extends Fragment {
                         current.getAccountEmail(),
                         current.isSignedIn(),
                         current.isSyncing(),
+                        current.getSyncStatusText(),
                         current.getSelectedThemeMode(),
                         current.getLanguageButtonText(),
                         current.getShowDebugSection(),
@@ -146,6 +161,7 @@ public class ProFragment extends Fragment {
                     current.getAccountEmail(),
                     current.isSignedIn(),
                     current.isSyncing(),
+                    current.getSyncStatusText(),
                     current.getSelectedThemeMode(),
                     current.getLanguageButtonText(),
                     current.getShowDebugSection(),
@@ -238,6 +254,7 @@ public class ProFragment extends Fragment {
                         current.getAccountEmail(),
                         current.isSignedIn(),
                         current.isSyncing(),
+                        current.getSyncStatusText(),
                         mode.storageKey,
                         current.getLanguageButtonText(),
                         current.getShowDebugSection(),
@@ -277,6 +294,7 @@ public class ProFragment extends Fragment {
                         current.getAccountEmail(),
                         current.isSignedIn(),
                         current.isSyncing(),
+                        current.getSyncStatusText(),
                         current.getSelectedThemeMode(),
                         current.getLanguageButtonText(),
                         current.getShowDebugSection(),
@@ -293,27 +311,60 @@ public class ProFragment extends Fragment {
     }
 
     private void triggerManualSync() {
+        Context context = requireContext();
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
-            UiHelper.showToast(requireContext(), getString(R.string.pro_sync_requires_account));
+            String msg = getString(R.string.sync_error_unauthenticated);
+            setSyncingState(false, msg);
+            UiHelper.showTopToast(context, msg);
             return;
         }
-        setSyncingState(true);
+        setSyncingState(true, getString(R.string.pro_syncing_now));
         FirebaseSyncManager syncManager = FirebaseSyncManager.getInstance(
-                requireContext().getApplicationContext(), user.getUid());
+                context.getApplicationContext(), user.getUid());
         syncManager.syncAll(error -> mainHandler.post(() -> {
             if (!isAdded()) return;
-            setSyncingState(false);
+            Context safeContext = requireContext();
             if (error != null) {
-                UiHelper.showToast(requireContext(), getString(R.string.sync_error_toast));
+                Log.e("GymCoreSync", "Manual sync failed", error);
+                String errorMsg = mapSyncErrorMessage(error);
+                setSyncingState(false, errorMsg);
+                UiHelper.showTopToast(safeContext, errorMsg);
             } else {
-                UiHelper.vibrateSuccess(requireContext());
-                UiHelper.showToast(requireContext(), getString(R.string.pro_sync_done_toast));
+                long lastSyncMs = syncManager.getLastSuccessfulSyncMillis();
+                String syncedStatus = getString(
+                        R.string.sync_status_last_synced,
+                        DateTimeFormatHelper.formatDateTime(
+                                lastSyncMs > 0L ? lastSyncMs : System.currentTimeMillis()));
+                setSyncingState(false, syncedStatus);
+                UiHelper.vibrateSuccess(safeContext);
+                UiHelper.showTopToast(safeContext, getString(R.string.pro_sync_done_toast));
             }
         }));
     }
 
-    private void setSyncingState(boolean syncing) {
+    @NonNull
+    private String mapSyncErrorMessage(@NonNull Throwable error) {
+        FirebaseSyncManager.SyncErrorReason reason = FirebaseSyncManager.classifyError(error);
+        switch (reason) {
+            case OFFLINE:
+                return getString(R.string.sync_error_offline);
+            case TIMEOUT:
+                return getString(R.string.sync_error_timeout);
+            case PERMISSION_DENIED:
+                return getString(R.string.sync_error_permission_denied);
+            case UNAUTHENTICATED:
+                return getString(R.string.sync_error_unauthenticated);
+            case PRO_REQUIRED:
+                return getString(R.string.sync_error_pro_required);
+            case PAUSED:
+            case UNKNOWN:
+            default:
+                return getString(R.string.sync_error_toast);
+        }
+    }
+
+    private void setSyncingState(boolean syncing, @Nullable String syncStatusText) {
         updateState(current -> new ProUiState(
                 current.isProUser(),
                 current.getBillingStatusText(),
@@ -325,6 +376,7 @@ public class ProFragment extends Fragment {
                 current.getAccountEmail(),
                 current.isSignedIn(),
                 syncing,
+                syncStatusText != null ? syncStatusText : current.getSyncStatusText(),
                 current.getSelectedThemeMode(),
                 current.getLanguageButtonText(),
                 current.getShowDebugSection(),
@@ -513,6 +565,7 @@ public class ProFragment extends Fragment {
                     current.getAccountEmail(),
                     current.isSignedIn(),
                     current.isSyncing(),
+                    current.getSyncStatusText(),
                     current.getSelectedThemeMode(),
                     current.getLanguageButtonText(),
                     current.getShowDebugSection(),
@@ -546,6 +599,7 @@ public class ProFragment extends Fragment {
                 current.getAccountEmail(),
                 current.isSignedIn(),
                 current.isSyncing(),
+                current.getSyncStatusText(),
                 current.getSelectedThemeMode(),
                 current.getLanguageButtonText(),
                 current.getShowDebugSection(),

@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LiveData
 import com.gymcore.app.R
+import com.gymcore.app.ui.components.AppleGroupedRow
+import com.gymcore.app.ui.components.AppleGroupedSurface
 import com.gymcore.app.ui.components.GymDigitalArrowButton
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
@@ -57,7 +59,6 @@ import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 data class TagFilterUi(
     val key: String,
@@ -156,8 +157,7 @@ fun NutritionScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
-            .gymNeonScrollbar(listState = listState, topPadding = 12.dp, bottomPadding = 96.dp),
+            .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -300,12 +300,13 @@ fun NutritionScreen(
         // Primary Actions Row (Scan + Add Meal + New Group)
         item(key = "actions_row") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Primary CTA (Scan) + Apple grouped secondary actions
                 Button(
                     onClick = haptics.wrap(actions::onScanMeal),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accents.nutrition,
                         contentColor = accents.onNutrition
@@ -315,27 +316,27 @@ fun NutritionScreen(
                         text = stringResource(R.string.nutrition_scan_ai_btn),
                         style = GymCoreTextStyles.BodyCompact.copy(
                             fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NutritionCompactButton(
-                        text = stringResource(R.string.nutrition_add_meal_quick),
-                        onClick = haptics.wrap(actions::onQuickAddMeal),
-                        modifier = Modifier.weight(1f)
+                AppleGroupedSurface {
+                    AppleGroupedRow(
+                        title = stringResource(R.string.nutrition_add_meal_quick),
+                        onClick = actions::onQuickAddMeal,
+                        trailingText = "›",
+                        trailingColor = accents.textMuted
                     )
-                    NutritionCompactButton(
-                        text = stringResource(R.string.meal_group_new_btn),
-                        onClick = haptics.wrap(actions::onCreateGroup),
-                        accentColor = accents.nutrition,
-                        modifier = Modifier.weight(1f)
+                    AppleGroupedRow(
+                        title = stringResource(R.string.meal_group_new_btn),
+                        onClick = actions::onCreateGroup,
+                        titleColor = accents.nutrition,
+                        trailingText = "›",
+                        trailingColor = accents.nutrition,
+                        showDivider = false
                     )
                 }
             }

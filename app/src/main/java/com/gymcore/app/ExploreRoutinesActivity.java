@@ -5,6 +5,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -194,21 +195,27 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
         tvDesc.setPadding(0, 0, 0, dp(14));
         content.addView(tvDesc);
 
+        // Lista agrupada limpia estilo Apple: un solo bloque sutil con divisores finos 0.5dp
+        LinearLayout groupedBlock = new LinearLayout(this);
+        groupedBlock.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable blockBg = new GradientDrawable();
+        blockBg.setColor(ContextCompat.getColor(this, R.color.surface_elevated));
+        blockBg.setCornerRadius(dp(16));
+        groupedBlock.setBackground(blockBg);
+        groupedBlock.setClipToOutline(true);
+
+        int dividerColor = (ContextCompat.getColor(this, R.color.text_primary) & 0x00FFFFFF) | 0x1F000000;
+        int hairlinePx = Math.max(1, Math.round(0.5f * getResources().getDisplayMetrics().density));
+
         for (int i = 0; i < routine.exercises.size(); i++) {
             PresetRoutine.PresetExercise ex = routine.exercises.get(i);
             String exerciseTitle = ex.getLocalizedName(isEnglish);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(10), dp(10));
-            GradientDrawable rowBg = new GradientDrawable();
-            rowBg.setColor(ContextCompat.getColor(this, R.color.surface_elevated));
-            rowBg.setCornerRadius(dp(12));
-            row.setBackground(rowBg);
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowParams.setMargins(0, 0, 0, dp(8));
-            row.setLayoutParams(rowParams);
+            row.setPadding(dp(14), dp(12), dp(12), dp(12));
+            row.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             LinearLayout textCol = new LinearLayout(this);
             textCol.setOrientation(LinearLayout.VERTICAL);
@@ -234,7 +241,7 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
             ImageView ivInfo = new ImageView(this);
             ivInfo.setImageResource(R.drawable.ic_info);
             ivInfo.setContentDescription(getString(R.string.cd_exercise_guide));
-            LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+            LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(20), dp(20));
             infoParams.setMargins(dp(8), 0, dp(2), 0);
             ivInfo.setLayoutParams(infoParams);
 
@@ -246,8 +253,19 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
                 ExerciseGuideBottomSheet.newInstance(exerciseTitle)
                         .show(getSupportFragmentManager(), "exercise_guide");
             });
-            content.addView(row);
+            groupedBlock.addView(row);
+
+            if (i < routine.exercises.size() - 1) {
+                View divider = new View(this);
+                divider.setBackgroundColor(dividerColor);
+                LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, hairlinePx);
+                divLp.setMargins(dp(14), 0, 0, 0);
+                divider.setLayoutParams(divLp);
+                groupedBlock.addView(divider);
+            }
         }
+        content.addView(groupedBlock);
 
         AlertDialog previewDialog = new AlertDialog.Builder(this)
                 .setTitle(routine.getLocalizedName(isEnglish))
@@ -258,6 +276,9 @@ public class ExploreRoutinesActivity extends AppCompatActivity {
                 })
                 .create();
         previewDialog.show();
+        if (previewDialog.getWindow() != null) {
+            previewDialog.getWindow().setDimAmount(0.72f);
+        }
         DialogInsetsHelper.configureCenteredAlertDialog(previewDialog);
     }
 

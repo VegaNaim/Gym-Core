@@ -27,6 +27,9 @@ import java.util.ArrayList;
  */
 public class WeeklySummaryDetailBottomSheet extends BottomSheetDialogFragment {
 
+    private static final String ARG_TITLE = "arg_title";
+    private static final String ARG_SUBTITLE = "arg_subtitle";
+    private static final String ARG_EMPTY_INSIGHTS = "arg_empty_insights";
     private static final String ARG_SESSIONS = "arg_sessions";
     private static final String ARG_WEIGHT = "arg_weight";
     private static final String ARG_INSIGHT_TEXTS = "arg_insight_texts";
@@ -39,8 +42,23 @@ public class WeeklySummaryDetailBottomSheet extends BottomSheetDialogFragment {
             @NonNull ArrayList<String> insightTexts,
             @NonNull int[] insightColorRes,
             @NonNull ArrayList<String> missingItems) {
+        return newInstance("", "", "", sessionsSummary, weightSummary, insightTexts, insightColorRes, missingItems);
+    }
+
+    public static WeeklySummaryDetailBottomSheet newInstance(
+            @NonNull String title,
+            @NonNull String subtitle,
+            @NonNull String emptyInsightsText,
+            @NonNull String sessionsSummary,
+            @NonNull String weightSummary,
+            @NonNull ArrayList<String> insightTexts,
+            @NonNull int[] insightColorRes,
+            @NonNull ArrayList<String> missingItems) {
         WeeklySummaryDetailBottomSheet sheet = new WeeklySummaryDetailBottomSheet();
         Bundle args = new Bundle();
+        args.putString(ARG_TITLE, title);
+        args.putString(ARG_SUBTITLE, subtitle);
+        args.putString(ARG_EMPTY_INSIGHTS, emptyInsightsText);
         args.putString(ARG_SESSIONS, sessionsSummary);
         args.putString(ARG_WEIGHT, weightSummary);
         args.putStringArrayList(ARG_INSIGHT_TEXTS, insightTexts);
@@ -76,6 +94,9 @@ public class WeeklySummaryDetailBottomSheet extends BottomSheetDialogFragment {
         Context context = requireContext();
         Bundle args = getArguments();
 
+        String title = args != null ? args.getString(ARG_TITLE, "") : "";
+        String subtitle = args != null ? args.getString(ARG_SUBTITLE, "") : "";
+        String emptyInsightsText = args != null ? args.getString(ARG_EMPTY_INSIGHTS, "") : "";
         String sessions = args != null ? args.getString(ARG_SESSIONS, "") : "";
         String weight = args != null ? args.getString(ARG_WEIGHT, "") : "";
         ArrayList<String> insightTexts = args != null
@@ -84,20 +105,31 @@ public class WeeklySummaryDetailBottomSheet extends BottomSheetDialogFragment {
         ArrayList<String> missingItems = args != null
                 ? args.getStringArrayList(ARG_MISSING_ITEMS) : null;
 
+        TextView tvTitle = view.findViewById(R.id.tvWeeklyDetailTitle);
+        TextView tvSubtitle = view.findViewById(R.id.tvWeeklyDetailSubtitle);
         TextView tvSessions = view.findViewById(R.id.tvWeeklyDetailSessions);
         TextView tvWeight = view.findViewById(R.id.tvWeeklyDetailWeight);
         LinearLayout layoutInsights = view.findViewById(R.id.layoutWeeklyDetailInsights);
         LinearLayout layoutMissing = view.findViewById(R.id.layoutWeeklyDetailMissing);
         MaterialButton btnClose = view.findViewById(R.id.btnCloseWeeklyDetail);
 
+        if (tvTitle != null && !title.isEmpty()) {
+            tvTitle.setText(title);
+        }
+        if (tvSubtitle != null && !subtitle.isEmpty()) {
+            tvSubtitle.setText(subtitle);
+        }
         tvSessions.setText(sessions);
         tvWeight.setText(weight);
 
         layoutInsights.removeAllViews();
         if (insightTexts == null || insightTexts.isEmpty()) {
+            String fallbackText = emptyInsightsText.isEmpty()
+                    ? getString(R.string.weekly_summary_detail_no_comparisons)
+                    : emptyInsightsText;
             layoutInsights.addView(createDetailRow(
                     context,
-                    getString(R.string.weekly_summary_detail_no_comparisons),
+                    fallbackText,
                     R.color.text_muted,
                     false));
         } else {

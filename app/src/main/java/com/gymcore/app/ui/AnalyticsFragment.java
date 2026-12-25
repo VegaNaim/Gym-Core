@@ -3,13 +3,17 @@ package com.gymcore.app.ui;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -72,6 +76,8 @@ import com.gymcore.app.ui.analytics.WeeklySummaryDetailBottomSheet;
 import com.gymcore.app.ui.view.BodyMuscleMapView;
 import com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog;
 import com.gymcore.app.ui.workout.EditPastSessionBottomSheet;
+import com.gymcore.app.util.AnalyticsPeriodRange;
+import com.gymcore.app.util.BodyMapSilhouetteStore;
 import com.gymcore.app.util.BodyMeasurementAnalytics;
 import com.gymcore.app.util.CustomExerciseMuscleStore;
 import com.gymcore.app.util.DateTimeFormatHelper;
@@ -108,15 +114,22 @@ public class AnalyticsFragment extends Fragment {
     private final Map<String, ExerciseProgress> exerciseProgressByName = new HashMap<>();
     private final Map<Long, SetLog> setLogsById = new HashMap<>();
 
-    // Weekly detail snapshot
+    // Weekly detail snapshot (synced with selected period)
+    private String lastWeeklyTitleText = "";
+    private String lastWeeklySubtitleText = "";
+    private String lastWeeklyEmptyInsightsText = "";
     private String lastWeeklySessionsText = "";
     private String lastWeeklyWeightText = "";
     private final ArrayList<String> lastWeeklyInsightTexts = new ArrayList<>();
     private int[] lastWeeklyInsightColors = new int[0];
     private final ArrayList<String> lastWeeklyMissingItems = new ArrayList<>();
 
+    // Unified accumulated period state (syncs training, muscles & body measurements)
+    private AnalyticsPeriodRange selectedPeriodRange = AnalyticsPeriodRange.DAYS_7;
+
     // Muscle analysis state
-    private MuscleVolumeCalculator.TimeRange muscleRange = MuscleVolumeCalculator.TimeRange.DAYS_30;
+    private BodyMapSilhouetteStore.BodySilhouette selectedSilhouette =
+            BodyMapSilhouetteStore.BodySilhouette.MALE;
     private boolean showRadarMode = false;
     @Nullable
     private MuscleVolumeCalculator.MuscleVolumeReport currentMuscleReport;
@@ -124,15 +137,7 @@ public class AnalyticsFragment extends Fragment {
     private MuscleVolumeCalculator.RadarComparison currentRadarComparison;
     private int muscleRevision = 0;
 
-    // Training period & filters
-    private final String[] periods = {"DAY", "WEEK", "MONTH", "YEAR"};
-    private final int[] periodLabelRes = {
-            R.string.analytics_period_day,
-            R.string.analytics_period_week,
-            R.string.analytics_period_month,
-            R.string.analytics_period_year
-    };
-    private int currentPeriodIndex = 0;
+    // Training filters
     private String selectedExerciseFilter = EXERCISE_FILTER_ALL;
     private boolean showAllAnalyticsSessions = false;
     private int sessionVolumeRevision = 0;
@@ -140,7 +145,6 @@ public class AnalyticsFragment extends Fragment {
 
     // Body measurements state
     private BodyMeasurementAnalytics.Metric selectedBodyMetric = BodyMeasurementAnalytics.Metric.WEIGHT;
-    private BodyMeasurementAnalytics.TimeRange selectedBodyRange = BodyMeasurementAnalytics.TimeRange.DAYS_30;
     private boolean showFullBodyHistory = false;
     private int bodyChartRevision = 0;
 
@@ -165,6 +169,7 @@ public class AnalyticsFragment extends Fragment {
         viewModel = new ViewModelProvider(this).get(AnalyticsViewModel.class);
         currentUnit = UnitConverter.getPreferredUnit(requireContext());
         currentLengthUnit = UnitConverter.getPreferredLengthUnit(requireContext());
+        selectedSilhouette = BodyMapSilhouetteStore.load(requireContext());
 
         viewModel.getAnalyticsData().observe(getViewLifecycleOwner(), data -> {
             latestAnalyticsData = data;
@@ -207,9 +212,13 @@ public class AnalyticsFragment extends Fragment {
         if (!isAdded()) return;
         String preferred = UnitConverter.getPreferredUnit(requireContext());
         String preferredLen = UnitConverter.getPreferredLengthUnit(requireContext());
-        if (!preferred.equals(currentUnit) || !preferredLen.equals(currentLengthUnit)) {
+        BodyMapSilhouetteStore.BodySilhouette loadedSilhouette =
+                BodyMapSilhouetteStore.load(requireContext());
+        if (!preferred.equals(currentUnit) || !preferredLen.equals(currentLengthUnit)
+                || loadedSilhouette != selectedSilhouette) {
             currentUnit = preferred;
             currentLengthUnit = preferredLen;
+            selectedSilhouette = loadedSilhouette;
             sessionVolumeRevision++;
             exerciseChartRevision++;
             bodyChartRevision++;
@@ -225,6 +234,9 @@ public class AnalyticsFragment extends Fragment {
                 if (!isAdded()) return;
                 UiHelper.vibrateClick(requireContext());
                 WeeklySummaryDetailBottomSheet.newInstance(
+                        lastWeeklyTitleText,
+                        lastWeeklySubtitleText,
+                        lastWeeklyEmptyInsightsText,
                         lastWeeklySessionsText,
                         lastWeeklyWeightText,
                         new ArrayList<>(lastWeeklyInsightTexts),
@@ -234,14 +246,24 @@ public class AnalyticsFragment extends Fragment {
             }
 
             @Override
-            public void onSelectMuscleRange(@NonNull String rangeName) {
+            public void onSelectUnifiedPeriod(@NonNull String periodKey) {
                 if (!isAdded()) return;
-                UiHelper.vibrateClick(requireContext());
-                try {
-                    muscleRange = MuscleVolumeCalculator.TimeRange.valueOf(rangeName);
-                } catch (IllegalArgumentException ignored) {
-                    muscleRange = MuscleVolumeCalculator.TimeRange.DAYS_30;
-                }
+                AnalyticsPeriodRange next = AnalyticsPeriodRange.fromKey(periodKey);
+                if (next == selectedPeriodRange) return;
+                selectedPeriodRange = next;
+                muscleRevision++;
+                bodyChartRevision++;
+                applyCurrentPeriod();
+            }
+
+            @Override
+            public void onSelectSilhouette(@NonNull String silhouetteKey) {
+                if (!isAdded()) return;
+                BodyMapSilhouetteStore.BodySilhouette next =
+                        BodyMapSilhouetteStore.BodySilhouette.fromKey(silhouetteKey);
+                if (next == selectedSilhouette) return;
+                selectedSilhouette = next;
+                BodyMapSilhouetteStore.save(requireContext(), next);
                 muscleRevision++;
                 publishUiState();
             }
@@ -249,7 +271,6 @@ public class AnalyticsFragment extends Fragment {
             @Override
             public void onSelectMuscleMode(boolean showRadar) {
                 if (!isAdded()) return;
-                UiHelper.vibrateClick(requireContext());
                 showRadarMode = showRadar;
                 muscleRevision++;
                 publishUiState();
@@ -286,9 +307,10 @@ public class AnalyticsFragment extends Fragment {
             public void onMuscleEmptyShowAll() {
                 if (!isAdded()) return;
                 UiHelper.vibrateClick(requireContext());
-                muscleRange = MuscleVolumeCalculator.TimeRange.ALL;
+                selectedPeriodRange = AnalyticsPeriodRange.ALL;
                 muscleRevision++;
-                publishUiState();
+                bodyChartRevision++;
+                applyCurrentPeriod();
             }
 
             @Override
@@ -303,14 +325,6 @@ public class AnalyticsFragment extends Fragment {
                     muscleRevision++;
                     publishUiState();
                 });
-            }
-
-            @Override
-            public void onTogglePeriod() {
-                if (!isAdded()) return;
-                UiHelper.vibrateClick(requireContext());
-                currentPeriodIndex = (currentPeriodIndex + 1) % periods.length;
-                applyCurrentPeriod();
             }
 
             @Override
@@ -329,6 +343,7 @@ public class AnalyticsFragment extends Fragment {
             @Override
             public void onUnlockPro() {
                 if (!isAdded()) return;
+                UiHelper.vibrateClick(requireContext());
                 openProUpgrade();
             }
 
@@ -417,19 +432,6 @@ public class AnalyticsFragment extends Fragment {
             }
 
             @Override
-            public void onSelectBodyRange(@NonNull String rangeName) {
-                if (!isAdded()) return;
-                UiHelper.vibrateClick(requireContext());
-                try {
-                    selectedBodyRange = BodyMeasurementAnalytics.TimeRange.valueOf(rangeName);
-                } catch (IllegalArgumentException ignored) {
-                    selectedBodyRange = BodyMeasurementAnalytics.TimeRange.DAYS_30;
-                }
-                bodyChartRevision++;
-                publishUiState();
-            }
-
-            @Override
             public void onSelectBodyMetric(@NonNull String metricName) {
                 if (!isAdded()) return;
                 UiHelper.vibrateClick(requireContext());
@@ -461,6 +463,7 @@ public class AnalyticsFragment extends Fragment {
 
             @Override
             public void bindMuscleMap(@NonNull BodyMuscleMapView view) {
+                view.setSilhouette(selectedSilhouette);
                 if (currentMuscleReport != null) {
                     view.setMuscleVolumes(
                             currentMuscleReport.effectiveSetsByMuscle,
@@ -499,11 +502,9 @@ public class AnalyticsFragment extends Fragment {
     }
 
     private void applyCurrentPeriod() {
-        String period = periods[currentPeriodIndex];
-        boolean periodAvailable = EntitlementsManager.hasAccess(
-                featureForPeriod(period), isProUser, false);
+        boolean periodAvailable = selectedPeriodRange.isTrainingUnlocked(isProUser);
         if (periodAvailable && viewModel != null) {
-            viewModel.setPeriod(period);
+            viewModel.setPeriod(selectedPeriodRange.trainingPeriodKey);
         }
         publishUiState();
     }
@@ -513,12 +514,19 @@ public class AnalyticsFragment extends Fragment {
         Context context = requireContext();
         long now = System.currentTimeMillis();
 
-        // 1. Weekly cross summary
-        WeeklyCrossSummaryEngine.WeeklyCrossReport weeklyReport = WeeklyCrossSummaryEngine.evaluate(
-                latestFinishedSessions, latestAllSetLogs, latestBodyMeasurements, latestRecentMeals, now);
+        // 1. Cross-domain summary (synced dynamically with selectedPeriodRange)
+        WeeklyCrossSummaryEngine.WeeklyCrossReport weeklyReport =
+                WeeklyCrossSummaryEngine.evaluateForWindow(
+                        latestFinishedSessions, latestAllSetLogs, latestBodyMeasurements,
+                        latestRecentMeals, now, selectedPeriodRange.muscleRange.days);
+        lastWeeklyTitleText = getString(summaryTitleRes(selectedPeriodRange));
+        lastWeeklySubtitleText = getString(summaryDetailSubtitleRes(selectedPeriodRange));
+        lastWeeklyEmptyInsightsText = selectedPeriodRange == AnalyticsPeriodRange.ALL
+                ? getString(R.string.summary_no_comparisons_all)
+                : getString(R.string.weekly_summary_detail_no_comparisons);
         lastWeeklySessionsText = weeklyReport.currentSessionsCount > 0
                 ? getString(R.string.weekly_summary_sessions, weeklyReport.currentSessionsCount)
-                : getString(R.string.weekly_summary_no_sessions);
+                : getString(summaryNoSessionsRes(selectedPeriodRange));
 
         BodyMeasurementAnalytics.Summary bmSummary =
                 BodyMeasurementAnalytics.computeSummary(latestBodyMeasurements, now);
@@ -541,7 +549,7 @@ public class AnalyticsFragment extends Fragment {
         }
         if (weeklyReport.currentVolumeKg > 0.0) {
             weeklyMetrics.add(new WeeklyMetricUi(
-                    getString(R.string.weekly_metric_volume_7d),
+                    getString(summaryVolumeLabelRes(selectedPeriodRange)),
                     String.format(Locale.US, "%.0f %s",
                             UnitConverter.fromStorageKg(weeklyReport.currentVolumeKg, currentUnit), wSuffix)));
         }
@@ -597,29 +605,31 @@ public class AnalyticsFragment extends Fragment {
         if (!lastWeeklyInsightTexts.isEmpty()) {
             weeklyHighlightText = lastWeeklyInsightTexts.get(0);
             weeklyHighlightTone = firstTone;
-        } else if (!lastWeeklyMissingItems.isEmpty()) {
+        } else if (selectedPeriodRange != AnalyticsPeriodRange.ALL && !lastWeeklyMissingItems.isEmpty()) {
             int missingCount = lastWeeklyMissingItems.size();
             weeklyHighlightText = missingCount == 1
-                    ? getString(R.string.weekly_summary_missing_compact_one)
-                    : getString(R.string.weekly_summary_missing_compact, missingCount);
+                    ? getString(summaryMissingOneRes(selectedPeriodRange))
+                    : getString(summaryMissingRes(selectedPeriodRange), missingCount);
             weeklyHighlightTone = 3;
         }
 
-        // 2. Muscle analysis
+        // 2. Muscle analysis (synced with unified accumulated period bar)
         List<ExerciseGuide> catalog = ExerciseCatalogMatcher.getCatalog(context);
         Map<String, CustomExerciseMuscleStore.MuscleAssignment> customMap =
                 CustomExerciseMuscleStore.loadAll(context);
         currentMuscleReport = MuscleVolumeCalculator.compute(
-                latestFinishedSessions, latestAllSetLogs, catalog, customMap, muscleRange, now);
+                latestFinishedSessions, latestAllSetLogs, catalog, customMap,
+                selectedPeriodRange.muscleRange, now);
         currentRadarComparison = MuscleVolumeCalculator.computeRadarComparison(
-                latestFinishedSessions, latestAllSetLogs, catalog, customMap, muscleRange, now);
+                latestFinishedSessions, latestAllSetLogs, catalog, customMap,
+                selectedPeriodRange.muscleRange, now);
 
-        List<AnalyticsChipUi> muscleRangeChips = new ArrayList<>();
-        for (MuscleVolumeCalculator.TimeRange range : MuscleVolumeCalculator.TimeRange.values()) {
-            muscleRangeChips.add(new AnalyticsChipUi(
-                    range.name(),
-                    getString(muscleRangeLabelRes(range)),
-                    range == muscleRange));
+        List<AnalyticsChipUi> unifiedPeriodChips = new ArrayList<>();
+        for (AnalyticsPeriodRange range : AnalyticsPeriodRange.values()) {
+            unifiedPeriodChips.add(new AnalyticsChipUi(
+                    range.key,
+                    getString(range.labelRes),
+                    range == selectedPeriodRange));
         }
 
         List<MuscleVolumeCalculator.MuscleBreakdown> sortedMuscles =
@@ -654,13 +664,8 @@ public class AnalyticsFragment extends Fragment {
                     Math.max(0.06f, ratio)));
         }
 
-        // 3. Training period, volume & exercise progress
-        String period = periods[currentPeriodIndex];
-        boolean periodAvailable = EntitlementsManager.hasAccess(
-                featureForPeriod(period), isProUser, false);
-        String periodButtonLabel = getString(R.string.analytics_period_label,
-                getString(periodLabelRes[currentPeriodIndex]),
-                periodAvailable ? "  ↻" : "  🔒");
+        // 3. Training period, volume & exercise progress (synced with unified period bar)
+        boolean periodAvailable = selectedPeriodRange.isTrainingUnlocked(isProUser);
 
         String unitSuffix = UnitConverter.UNIT_KG.equals(currentUnit) ? "kg" : "lb";
         String sessionVolumeTitle = getString(R.string.analytics_session_volume_title, unitSuffix);
@@ -806,11 +811,6 @@ public class AnalyticsFragment extends Fragment {
                     3));
         }
 
-        List<AnalyticsChipUi> bodyRangeChips = new ArrayList<>();
-        for (BodyMeasurementAnalytics.TimeRange r : BodyMeasurementAnalytics.TimeRange.values()) {
-            bodyRangeChips.add(new AnalyticsChipUi(
-                    r.name(), getString(bodyRangeLabelRes(r)), r == selectedBodyRange));
-        }
         List<AnalyticsChipUi> bodyMetricChips = new ArrayList<>();
         for (BodyMeasurementAnalytics.Metric m : BodyMeasurementAnalytics.Metric.values()) {
             bodyMetricChips.add(new AnalyticsChipUi(
@@ -846,20 +846,21 @@ public class AnalyticsFragment extends Fragment {
 
         uiStateLiveData.setValue(new AnalyticsUiState(
                 getString(R.string.analytics_unit_header, currentUnit),
+                unifiedPeriodChips,
+                lastWeeklyTitleText,
                 lastWeeklySessionsText,
                 weeklyMetrics,
                 weeklyNoWeightText,
                 weeklyHighlightText,
                 weeklyHighlightTone,
                 new ArrayList<>(lastWeeklyMissingItems),
-                muscleRangeChips,
+                selectedSilhouette.key,
                 showRadarMode,
                 !muscleRows.isEmpty(),
-                muscleRange != MuscleVolumeCalculator.TimeRange.ALL,
+                selectedPeriodRange != AnalyticsPeriodRange.ALL,
                 muscleRows,
                 new ArrayList<>(currentMuscleReport.unmappedExercises),
                 muscleRevision,
-                periodButtonLabel,
                 !periodAvailable,
                 sessionVolumeTitle,
                 hasSessionVolumeData,
@@ -873,7 +874,6 @@ public class AnalyticsFragment extends Fragment {
                 currentLengthUnit.toLowerCase(Locale.US),
                 hasBodyMeasurements,
                 bodyKpis,
-                bodyRangeChips,
                 bodyMetricChips,
                 bodyMetaBanner,
                 hasBodyChartData,
@@ -901,10 +901,10 @@ public class AnalyticsFragment extends Fragment {
         radarChart.setWebLineWidthInner(0.8f);
         radarChart.setWebColorInner(border);
         radarChart.setWebAlpha(210);
-        radarChart.setExtraOffsets(10f, 10f, 10f, 10f);
+        radarChart.setExtraOffsets(24f, 16f, 24f, 16f);
 
         XAxis xAxis = radarChart.getXAxis();
-        xAxis.setTextSize(11.5f);
+        xAxis.setTextSize(10f);
         xAxis.setTextColor(textSecondary);
         xAxis.setYOffset(0f);
         xAxis.setXOffset(0f);
@@ -913,8 +913,12 @@ public class AnalyticsFragment extends Fragment {
                 getString(R.string.muscle_radar_chest),
                 getString(R.string.muscle_radar_core),
                 getString(R.string.muscle_radar_shoulders),
+                getString(R.string.muscle_radar_neck),
                 getString(R.string.muscle_radar_arms),
-                getString(R.string.muscle_radar_legs)
+                getString(R.string.muscle_radar_forearms),
+                getString(R.string.muscle_radar_glutes),
+                getString(R.string.muscle_radar_legs),
+                getString(R.string.muscle_radar_calves)
         }));
 
         YAxis yAxis = radarChart.getYAxis();
@@ -962,16 +966,76 @@ public class AnalyticsFragment extends Fragment {
     private void showExpandedMuscleMapDialog() {
         Context context = requireContext();
         BodyMuscleMapView largeMap = new BodyMuscleMapView(context);
+        largeMap.setSilhouette(selectedSilhouette);
         if (currentMuscleReport != null) {
             largeMap.setMuscleVolumes(
                     currentMuscleReport.effectiveSetsByMuscle, currentMuscleReport.maxEffectiveSets);
         }
         largeMap.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(420)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(450)));
+
+        // Minimalist Hombre | Mujer segmented pill synced with main card
+        LinearLayout pillContainer = new LinearLayout(context);
+        pillContainer.setOrientation(LinearLayout.HORIZONTAL);
+        pillContainer.setPadding(dp(3), dp(3), dp(3), dp(3));
+        LinearLayout.LayoutParams pillParams = new LinearLayout.LayoutParams(
+                dp(196), dp(36));
+        pillParams.gravity = Gravity.CENTER_HORIZONTAL;
+        pillParams.bottomMargin = dp(8);
+        pillContainer.setLayoutParams(pillParams);
+
+        int bgCard = ContextCompat.getColor(context, R.color.surface_card);
+        boolean isDark = ColorUtils.calculateLuminance(bgCard) < 0.35;
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setColor(isDark ? 0xFF121214 : 0xFFF2F2F7);
+        trackBg.setCornerRadius(dp(12));
+        trackBg.setStroke(dp(1), ColorUtils.setAlphaComponent(
+                ContextCompat.getColor(context, R.color.border_subtle), 140));
+        pillContainer.setBackground(trackBg);
+
+        int accentColor = ContextCompat.getColor(context, R.color.accent_analytics);
+        int activeTextColor = isDark ? 0xFF000000 : 0xFFFFFFFF;
+        int inactiveTextColor = ContextCompat.getColor(context, R.color.text_secondary);
+
+        TextView btnMale = createExpandedSegmentButton(context, getString(R.string.muscle_map_silhouette_male));
+        TextView btnFemale = createExpandedSegmentButton(context, getString(R.string.muscle_map_silhouette_female));
+        pillContainer.addView(btnMale);
+        pillContainer.addView(btnFemale);
+
+        Runnable styleToggle = () -> {
+            boolean isFemale = selectedSilhouette == BodyMapSilhouetteStore.BodySilhouette.FEMALE;
+            styleExpandedSegment(btnMale, !isFemale, accentColor, activeTextColor, inactiveTextColor);
+            styleExpandedSegment(btnFemale, isFemale, accentColor, activeTextColor, inactiveTextColor);
+        };
+        styleToggle.run();
+
+        btnMale.setOnClickListener(v -> {
+            if (selectedSilhouette != BodyMapSilhouetteStore.BodySilhouette.MALE) {
+                UiHelper.vibrateClick(context);
+                selectedSilhouette = BodyMapSilhouetteStore.BodySilhouette.MALE;
+                BodyMapSilhouetteStore.save(context, selectedSilhouette);
+                largeMap.setSilhouette(selectedSilhouette);
+                styleToggle.run();
+                muscleRevision++;
+                publishUiState();
+            }
+        });
+        btnFemale.setOnClickListener(v -> {
+            if (selectedSilhouette != BodyMapSilhouetteStore.BodySilhouette.FEMALE) {
+                UiHelper.vibrateClick(context);
+                selectedSilhouette = BodyMapSilhouetteStore.BodySilhouette.FEMALE;
+                BodyMapSilhouetteStore.save(context, selectedSilhouette);
+                largeMap.setSilhouette(selectedSilhouette);
+                styleToggle.run();
+                muscleRevision++;
+                publishUiState();
+            }
+        });
 
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(12), dp(10), dp(12), dp(8));
+        container.setPadding(dp(12), dp(12), dp(12), dp(8));
+        container.addView(pillContainer);
         container.addView(largeMap);
 
         AlertDialog dialog = new AlertDialog.Builder(context)
@@ -987,10 +1051,38 @@ public class AnalyticsFragment extends Fragment {
         dialog.show();
     }
 
+    private TextView createExpandedSegmentButton(@NonNull Context context, @NonNull String label) {
+        TextView tv = new TextView(context);
+        tv.setText(label);
+        tv.setTextSize(12.5f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private void styleExpandedSegment(@NonNull TextView tv, boolean active,
+                                      int accentColor, int activeTextColor, int inactiveTextColor) {
+        if (active) {
+            GradientDrawable activeBg = new GradientDrawable();
+            activeBg.setColor(accentColor);
+            activeBg.setCornerRadius(dp(9));
+            tv.setBackground(activeBg);
+            tv.setTextColor(activeTextColor);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+        } else {
+            tv.setBackground(null);
+            tv.setTextColor(inactiveTextColor);
+            tv.setTypeface(Typeface.DEFAULT);
+        }
+    }
+
     private void openMuscleDetail(@NonNull MuscleGroup group) {
         MuscleVolumeCalculator.MuscleBreakdown breakdown = currentMuscleReport != null
                 ? currentMuscleReport.breakdowns.get(group) : null;
-        String rangeLabel = getString(muscleRangeLabelRes(muscleRange));
+        String rangeLabel = getString(selectedPeriodRange.labelRes);
         MuscleDetailBottomSheet.newInstance(group, rangeLabel, currentUnit, breakdown)
                 .show(getChildFragmentManager(), "muscle_detail_sheet");
     }
@@ -1152,10 +1244,11 @@ public class AnalyticsFragment extends Fragment {
     // ==================== BODY MEASUREMENTS CHARTS ====================
 
     private String computeBodyChartMetaBanner(long now) {
+        BodyMeasurementAnalytics.TimeRange bodyRange = selectedPeriodRange.bodyRange;
         if (selectedBodyMetric.isBilateral()) {
             List<BodyMeasurementAnalytics.BilateralPoint> points =
                     BodyMeasurementAnalytics.computeBilateralSeries(
-                            latestBodyMeasurements, selectedBodyMetric, selectedBodyRange, now);
+                            latestBodyMeasurements, selectedBodyMetric, bodyRange, now);
             if (!points.isEmpty()) {
                 BodyMeasurementAnalytics.BilateralPoint latest = points.get(points.size() - 1);
                 if (latest.leftCm != null && latest.rightCm != null) {
@@ -1172,7 +1265,7 @@ public class AnalyticsFragment extends Fragment {
         if (selectedBodyMetric == BodyMeasurementAnalytics.Metric.BODY_FAT) {
             List<BodyMeasurementAnalytics.BodyFatSeriesPoint> points =
                     BodyMeasurementAnalytics.computeBodyFatSeries(
-                            latestBodyMeasurements, selectedBodyRange, now);
+                            latestBodyMeasurements, bodyRange, now);
             if (!points.isEmpty()) {
                 BodyMeasurementAnalytics.BodyFatSeriesPoint latest = points.get(points.size() - 1);
                 List<String> badges = new ArrayList<>();
@@ -1192,14 +1285,15 @@ public class AnalyticsFragment extends Fragment {
     }
 
     private boolean hasEnoughBodyChartData(long now) {
+        BodyMeasurementAnalytics.TimeRange bodyRange = selectedPeriodRange.bodyRange;
         if (selectedBodyMetric.isBilateral()) {
             return BodyMeasurementAnalytics.computeBilateralSeries(
-                    latestBodyMeasurements, selectedBodyMetric, selectedBodyRange, now).size() >= 2;
+                    latestBodyMeasurements, selectedBodyMetric, bodyRange, now).size() >= 2;
         }
         if (selectedBodyMetric == BodyMeasurementAnalytics.Metric.BODY_FAT) {
             List<BodyMeasurementAnalytics.BodyFatSeriesPoint> pts =
                     BodyMeasurementAnalytics.computeBodyFatSeries(
-                            latestBodyMeasurements, selectedBodyRange, now);
+                            latestBodyMeasurements, bodyRange, now);
             int nNavy = 0, nClassic = 0, nManual = 0;
             for (BodyMeasurementAnalytics.BodyFatSeriesPoint pt : pts) {
                 if (pt.navyPercent != null) nNavy++;
@@ -1209,7 +1303,7 @@ public class AnalyticsFragment extends Fragment {
             return nNavy >= 2 || nClassic >= 2 || nManual >= 2;
         }
         return BodyMeasurementAnalytics.computeSeries(
-                latestBodyMeasurements, selectedBodyMetric, selectedBodyRange, now).size() >= 2;
+                latestBodyMeasurements, selectedBodyMetric, bodyRange, now).size() >= 2;
     }
 
     private void renderBodyMeasurementChart(@NonNull LineChart chart) {
@@ -1250,13 +1344,14 @@ public class AnalyticsFragment extends Fragment {
         chart.setExtraOffsets(8f, 6f, 10f, 10f);
 
         long now = System.currentTimeMillis();
+        BodyMeasurementAnalytics.TimeRange bodyRange = selectedPeriodRange.bodyRange;
         SimpleDateFormat dateFmt = new SimpleDateFormat("dd/MM", Locale.getDefault());
         String unitSuffix = displayBodyUnitSuffix(selectedBodyMetric);
 
         if (selectedBodyMetric.isBilateral()) {
             List<BodyMeasurementAnalytics.BilateralPoint> points =
                     BodyMeasurementAnalytics.computeBilateralSeries(
-                            latestBodyMeasurements, selectedBodyMetric, selectedBodyRange, now);
+                            latestBodyMeasurements, selectedBodyMetric, bodyRange, now);
             if (points.size() < 2) {
                 chart.clear();
                 chart.invalidate();
@@ -1297,7 +1392,7 @@ public class AnalyticsFragment extends Fragment {
         if (selectedBodyMetric == BodyMeasurementAnalytics.Metric.BODY_FAT) {
             List<BodyMeasurementAnalytics.BodyFatSeriesPoint> points =
                     BodyMeasurementAnalytics.computeBodyFatSeries(
-                            latestBodyMeasurements, selectedBodyRange, now);
+                            latestBodyMeasurements, bodyRange, now);
             if (points.size() < 2) {
                 chart.clear();
                 chart.invalidate();
@@ -1339,7 +1434,7 @@ public class AnalyticsFragment extends Fragment {
         }
 
         List<BodyMeasurementAnalytics.SeriesPoint> series = BodyMeasurementAnalytics.computeSeries(
-                latestBodyMeasurements, selectedBodyMetric, selectedBodyRange, now);
+                latestBodyMeasurements, selectedBodyMetric, bodyRange, now);
         if (series.size() < 2) {
             chart.clear();
             chart.invalidate();
@@ -1556,7 +1651,7 @@ public class AnalyticsFragment extends Fragment {
     }
 
     private void openShareAnalyticsSheet() {
-        String periodLabel = getString(periodLabelRes[currentPeriodIndex]);
+        String periodLabel = getString(selectedPeriodRange.labelRes);
         int sessionsCount = 0;
         double totalVolumeKg = 0.0;
         List<ShareLinkCodec.SharedExerciseSummary> summaries = new ArrayList<>();
@@ -1740,6 +1835,98 @@ public class AnalyticsFragment extends Fragment {
                 return EntitlementsManager.Feature.YEAR_ANALYTICS;
             default:
                 throw new IllegalArgumentException("Unknown analytics period: " + period);
+        }
+    }
+
+    private static int summaryTitleRes(@NonNull AnalyticsPeriodRange range) {
+        switch (range) {
+            case DAYS_30:
+                return R.string.summary_title_30d;
+            case MONTHS_3:
+                return R.string.summary_title_3m;
+            case YEAR_1:
+                return R.string.summary_title_1y;
+            case ALL:
+                return R.string.summary_title_all;
+            case DAYS_7:
+            default:
+                return R.string.weekly_summary_title;
+        }
+    }
+
+    private static int summaryVolumeLabelRes(@NonNull AnalyticsPeriodRange range) {
+        switch (range) {
+            case DAYS_30:
+                return R.string.summary_volume_30d;
+            case MONTHS_3:
+                return R.string.summary_volume_3m;
+            case YEAR_1:
+                return R.string.summary_volume_1y;
+            case ALL:
+                return R.string.summary_volume_all;
+            case DAYS_7:
+            default:
+                return R.string.weekly_metric_volume_7d;
+        }
+    }
+
+    private static int summaryMissingRes(@NonNull AnalyticsPeriodRange range) {
+        switch (range) {
+            case DAYS_30:
+                return R.string.summary_missing_compact_30d;
+            case MONTHS_3:
+                return R.string.summary_missing_compact_3m;
+            case YEAR_1:
+                return R.string.summary_missing_compact_1y;
+            case DAYS_7:
+            default:
+                return R.string.weekly_summary_missing_compact;
+        }
+    }
+
+    private static int summaryMissingOneRes(@NonNull AnalyticsPeriodRange range) {
+        switch (range) {
+            case DAYS_30:
+                return R.string.summary_missing_compact_one_30d;
+            case MONTHS_3:
+                return R.string.summary_missing_compact_one_3m;
+            case YEAR_1:
+                return R.string.summary_missing_compact_one_1y;
+            case DAYS_7:
+            default:
+                return R.string.weekly_summary_missing_compact_one;
+        }
+    }
+
+    private static int summaryDetailSubtitleRes(@NonNull AnalyticsPeriodRange range) {
+        switch (range) {
+            case DAYS_30:
+                return R.string.summary_detail_subtitle_30d;
+            case MONTHS_3:
+                return R.string.summary_detail_subtitle_3m;
+            case YEAR_1:
+                return R.string.summary_detail_subtitle_1y;
+            case ALL:
+                return R.string.summary_detail_subtitle_all;
+            case DAYS_7:
+            default:
+                return R.string.weekly_summary_detail_subtitle;
+        }
+    }
+
+    private static int summaryNoSessionsRes(@NonNull AnalyticsPeriodRange range) {
+        switch (range) {
+            case DAYS_30:
+                return R.string.summary_no_sessions_30d;
+            case MONTHS_3:
+                return R.string.summary_no_sessions_3m;
+            case YEAR_1:
+                return R.string.summary_no_sessions_1y;
+            case ALL:
+                return R.string.summary_no_sessions_all;
+            case DAYS_7:
+            default:
+                return R.string.weekly_summary_no_sessions;
         }
     }
 

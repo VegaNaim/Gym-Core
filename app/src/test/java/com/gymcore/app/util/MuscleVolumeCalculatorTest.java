@@ -179,18 +179,48 @@ public class MuscleVolumeCalculatorTest {
                 Arrays.asList(curSession, prevSession), sets, catalog, Collections.emptyMap(),
                 MuscleVolumeCalculator.TimeRange.DAYS_7, NOW);
 
-        assertEquals(6, MuscleVolumeCalculator.RadarCategory.values().length);
+        assertEquals(10, MuscleVolumeCalculator.RadarCategory.values().length);
         // Current (last 7 days): 1 bench + 1 squat
         assertEquals(1.0, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.CHEST), 0.0001);
         assertEquals(0.5, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.ARMS), 0.0001);
         assertEquals(0.5, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.SHOULDERS), 0.0001);
         assertTrue(cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.LEGS) >= 1.0);
+        assertEquals(0.5, cmp.currentValues.get(MuscleVolumeCalculator.RadarCategory.GLUTES), 0.0001);
         // Previous (7 to 14 days ago): 2 bench sets
         assertEquals(2.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.CHEST), 0.0001);
         assertEquals(1.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.ARMS), 0.0001);
         assertEquals(1.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.SHOULDERS), 0.0001);
         assertEquals(0.0, cmp.previousValues.get(MuscleVolumeCalculator.RadarCategory.LEGS), 0.0001);
         assertTrue(cmp.maxValue >= 2.0);
+    }
+
+    @Test
+    public void computesDedicatedRadarAxesForForearmsNeckCalvesAndGlutes() {
+        WorkoutSessionEntity session = makeSession(10L, NOW - DAY);
+        List<SetLogEntity> sets = Arrays.asList(
+                makeSet(10L, "Curl de muñeca prono", SetType.NORMAL, 20.0, 12, true, false),
+                makeSet(10L, "Flexión de cuello", SetType.NORMAL, 10.0, 15, true, false),
+                makeSet(10L, "Elevación de talones de pie", SetType.NORMAL, 60.0, 15, true, false),
+                makeSet(10L, "Hip thrust con barra", SetType.NORMAL, 100.0, 10, true, false)
+        );
+
+        MuscleVolumeCalculator.MuscleVolumeReport report = MuscleVolumeCalculator.compute(
+                Collections.singletonList(session), sets, catalog, Collections.emptyMap(),
+                MuscleVolumeCalculator.TimeRange.DAYS_7, NOW);
+        assertEquals(1.0, report.effectiveSetsByMuscle.get(MuscleGroup.FOREARMS), 0.0001);
+        assertEquals(1.0, report.effectiveSetsByMuscle.get(MuscleGroup.NECK), 0.0001);
+        assertEquals(1.0, report.effectiveSetsByMuscle.get(MuscleGroup.CALVES), 0.0001);
+        assertEquals(1.0, report.effectiveSetsByMuscle.get(MuscleGroup.GLUTES), 0.0001);
+
+        MuscleVolumeCalculator.RadarComparison radar = MuscleVolumeCalculator.computeRadarComparison(
+                Collections.singletonList(session), sets, catalog, Collections.emptyMap(),
+                MuscleVolumeCalculator.TimeRange.DAYS_7, NOW);
+        assertEquals(1.0, radar.currentValues.get(MuscleVolumeCalculator.RadarCategory.FOREARMS), 0.0001);
+        assertEquals(1.0, radar.currentValues.get(MuscleVolumeCalculator.RadarCategory.NECK), 0.0001);
+        assertEquals(1.0, radar.currentValues.get(MuscleVolumeCalculator.RadarCategory.CALVES), 0.0001);
+        assertEquals(1.0, radar.currentValues.get(MuscleVolumeCalculator.RadarCategory.GLUTES), 0.0001);
+        // Forearms must NOT be merged into Arms; Calves & Glutes must NOT be merged into Legs
+        assertEquals(0.0, radar.currentValues.get(MuscleVolumeCalculator.RadarCategory.ARMS), 0.0001);
     }
 
     private static WorkoutSessionEntity makeSession(long id, long ts) {

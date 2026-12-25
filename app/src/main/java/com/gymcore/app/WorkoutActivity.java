@@ -450,6 +450,7 @@ public class WorkoutActivity extends AppCompatActivity {
 
             @Override
             public void onOpenTimerSoundOptions() {
+                UiHelper.vibrateClick(WorkoutActivity.this);
                 WorkoutDialogsHelper.showTimerSoundOptionsDialog(
                         WorkoutActivity.this, getTimerPreferences(), ringTonePicker);
             }

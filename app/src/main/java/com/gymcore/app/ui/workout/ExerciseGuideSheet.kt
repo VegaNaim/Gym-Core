@@ -35,8 +35,12 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,7 +54,6 @@ import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 data class ExerciseGuideUiState(
     val title: String = "",
@@ -120,33 +123,22 @@ fun ExerciseGuideSheet(
     val accents = LocalGymCoreAccents.current
     val scrollState = rememberScrollState()
     val haptics = rememberGymHaptics()
+    val nestedScrollInterop = rememberNestedScrollInteropConnection()
+
+    val isDarkSheet = colors.background.luminance() < 0.5f
+    val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = colors.surface
+        modifier = modifier
+            .fillMaxWidth()
+            .nestedScroll(nestedScrollInterop),
+        color = sheetBg
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Fixed drag handle outside scroll
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(accents.borderSubtle)
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .gymNeonScrollbar(scrollState = scrollState, topPadding = 8.dp, bottomPadding = 20.dp)
+                    .nestedScroll(nestedScrollInterop)
                     .verticalScroll(scrollState)
                     .padding(start = 18.dp, top = 4.dp, end = 18.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -219,10 +211,9 @@ fun ExerciseGuideSheet(
                     }
                 }
 
-                // Compact chips for equipment, primary & secondary muscles
-                FlowRow(
+                // Primary muscle badge + clean minimalist text for secondary muscles & equipment
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (state.primaryMuscle.isNotBlank()) {
@@ -232,10 +223,10 @@ fun ExerciseGuideSheet(
                         )
                     }
                     if (state.secondaryMuscles.isNotBlank()) {
-                        GuideTagChip(text = state.secondaryMuscles, highlight = false)
+                        GuideMetaLine(text = state.secondaryMuscles)
                     }
                     if (state.equipment.isNotBlank()) {
-                        GuideTagChip(text = state.equipment, highlight = false)
+                        GuideMetaLine(text = state.equipment)
                     }
                 }
 
@@ -341,6 +332,41 @@ fun ExerciseGuideSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GuideMetaLine(text: String) {
+    val colors = MaterialTheme.colorScheme
+    val sepIndex = text.indexOf(':')
+    if (sepIndex in 1 until text.lastIndex) {
+        val label = text.substring(0, sepIndex + 1)
+        val value = text.substring(sepIndex + 1).trim()
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "$label ",
+                style = GymCoreTextStyles.BodyCompact.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colors.onSurface
+            )
+            Text(
+                text = value,
+                style = GymCoreTextStyles.BodyCompact.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                ),
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    } else {
+        Text(
+            text = text,
+            style = GymCoreTextStyles.BodyCompact.copy(fontSize = 13.sp, lineHeight = 18.sp),
+            color = colors.onSurfaceVariant
+        )
     }
 }
 

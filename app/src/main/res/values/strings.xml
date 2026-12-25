@@ -536,6 +536,29 @@
     <string name="workout_minimized_toast">Entrenamiento minimizado</string>
     <!-- Medidas corporales y resumen semanal -->
     <string name="weekly_summary_title">Resumen de últimos 7 días</string>
+    <string name="summary_title_30d">Resumen de últimos 30 días</string>
+    <string name="summary_title_3m">Resumen de últimos 3 meses</string>
+    <string name="summary_title_1y">Resumen del último año</string>
+    <string name="summary_title_all">Resumen histórico</string>
+    <string name="summary_volume_30d">Volumen 30d</string>
+    <string name="summary_volume_3m">Volumen 3m</string>
+    <string name="summary_volume_1y">Volumen 1a</string>
+    <string name="summary_volume_all">Volumen total</string>
+    <string name="summary_missing_compact_30d">Faltan datos en %1$d variables para comparar este mes.</string>
+    <string name="summary_missing_compact_3m">Faltan datos en %1$d variables para comparar este trimestre.</string>
+    <string name="summary_missing_compact_1y">Faltan datos en %1$d variables para comparar este año.</string>
+    <string name="summary_missing_compact_one_30d">Falta 1 variable para comparar este mes.</string>
+    <string name="summary_missing_compact_one_3m">Falta 1 variable para comparar este trimestre.</string>
+    <string name="summary_missing_compact_one_1y">Falta 1 variable para comparar este año.</string>
+    <string name="summary_detail_subtitle_30d">Comparativa determinista de los últimos 30 días frente al mes anterior.</string>
+    <string name="summary_detail_subtitle_3m">Comparativa determinista de los últimos 3 meses frente al trimestre anterior.</string>
+    <string name="summary_detail_subtitle_1y">Comparativa determinista del último año frente al año anterior.</string>
+    <string name="summary_detail_subtitle_all">Resumen acumulado histórico de todos tus entrenamientos y registros.</string>
+    <string name="summary_no_sessions_30d">Sin entrenamientos completados en los últimos 30 días.</string>
+    <string name="summary_no_sessions_3m">Sin entrenamientos completados en los últimos 3 meses.</string>
+    <string name="summary_no_sessions_1y">Sin entrenamientos completados en el último año.</string>
+    <string name="summary_no_sessions_all">Sin entrenamientos completados todavía.</string>
+    <string name="summary_no_comparisons_all">Resumen histórico acumulado sin comparativa contra un periodo previo.</string>
     <string name="weekly_summary_view_detail">Ver detalle</string>
     <string name="weekly_summary_missing_compact">Faltan datos en %1$d variables para comparar esta semana.</string>
     <string name="weekly_summary_missing_compact_one">Falta 1 variable para comparar esta semana.</string>
@@ -614,6 +637,8 @@
     <string name="muscle_group_calves">Pantorrillas</string>
     <string name="muscle_map_front">Frente</string>
     <string name="muscle_map_back">Espalda</string>
+    <string name="muscle_map_silhouette_male">Hombre</string>
+    <string name="muscle_map_silhouette_female">Mujer</string>
     <string name="muscle_map_legend_low">0</string>
     <string name="muscle_map_legend_high">Máx</string>
     <string name="muscle_map_tap_hint">Toca un músculo</string>
@@ -907,4 +932,15 @@
     <string name="privacy_sec6_title">6. Contacto y cambios a esta política</string>
     <string name="privacy_sec6_body">• Si realizamos cambios relevantes a esta política, actualizaremos la fecha de vigencia dentro de la aplicación.\n• Para consultas sobre privacidad o soporte, contáctanos a través de la ficha oficial de Gym Core en Google Play.</string>
     <string name="privacy_policy_close_btn">Entendido</string>
+    <string name="muscle_group_neck">Cuello</string>
+    <string name="muscle_radar_neck">Cuello</string>
+    <string name="muscle_radar_forearms">Antebrazos</string>
+    <string name="muscle_radar_glutes">Glúteo</string>
+    <string name="muscle_radar_calves">Pantorrillas</string>
+    <string name="sync_error_offline">Sin conexión a internet. Tus datos siguen guardados localmente.</string>
+    <string name="sync_error_timeout">La sincronización tardó demasiado. Inténtalo de nuevo.</string>
+    <string name="sync_error_permission_denied">Permiso denegado en la nube. Revisa las reglas de Firestore o vuelve a iniciar sesión.</string>
+    <string name="sync_error_unauthenticated">Inicia sesión nuevamente para sincronizar.</string>
+    <string name="sync_error_pro_required">Tu respaldo inicial ya está guardado. Activa Gym Core Pro para sincronización continua.</string>
+    <string name="sync_status_last_synced">Última sincronización: %1$s</string>
 </resources>

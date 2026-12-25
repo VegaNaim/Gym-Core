@@ -426,11 +426,15 @@ public class WorkoutFragment extends Fragment {
     }
 
     private void showCreateRoutineDialog() {
-        showRoutineEditorDialog(null);
+        if (!isAdded()) return;
+        com.gymcore.app.ui.workout.EditRoutineBottomSheet.newInstance(null)
+                .show(getChildFragmentManager(), "edit_routine_sheet");
     }
 
     private void showEditRoutineDialog(Routine routine) {
-        showRoutineEditorDialog(routine);
+        if (!isAdded()) return;
+        com.gymcore.app.ui.workout.EditRoutineBottomSheet.newInstance(routine)
+                .show(getChildFragmentManager(), "edit_routine_sheet");
     }
 
     private void showRoutineEditorDialog(@Nullable Routine existingRoutine) {

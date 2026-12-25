@@ -227,10 +227,10 @@ public final class MuscleAnalysisSectionController {
         radarChart.setWebLineWidthInner(0.8f);
         radarChart.setWebColorInner(border);
         radarChart.setWebAlpha(210);
-        radarChart.setExtraOffsets(10f, 10f, 10f, 10f);
+        radarChart.setExtraOffsets(24f, 16f, 24f, 16f);
 
         XAxis xAxis = radarChart.getXAxis();
-        xAxis.setTextSize(11.5f);
+        xAxis.setTextSize(10f);
         xAxis.setTextColor(textSecondary);
         xAxis.setYOffset(0f);
         xAxis.setXOffset(0f);
@@ -239,8 +239,12 @@ public final class MuscleAnalysisSectionController {
                 context.getString(R.string.muscle_radar_chest),
                 context.getString(R.string.muscle_radar_core),
                 context.getString(R.string.muscle_radar_shoulders),
+                context.getString(R.string.muscle_radar_neck),
                 context.getString(R.string.muscle_radar_arms),
-                context.getString(R.string.muscle_radar_legs)
+                context.getString(R.string.muscle_radar_forearms),
+                context.getString(R.string.muscle_radar_glutes),
+                context.getString(R.string.muscle_radar_legs),
+                context.getString(R.string.muscle_radar_calves)
         }));
 
         YAxis yAxis = radarChart.getYAxis();

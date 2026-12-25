@@ -45,6 +45,7 @@ import com.gymcore.app.util.ExerciseCatalogMatcher;
 import com.gymcore.app.util.ExerciseMediaLoader;
 import com.gymcore.app.util.ExerciseMuscleResolver;
 import com.gymcore.app.utils.DialogInsetsHelper;
+import com.gymcore.app.utils.GymBottomSheetHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
 
@@ -99,7 +100,7 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
 
         uiStateLiveData.setValue(buildUiState(context, false));
 
-        return ExerciseGuideComposeHost.createComposeView(
+        View composeView = ExerciseGuideComposeHost.createComposeView(
                 context,
                 uiStateLiveData,
                 this::createEmbeddedMediaView,
@@ -143,12 +144,13 @@ public class ExerciseGuideBottomSheet extends BottomSheetDialogFragment {
                     }
                 }
         );
+        return GymBottomSheetHelper.wrapComposeWithDragHandle(requireContext(), composeView);
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        DialogInsetsHelper.configureBottomSheet(getDialog(), getView());
+        GymBottomSheetHelper.configure(getDialog(), null);
     }
 
     private ExerciseGuideUiState buildUiState(@NonNull Context context, boolean mediaPaused) {

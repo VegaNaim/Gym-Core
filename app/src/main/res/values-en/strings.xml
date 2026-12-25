@@ -536,6 +536,29 @@
     <string name="workout_minimized_toast">Workout minimized</string>
     <!-- Body measurements and weekly summary -->
     <string name="weekly_summary_title">Last 7 days summary</string>
+    <string name="summary_title_30d">Last 30 days summary</string>
+    <string name="summary_title_3m">Last 3 months summary</string>
+    <string name="summary_title_1y">Last year summary</string>
+    <string name="summary_title_all">All-time summary</string>
+    <string name="summary_volume_30d">30d volume</string>
+    <string name="summary_volume_3m">3m volume</string>
+    <string name="summary_volume_1y">1y volume</string>
+    <string name="summary_volume_all">Total volume</string>
+    <string name="summary_missing_compact_30d">Missing data in %1$d variables to compare this month.</string>
+    <string name="summary_missing_compact_3m">Missing data in %1$d variables to compare this quarter.</string>
+    <string name="summary_missing_compact_1y">Missing data in %1$d variables to compare this year.</string>
+    <string name="summary_missing_compact_one_30d">Missing 1 variable to compare this month.</string>
+    <string name="summary_missing_compact_one_3m">Missing 1 variable to compare this quarter.</string>
+    <string name="summary_missing_compact_one_1y">Missing 1 variable to compare this year.</string>
+    <string name="summary_detail_subtitle_30d">Deterministic comparison of the last 30 days against the previous month.</string>
+    <string name="summary_detail_subtitle_3m">Deterministic comparison of the last 3 months against the previous quarter.</string>
+    <string name="summary_detail_subtitle_1y">Deterministic comparison of the last year against the previous year.</string>
+    <string name="summary_detail_subtitle_all">Cumulative all-time summary across all your workouts and logs.</string>
+    <string name="summary_no_sessions_30d">No completed workouts in the last 30 days.</string>
+    <string name="summary_no_sessions_3m">No completed workouts in the last 3 months.</string>
+    <string name="summary_no_sessions_1y">No completed workouts in the last year.</string>
+    <string name="summary_no_sessions_all">No completed workouts yet.</string>
+    <string name="summary_no_comparisons_all">All-time cumulative summary with no comparison against a previous period.</string>
     <string name="weekly_summary_view_detail">View details</string>
     <string name="weekly_summary_missing_compact">Missing data in %1$d variables to compare this week.</string>
     <string name="weekly_summary_missing_compact_one">Missing 1 variable to compare this week.</string>
@@ -614,6 +637,8 @@
     <string name="muscle_group_calves">Calves</string>
     <string name="muscle_map_front">Front</string>
     <string name="muscle_map_back">Back</string>
+    <string name="muscle_map_silhouette_male">Male</string>
+    <string name="muscle_map_silhouette_female">Female</string>
     <string name="muscle_map_legend_low">0</string>
     <string name="muscle_map_legend_high">Max</string>
     <string name="muscle_map_tap_hint">Tap a muscle</string>
@@ -907,4 +932,15 @@
     <string name="privacy_sec6_title">6. Contact and Policy Updates</string>
     <string name="privacy_sec6_body">• Whenever meaningful changes are made to this policy, we update the effective date shown inside the app.\n• For privacy inquiries or support, reach out through the official Gym Core listing on Google Play.</string>
     <string name="privacy_policy_close_btn">Got it</string>
+    <string name="muscle_group_neck">Neck</string>
+    <string name="muscle_radar_neck">Neck</string>
+    <string name="muscle_radar_forearms">Forearms</string>
+    <string name="muscle_radar_glutes">Glutes</string>
+    <string name="muscle_radar_calves">Calves</string>
+    <string name="sync_error_offline">No internet connection. Your data stays safely saved locally.</string>
+    <string name="sync_error_timeout">Sync timed out. Please try again.</string>
+    <string name="sync_error_permission_denied">Cloud permission denied. Check Firestore rules or sign in again.</string>
+    <string name="sync_error_unauthenticated">Please sign in again to sync.</string>
+    <string name="sync_error_pro_required">Your initial backup is already saved. Activate Gym Core Pro for continuous sync.</string>
+    <string name="sync_status_last_synced">Last synced: %1$s</string>
 </resources>

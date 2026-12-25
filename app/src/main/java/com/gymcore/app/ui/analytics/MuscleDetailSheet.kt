@@ -29,8 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +47,6 @@ import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 data class MuscleExerciseItemUi(
     val name: String,
@@ -115,33 +117,22 @@ fun MuscleDetailSheet(
     val accents = LocalGymCoreAccents.current
     val scrollState = rememberScrollState()
     val haptics = rememberGymHaptics()
+    val nestedScrollInterop = rememberNestedScrollInteropConnection()
+
+    val isDarkSheet = colors.background.luminance() < 0.5f
+    val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = colors.surface
+        modifier = modifier
+            .fillMaxWidth()
+            .nestedScroll(nestedScrollInterop),
+        color = sheetBg
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Fixed drag handle
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(accents.borderSubtle)
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .gymNeonScrollbar(scrollState = scrollState, topPadding = 8.dp, bottomPadding = 20.dp)
+                    .nestedScroll(nestedScrollInterop)
                     .verticalScroll(scrollState)
                     .padding(start = 18.dp, top = 4.dp, end = 18.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)

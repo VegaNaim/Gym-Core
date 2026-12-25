@@ -109,16 +109,22 @@ public final class BodyMeasurementEditorDialog {
         btnLengthUnit.setStrokeColorResource(R.color.accent_analytics);
         btnLengthUnit.setLayoutParams(new LinearLayout.LayoutParams(dp(context, 54), dp(context, 40)));
 
-        btnDate.setOnClickListener(v -> DateTimeFormatHelper.showDatePicker(
-                context, epochHolder[0], updated -> {
-                    epochHolder[0] = updated;
-                    btnDate.setText(DateTimeFormatHelper.formatDateOnly(updated));
-                }));
-        btnTime.setOnClickListener(v -> DateTimeFormatHelper.showTimePicker(
-                context, epochHolder[0], updated -> {
-                    epochHolder[0] = updated;
-                    btnTime.setText(DateTimeFormatHelper.formatTimeOnly(updated));
-                }));
+        btnDate.setOnClickListener(v -> {
+            UiHelper.vibrateClick(context);
+            DateTimeFormatHelper.showDatePicker(
+                    context, epochHolder[0], updated -> {
+                        epochHolder[0] = updated;
+                        btnDate.setText(DateTimeFormatHelper.formatDateOnly(updated));
+                    });
+        });
+        btnTime.setOnClickListener(v -> {
+            UiHelper.vibrateClick(context);
+            DateTimeFormatHelper.showTimePicker(
+                    context, epochHolder[0], updated -> {
+                        epochHolder[0] = updated;
+                        btnTime.setText(DateTimeFormatHelper.formatTimeOnly(updated));
+                    });
+        });
 
         dtRow.addView(btnDate);
         dtRow.addView(btnTime);
@@ -515,7 +521,7 @@ public final class BodyMeasurementEditorDialog {
                             UiHelper.vibrateSuccess(context);
                             callback.onDelete(existing.id);
                         })
-                        .setNegativeButton(R.string.common_cancel, null)
+                        .setNegativeButton(R.string.common_cancel, (d2, w2) -> UiHelper.vibrateClick(context))
                         .show();
             });
         }

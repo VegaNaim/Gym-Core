@@ -56,13 +56,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LiveData
 import com.gymcore.app.R
+import com.gymcore.app.ui.components.AppleGroupedRow
+import com.gymcore.app.ui.components.AppleGroupedSurface
 import com.gymcore.app.ui.components.GymOverflowMenu
+import com.gymcore.app.ui.components.AppleGroupedRow
+import com.gymcore.app.ui.components.AppleGroupedSurface
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 @Immutable
 data class CategoryChipUi(
@@ -155,8 +158,7 @@ fun WorkoutHomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .statusBarsPadding()
-            .gymNeonScrollbar(listState = listState, topPadding = 12.dp, bottomPadding = 96.dp),
+            .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -213,28 +215,21 @@ fun WorkoutHomeScreen(
 
         if (state.routines.isEmpty()) {
             item(key = "routines_empty") {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colorScheme.surface,
-                    border = BorderStroke(1.dp, accents.borderSubtle),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (!state.hasAnyRoutines) {
-                                R.string.workout_empty_routines
-                            } else {
-                                R.string.workout_empty_category_filter
-                            }
-                        ),
-                        style = GymCoreTextStyles.BodyCompact.copy(lineHeight = 20.sp),
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp)
-                    )
-                }
+                Text(
+                    text = stringResource(
+                        if (!state.hasAnyRoutines) {
+                            R.string.workout_empty_routines
+                        } else {
+                            R.string.workout_empty_category_filter
+                        }
+                    ),
+                    style = GymCoreTextStyles.BodyCompact.copy(lineHeight = 20.sp),
+                    color = colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
+                )
             }
         } else {
             items(items = state.routines, key = { "routine_${it.id}" }) { routine ->
@@ -302,163 +297,74 @@ private fun WorkoutHeroCard(
     val accents = LocalGymCoreAccents.current
     val guideCd = stringResource(R.string.cd_open_quick_guide)
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surface,
-        border = BorderStroke(1.dp, accents.borderSubtle),
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
+        Button(
+            onClick = onStartFreeSession,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accents.workout,
+                contentColor = colorScheme.onSecondary
+            ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .height(52.dp)
         ) {
-            Button(
-                onClick = onStartFreeSession,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accents.workout,
-                    contentColor = colorScheme.onSecondary
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.workout_free_session),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
             Text(
-                text = heroStatText,
-                style = GymCoreTextStyles.CaptionMuted.copy(
-                    fontFeatureSettings = "tnum",
-                    lineHeight = 17.sp
-                ),
-                color = colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
+                text = stringResource(R.string.workout_free_session),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+        }
 
-            HorizontalDivider(
-                color = accents.borderSubtle,
-                thickness = 1.dp,
-                modifier = Modifier.padding(top = 14.dp, bottom = 12.dp)
+        Text(
+            text = heroStatText,
+            style = GymCoreTextStyles.CaptionMuted.copy(
+                fontFeatureSettings = "tnum",
+                lineHeight = 17.sp
+            ),
+            color = colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+        )
+
+        AppleGroupedSurface {
+            AppleGroupedRow(
+                title = stringResource(R.string.workout_explore_routines),
+                onClick = onExploreRoutines,
+                trailingText = "›",
+                trailingColor = accents.textMuted
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onExploreRoutines,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.surfaceVariant,
-                        contentColor = colorScheme.onSurface
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.workout_explore_routines),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onNewRoutine,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.surfaceVariant,
-                        contentColor = colorScheme.onSurface
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.workout_new_routine),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenQuickGuide,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.surfaceVariant,
-                        contentColor = colorScheme.onSurface
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .semantics { contentDescription = guideCd }
-                ) {
-                    Text(
-                        text = stringResource(R.string.workout_quick_guide_btn),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = onImportRoutineLink,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.surfaceVariant,
-                        contentColor = colorScheme.onSurfaceVariant
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 40.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.workout_import_link),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            AppleGroupedRow(
+                title = stringResource(R.string.workout_new_routine),
+                onClick = onNewRoutine,
+                trailingText = "›",
+                trailingColor = accents.textMuted
+            )
+            AppleGroupedRow(
+                title = stringResource(R.string.workout_quick_guide_btn),
+                onClick = onOpenQuickGuide,
+                trailingText = "›",
+                trailingColor = accents.textMuted,
+                modifier = Modifier.semantics { contentDescription = guideCd }
+            )
+            AppleGroupedRow(
+                title = stringResource(R.string.workout_import_link),
+                onClick = onImportRoutineLink,
+                titleColor = colorScheme.onSurfaceVariant,
+                trailingText = "›",
+                trailingColor = accents.textMuted,
+                showDivider = false
+            )
         }
     }
 }

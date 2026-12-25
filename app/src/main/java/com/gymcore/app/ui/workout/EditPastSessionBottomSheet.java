@@ -47,6 +47,7 @@ import com.gymcore.app.util.ExerciseCatalogMatcher;
 import com.gymcore.app.util.ExerciseMuscleResolver;
 import com.gymcore.app.util.PastSessionEditorEngine;
 import com.gymcore.app.utils.DialogInsetsHelper;
+import com.gymcore.app.utils.GymBottomSheetHelper;
 import com.gymcore.app.utils.LocaleHelper;
 import com.gymcore.app.utils.UiHelper;
 import com.gymcore.app.utils.UnitConverter;
@@ -129,7 +130,6 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
     private String sessionNotes = "";
     private boolean isSaving = false;
     private boolean hasUnsavedChanges = false;
-    private boolean lastDraggableState = true;
     private final List<EditableExerciseModel> exercises = new ArrayList<>();
 
     @Override
@@ -141,39 +141,17 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        return EditPastSessionComposeHost.createComposeView(
+        View composeView = EditPastSessionComposeHost.createComposeView(
                 requireContext(),
                 uiStateLiveData,
                 buildActions());
+        return GymBottomSheetHelper.wrapComposeWithDragHandle(requireContext(), composeView);
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        DialogInsetsHelper.configureBottomSheet(getDialog(), null);
-        if (getDialog() instanceof BottomSheetDialog) {
-            BottomSheetDialog bsd = (BottomSheetDialog) getDialog();
-            bsd.setCanceledOnTouchOutside(true);
-            View sheet = bsd.findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior<View> behavior = BottomSheetBehavior.from(sheet);
-                behavior.setSkipCollapsed(true);
-                behavior.setDraggable(lastDraggableState);
-                behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
-            }
-        }
-    }
-
-    private void updateSheetDraggable(boolean draggable) {
-        if (lastDraggableState == draggable) return;
-        lastDraggableState = draggable;
-        if (getDialog() instanceof BottomSheetDialog) {
-            View sheet = ((BottomSheetDialog) getDialog())
-                    .findViewById(com.google.android.material.R.id.design_bottom_sheet);
-            if (sheet != null) {
-                BottomSheetBehavior.from(sheet).setDraggable(draggable);
-            }
-        }
+        GymBottomSheetHelper.configure(getDialog(), null);
     }
 
     @Override
@@ -236,6 +214,7 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             @Override
             public void onPickStartDate() {
                 if (!isAdded()) return;
+                UiHelper.vibrateClick(requireContext());
                 DateTimeFormatHelper.showDatePicker(requireContext(), startTimestamp, updated -> {
                     startTimestamp = updated;
                     endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
@@ -248,6 +227,7 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             @Override
             public void onPickStartTime() {
                 if (!isAdded()) return;
+                UiHelper.vibrateClick(requireContext());
                 DateTimeFormatHelper.showTimePicker(requireContext(), startTimestamp, updated -> {
                     startTimestamp = updated;
                     endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
@@ -260,12 +240,14 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             @Override
             public void onPickDuration() {
                 if (!isAdded()) return;
+                UiHelper.vibrateClick(requireContext());
                 showDurationPickerDialog();
             }
 
             @Override
             public void onPickEndTime() {
                 if (!isAdded()) return;
+                UiHelper.vibrateClick(requireContext());
                 DateTimeFormatHelper.showTimePicker(requireContext(), endTimestamp, pickedEnd -> {
                     endTimestamp = pickedEnd;
                     durationSeconds = PastSessionEditorEngine.computeDurationSecondsFromEnd(
@@ -425,6 +407,7 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             @Override
             public void onPromptRemoveSet(int exerciseIndex) {
                 if (!isAdded() || exerciseIndex < 0 || exerciseIndex >= exercises.size()) return;
+                UiHelper.vibrateClick(requireContext());
                 EditableExerciseModel ex = exercises.get(exerciseIndex);
                 if (ex.sets.isEmpty()) return;
                 showPickSetToRemoveDialog(exerciseIndex, ex);
@@ -473,11 +456,6 @@ public class EditPastSessionBottomSheet extends BottomSheetDialogFragment {
             @Override
             public void onDeleteSession() {
                 confirmDeleteSession();
-            }
-
-            @Override
-            public void onScrollAtTopChanged(boolean atTop) {
-                updateSheetDraggable(atTop);
             }
         };
     }

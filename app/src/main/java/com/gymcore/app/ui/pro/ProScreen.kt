@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -50,13 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LiveData
 import com.gymcore.app.R
+import com.gymcore.app.ui.components.AppleGroupedRow
+import com.gymcore.app.ui.components.AppleGroupedSurface
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 @Immutable
 data class ProUiState(
@@ -70,6 +72,7 @@ data class ProUiState(
     val accountEmail: String = "",
     val isSignedIn: Boolean = false,
     val isSyncing: Boolean = false,
+    val syncStatusText: String = "",
     val selectedThemeMode: String = "SYSTEM",
     val languageButtonText: String = "",
     val showDebugSection: Boolean = false,
@@ -131,7 +134,6 @@ fun ProScreen(
             .fillMaxSize()
             .background(colors.background)
             .statusBarsPadding()
-            .gymNeonScrollbar(scrollState = scrollState, topPadding = 12.dp, bottomPadding = 96.dp)
             .verticalScroll(scrollState)
             .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -213,25 +215,31 @@ fun ProScreen(
                     }
                 }
 
-                HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
+                if (state.syncStatusText.isNotBlank()) {
+                    Text(
+                        text = state.syncStatusText,
+                        style = GymCoreTextStyles.CaptionMuted.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                HorizontalDivider(color = colors.onSurface.copy(alpha = 0.10f), thickness = 0.5.dp)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = actions::onSyncNow,
+                    TextButton(
+                        onClick = haptics.wrap(actions::onSyncNow),
                         enabled = !state.isSyncing,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.outlineVariant),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = colors.surfaceVariant,
-                            contentColor = colors.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                            .height(42.dp)
                     ) {
                         Text(
                             text = if (state.isSyncing) {
@@ -239,33 +247,35 @@ fun ProScreen(
                             } else {
                                 stringResource(R.string.pro_sync_now_btn)
                             },
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accents.workout,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = actions::onSignOut,
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(22.dp)
+                            .background(colors.onSurface.copy(alpha = 0.14f))
+                    )
+
+                    TextButton(
+                        onClick = haptics.wrap(actions::onSignOut),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.outlineVariant),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = colors.surfaceVariant,
-                            contentColor = colors.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                            .height(42.dp)
                     ) {
                         Text(
                             text = stringResource(
                                 if (state.isSignedIn) R.string.workout_sign_out
                                 else R.string.account_sign_in_btn
                             ),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -286,27 +296,37 @@ fun ProScreen(
                 color = colors.onSurfaceVariant
             )
 
+            val planTitleStyle = GymCoreTextStyles.CardTitle.copy(
+                fontSize = 15.5.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            val planBulletsStyle = GymCoreTextStyles.BodyCompact.copy(
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp
+            )
+
             Text(
                 text = stringResource(R.string.pro_plan_free_title),
-                style = GymCoreTextStyles.SectionTitle,
+                style = planTitleStyle,
                 color = colors.onSurface
             )
             Text(
                 text = stringResource(R.string.pro_plan_free_bullets),
-                style = GymCoreTextStyles.BodyCompact,
-                color = colors.onSurfaceVariant
+                style = planBulletsStyle,
+                color = colors.onSurface
             )
 
             HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
 
             Text(
                 text = stringResource(R.string.pro_title),
-                style = GymCoreTextStyles.CardTitle,
+                style = planTitleStyle,
                 color = accents.pro
             )
             Text(
                 text = stringResource(R.string.pro_plan_pro_bullets),
-                style = GymCoreTextStyles.BodyCompact,
+                style = planBulletsStyle,
                 color = colors.onSurface
             )
 
@@ -381,7 +401,7 @@ fun ProScreen(
             }
         }
 
-        // 3. Respaldo y datos (16dp radius)
+        // 3. Respaldo y datos (lista agrupada estilo Apple)
         ProSectionCard(
             title = stringResource(R.string.pro_backups_section_title),
             iconRes = R.drawable.ic_cloud_sync,
@@ -392,22 +412,33 @@ fun ProScreen(
                 style = GymCoreTextStyles.BodyCompact,
                 color = colors.onSurfaceVariant
             )
-            ProSecondaryButton(
-                text = stringResource(R.string.pro_backup_save_copy),
-                onClick = actions::onSaveBackup
-            )
-            ProSecondaryButton(
-                text = stringResource(R.string.pro_backup_restore_copy),
-                onClick = actions::onRestoreBackup
-            )
-            ProSecondaryButton(
-                text = stringResource(R.string.pro_backup_download_report),
-                onClick = actions::onDownloadReport
-            )
-            ProSecondaryButton(
-                text = stringResource(R.string.pro_import_shared_link_btn),
-                onClick = actions::onImportSharedLink
-            )
+            AppleGroupedSurface {
+                AppleGroupedRow(
+                    title = stringResource(R.string.pro_backup_save_copy),
+                    onClick = actions::onSaveBackup,
+                    trailingText = "›",
+                    trailingColor = accents.textMuted
+                )
+                AppleGroupedRow(
+                    title = stringResource(R.string.pro_backup_restore_copy),
+                    onClick = actions::onRestoreBackup,
+                    trailingText = "›",
+                    trailingColor = accents.textMuted
+                )
+                AppleGroupedRow(
+                    title = stringResource(R.string.pro_backup_download_report),
+                    onClick = actions::onDownloadReport,
+                    trailingText = "›",
+                    trailingColor = accents.textMuted
+                )
+                AppleGroupedRow(
+                    title = stringResource(R.string.pro_import_shared_link_btn),
+                    onClick = actions::onImportSharedLink,
+                    trailingText = "›",
+                    trailingColor = accents.textMuted,
+                    showDivider = false
+                )
+            }
         }
 
         // 4. Preferencias y privacidad (16dp radius, acciones secundarias y destructivas en ⋮)
@@ -450,51 +481,16 @@ fun ProScreen(
                     stringResource(R.string.language_english)
                 else -> rawLanguageValue
             }
-            Surface(
-                onClick = haptics.wrap(actions::onChangeLanguage),
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surfaceVariant,
-                border = BorderStroke(1.dp, colors.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_language),
-                            contentDescription = null,
-                            tint = colors.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.language_title),
-                            style = GymCoreTextStyles.BodyCompact.copy(
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = colors.onSurface,
-                            maxLines = 1
-                        )
-                    }
-                    Text(
-                        text = languageDisplayValue,
-                        style = GymCoreTextStyles.BodyCompact.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = accents.pro,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            AppleGroupedSurface {
+                AppleGroupedRow(
+                    title = stringResource(R.string.language_title),
+                    iconRes = R.drawable.ic_language,
+                    iconTint = colors.onSurface,
+                    trailingText = languageDisplayValue,
+                    trailingColor = accents.pro,
+                    showDivider = false,
+                    onClick = actions::onChangeLanguage
+                )
             }
         }
 
@@ -516,7 +512,10 @@ fun ProScreen(
                     )
                     Switch(
                         checked = state.debugProEnabled,
-                        onCheckedChange = actions::onToggleDebugPro
+                        onCheckedChange = { enabled ->
+                            haptics.tick()
+                            actions.onToggleDebugPro(enabled)
+                        }
                     )
                 }
                 ProSecondaryButton(

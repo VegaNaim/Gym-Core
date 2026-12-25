@@ -48,7 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -74,7 +76,6 @@ import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
-import com.gymcore.app.ui.theme.gymNeonScrollbar
 
 @Immutable
 data class EditPastSessionCategoryUi(
@@ -178,40 +179,20 @@ fun EditPastSessionSheet(
     val toggleUnitCd = stringResource(R.string.cd_toggle_weight_unit)
     val listState = rememberLazyListState()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
-    val isAtTop by remember(listState) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }
-    }
-    LaunchedEffect(isAtTop) {
-        actions.onScrollAtTopChanged(isAtTop)
-    }
+
+    val isDarkSheet = colorScheme.background.luminance() < 0.5f
+    val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
 
     Surface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = colorScheme.surface,
+        color = sheetBg,
         modifier = modifier
             .fillMaxWidth()
+            .nestedScroll(nestedScrollInterop)
             .imePadding()
             .navigationBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Drag handle fijo arriba
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(accents.borderSubtle)
-                )
-            }
-
-            // Barra de título fija + unidad KG/LB
+            // Barra de título fija + unidad KG/LB (la píldora nativa vive arriba en GymBottomSheetHelper)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -273,8 +254,7 @@ fun EditPastSessionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .nestedScroll(nestedScrollInterop)
-                    .gymNeonScrollbar(listState = listState, topPadding = 8.dp, bottomPadding = 12.dp),
+                    .nestedScroll(nestedScrollInterop),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -505,19 +485,15 @@ fun EditPastSessionSheet(
 
                 if (state.exercises.isEmpty()) {
                     item(key = "exercises_empty") {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = colorScheme.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(R.string.past_session_no_exercises),
-                                style = GymCoreTextStyles.BodyCompact.copy(fontSize = 13.sp),
-                                color = accents.textMuted,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp)
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.past_session_no_exercises),
+                            style = GymCoreTextStyles.BodyCompact.copy(fontSize = 13.sp),
+                            color = accents.textMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 20.dp)
+                        )
                     }
                 } else {
                     itemsIndexed(
