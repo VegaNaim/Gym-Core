@@ -1,0 +1,513 @@
+﻿{
+    "schema":  "gymcore-exercise-media-map/v1",
+    "defaultFormat":  "webp",
+    "outputDir":  "app/src/main/assets/exercises_media",
+    "sourceRoot":  "tools/repdb",
+    "totalExercises":  56,
+    "exercises":  [
+                      {
+                          "id":  "bench_press",
+                          "motionType":  "BENCH_PRESS_FLAT",
+                          "nameEs":  "Press de banca plano",
+                          "nameEn":  "Flat Barbell Bench Press",
+                          "targetFile":  "bench_press_flat.webp",
+                          "startImage":  "images/flat/bench-press-start.webp",
+                          "peakImage":  "images/flat/bench-press-peak.webp"
+                      },
+                      {
+                          "id":  "dumbbell_bench_press",
+                          "motionType":  "DUMBBELL_BENCH_PRESS",
+                          "nameEs":  "Press de banca con mancuernas",
+                          "nameEn":  "Flat Dumbbell Bench Press",
+                          "targetFile":  "dumbbell_bench_press.webp",
+                          "startImage":  "images/flat/db-bench-press-start.webp",
+                          "peakImage":  "images/flat/db-bench-press-peak.webp"
+                      },
+                      {
+                          "id":  "floor_press",
+                          "motionType":  "FLOOR_PRESS",
+                          "nameEs":  "Floor press con mancuernas",
+                          "nameEn":  "Dumbbell Floor Press",
+                          "targetFile":  "floor_press.webp",
+                          "startImage":  "images/flat/dumbbell-floor-press-start.webp",
+                          "peakImage":  "images/flat/dumbbell-floor-press-peak.webp"
+                      },
+                      {
+                          "id":  "machine_chest_press",
+                          "motionType":  "MACHINE_CHEST_PRESS",
+                          "nameEs":  "Press de pecho en máquina",
+                          "nameEn":  "Chest Press Machine",
+                          "targetFile":  "machine_chest_press.webp",
+                          "startImage":  "images/flat/chest-press-machine-start.webp",
+                          "peakImage":  "images/flat/chest-press-machine-peak.webp"
+                      },
+                      {
+                          "id":  "incline_press",
+                          "motionType":  "DUMBBELL_INCLINE_PRESS",
+                          "nameEs":  "Press inclinado con mancuernas",
+                          "nameEn":  "Incline Dumbbell Press",
+                          "targetFile":  "dumbbell_incline_press.webp",
+                          "startImage":  "images/flat/incline-db-press-start.webp",
+                          "peakImage":  "images/flat/incline-db-press-peak.webp"
+                      },
+                      {
+                          "id":  "incline_barbell_press",
+                          "motionType":  "BARBELL_INCLINE_PRESS",
+                          "nameEs":  "Press inclinado con barra",
+                          "nameEn":  "Incline Barbell Bench Press",
+                          "targetFile":  "barbell_incline_press.webp",
+                          "startImage":  "images/flat/incline-bench-press-start.webp",
+                          "peakImage":  "images/flat/incline-bench-press-peak.webp"
+                      },
+                      {
+                          "id":  "cable_fly",
+                          "motionType":  "CABLE_CROSSOVER_FLY",
+                          "nameEs":  "Cruces en polea alta",
+                          "nameEn":  "Cable Chest Fly",
+                          "targetFile":  "cable_crossover_fly.webp",
+                          "startImage":  "images/flat/cable-fly-start.webp",
+                          "peakImage":  "images/flat/cable-fly-peak.webp"
+                      },
+                      {
+                          "id":  "dumbbell_fly",
+                          "motionType":  "DUMBBELL_CHEST_FLY",
+                          "nameEs":  "Aperturas con mancuernas en banco",
+                          "nameEn":  "Flat Dumbbell Chest Fly",
+                          "targetFile":  "dumbbell_chest_fly.webp",
+                          "startImage":  "images/flat/db-fly-start.webp",
+                          "peakImage":  "images/flat/db-fly-peak.webp"
+                      },
+                      {
+                          "id":  "pec_deck",
+                          "motionType":  "PEC_DECK_FLY",
+                          "nameEs":  "Aperturas en máquina (Pec Deck)",
+                          "nameEn":  "Pec Deck Machine Fly",
+                          "targetFile":  "pec_deck_fly.webp",
+                          "startImage":  "images/flat/pec-deck-start.webp",
+                          "peakImage":  "images/flat/pec-deck-peak.webp"
+                      },
+                      {
+                          "id":  "dips",
+                          "motionType":  "DIPS",
+                          "nameEs":  "Fondos en paralelas",
+                          "nameEn":  "Parallel Bar Dips",
+                          "targetFile":  "dips.webp",
+                          "startImage":  "images/flat/dips-start.webp",
+                          "peakImage":  "images/flat/dips-peak.webp"
+                      },
+                      {
+                          "id":  "push_up",
+                          "motionType":  "PUSH_UP",
+                          "nameEs":  "Flexiones de pecho",
+                          "nameEn":  "Push-Ups",
+                          "targetFile":  "push_up.webp",
+                          "startImage":  "images/flat/push-up-start.webp",
+                          "peakImage":  "images/flat/push-up-peak.webp"
+                      },
+                      {
+                          "id":  "lateral_raise",
+                          "motionType":  "DUMBBELL_LATERAL_RAISE",
+                          "nameEs":  "Elevaciones laterales con mancuernas",
+                          "nameEn":  "Dumbbell Lateral Raises",
+                          "targetFile":  "dumbbell_lateral_raise.webp",
+                          "startImage":  "images/flat/lateral-raise-start.webp",
+                          "peakImage":  "images/flat/lateral-raise-peak.webp"
+                      },
+                      {
+                          "id":  "cable_lateral_raise",
+                          "motionType":  "CABLE_LATERAL_RAISE",
+                          "nameEs":  "Elevaciones laterales en polea",
+                          "nameEn":  "Cable Lateral Raises",
+                          "targetFile":  "cable_lateral_raise.webp",
+                          "startImage":  "images/flat/cable-lateral-raise-start.webp",
+                          "peakImage":  "images/flat/cable-lateral-raise-peak.webp"
+                      },
+                      {
+                          "id":  "overhead_press",
+                          "motionType":  "BARBELL_OVERHEAD_PRESS",
+                          "nameEs":  "Press militar de pie",
+                          "nameEn":  "Standing Overhead Press",
+                          "targetFile":  "barbell_overhead_press.webp",
+                          "startImage":  "images/flat/ohp-start.webp",
+                          "peakImage":  "images/flat/ohp-peak.webp"
+                      },
+                      {
+                          "id":  "dumbbell_shoulder_press",
+                          "motionType":  "DUMBBELL_OVERHEAD_PRESS",
+                          "nameEs":  "Press militar con mancuernas",
+                          "nameEn":  "Seated Dumbbell Shoulder Press",
+                          "targetFile":  "dumbbell_overhead_press.webp",
+                          "startImage":  "images/flat/dumbbell-shoulder-press-start.webp",
+                          "peakImage":  "images/flat/dumbbell-shoulder-press-peak.webp"
+                      },
+                      {
+                          "id":  "arnold_press",
+                          "motionType":  "ARNOLD_PRESS",
+                          "nameEs":  "Press Arnold con mancuernas",
+                          "nameEn":  "Arnold Dumbbell Press",
+                          "targetFile":  "arnold_press.webp",
+                          "startImage":  "images/flat/arnold-press-start.webp",
+                          "peakImage":  "images/flat/arnold-press-peak.webp"
+                      },
+                      {
+                          "id":  "face_pull",
+                          "motionType":  "FACE_PULL",
+                          "nameEs":  "Face pull en polea",
+                          "nameEn":  "Cable Face Pull",
+                          "targetFile":  "face_pull.webp",
+                          "startImage":  "images/flat/face-pull-start.webp",
+                          "peakImage":  "images/flat/face-pull-peak.webp"
+                      },
+                      {
+                          "id":  "rear_delt_fly",
+                          "motionType":  "REAR_DELT_FLY",
+                          "nameEs":  "Pájaros / Aperturas posteriores",
+                          "nameEn":  "Rear Delt Fly",
+                          "targetFile":  "rear_delt_fly.webp",
+                          "startImage":  "images/flat/rear-delt-fly-start.webp",
+                          "peakImage":  "images/flat/rear-delt-fly-peak.webp"
+                      },
+                      {
+                          "id":  "pull_up_lat_pulldown",
+                          "motionType":  "PULL_UP",
+                          "nameEs":  "Dominadas pronas / Jalón al pecho",
+                          "nameEn":  "Pull-Ups / Lat Pulldown",
+                          "targetFile":  "pull_up.webp",
+                          "startImage":  "images/flat/pull-up-start.webp",
+                          "peakImage":  "images/flat/pull-up-peak.webp"
+                      },
+                      {
+                          "id":  "weighted_pull_up",
+                          "motionType":  "WEIGHTED_PULL_UP",
+                          "nameEs":  "Dominadas lastradas",
+                          "nameEn":  "Weighted Pull-Ups",
+                          "targetFile":  "weighted_pull_up.webp",
+                          "startImage":  "images/flat/weighted-pull-up-start.webp",
+                          "peakImage":  "images/flat/weighted-pull-up-peak.webp"
+                      },
+                      {
+                          "id":  "lat_pulldown",
+                          "motionType":  "LAT_PULLDOWN",
+                          "nameEs":  "Jalón al pecho en polea",
+                          "nameEn":  "Lat Pulldown",
+                          "targetFile":  "lat_pulldown.webp",
+                          "startImage":  "images/flat/lat-pulldown-start.webp",
+                          "peakImage":  "images/flat/lat-pulldown-peak.webp"
+                      },
+                      {
+                          "id":  "barbell_row",
+                          "motionType":  "BARBELL_BENT_ROW",
+                          "nameEs":  "Remo con barra",
+                          "nameEn":  "Barbell Bent-Over Row",
+                          "targetFile":  "barbell_bent_row.webp",
+                          "startImage":  "images/flat/barbell-row-start.webp",
+                          "peakImage":  "images/flat/barbell-row-peak.webp"
+                      },
+                      {
+                          "id":  "dumbbell_bent_row",
+                          "motionType":  "DUMBBELL_BENT_ROW",
+                          "nameEs":  "Remo inclinado con mancuernas",
+                          "nameEn":  "Bent-Over Dumbbell Row",
+                          "targetFile":  "dumbbell_bent_row.webp",
+                          "startImage":  "images/flat/bent-over-db-row-start.webp",
+                          "peakImage":  "images/flat/bent-over-db-row-peak.webp"
+                      },
+                      {
+                          "id":  "pendlay_row",
+                          "motionType":  "PENDLAY_ROW",
+                          "nameEs":  "Remo Pendlay con barra",
+                          "nameEn":  "Pendlay Barbell Row",
+                          "targetFile":  "pendlay_row.webp",
+                          "startImage":  "images/flat/pendlay-row-start.webp",
+                          "peakImage":  "images/flat/pendlay-row-peak.webp"
+                      },
+                      {
+                          "id":  "single_arm_dumbbell_row",
+                          "motionType":  "ONE_ARM_DUMBBELL_ROW",
+                          "nameEs":  "Remo con mancuerna a un brazo",
+                          "nameEn":  "Single-Arm Dumbbell Row",
+                          "targetFile":  "one_arm_dumbbell_row.webp",
+                          "startImage":  "images/flat/single-arm-db-row-start.webp",
+                          "peakImage":  "images/flat/single-arm-db-row-peak.webp"
+                      },
+                      {
+                          "id":  "chest_supported_row",
+                          "motionType":  "CHEST_SUPPORTED_ROW",
+                          "nameEs":  "Remo apoyo en pecho",
+                          "nameEn":  "Chest-Supported Dumbbell Row",
+                          "targetFile":  "chest_supported_row.webp",
+                          "startImage":  "images/flat/chest-supported-db-row-start.webp",
+                          "peakImage":  "images/flat/chest-supported-db-row-peak.webp"
+                      },
+                      {
+                          "id":  "seated_cable_row",
+                          "motionType":  "SEATED_CABLE_ROW",
+                          "nameEs":  "Remo sentado en polea baja",
+                          "nameEn":  "Seated Cable Row",
+                          "targetFile":  "seated_cable_row.webp",
+                          "startImage":  "images/flat/seated-cable-row-start.webp",
+                          "peakImage":  "images/flat/seated-cable-row-peak.webp"
+                      },
+                      {
+                          "id":  "bicep_curl",
+                          "motionType":  "BARBELL_BICEP_CURL",
+                          "nameEs":  "Curl de bíceps con barra",
+                          "nameEn":  "EZ-Bar / Barbell Bicep Curl",
+                          "targetFile":  "barbell_bicep_curl.webp",
+                          "startImage":  "images/flat/barbell-curl-start.webp",
+                          "peakImage":  "images/flat/barbell-curl-peak.webp"
+                      },
+                      {
+                          "id":  "dumbbell_bicep_curl",
+                          "motionType":  "DUMBBELL_BICEP_CURL",
+                          "nameEs":  "Curl de bíceps con mancuernas",
+                          "nameEn":  "Standing Dumbbell Bicep Curl",
+                          "targetFile":  "dumbbell_bicep_curl.webp",
+                          "startImage":  "images/flat/bicep-curl-start.webp",
+                          "peakImage":  "images/flat/bicep-curl-peak.webp"
+                      },
+                      {
+                          "id":  "incline_dumbbell_curl",
+                          "motionType":  "INCLINE_DUMBBELL_CURL",
+                          "nameEs":  "Curl inclinado con mancuernas",
+                          "nameEn":  "Incline Dumbbell Curl",
+                          "targetFile":  "incline_dumbbell_curl.webp",
+                          "startImage":  "images/flat/incline-db-curl-start.webp",
+                          "peakImage":  "images/flat/incline-db-curl-peak.webp"
+                      },
+                      {
+                          "id":  "hammer_curl",
+                          "motionType":  "HAMMER_CURL",
+                          "nameEs":  "Curl martillo con mancuernas",
+                          "nameEn":  "Dumbbell Hammer Curl",
+                          "targetFile":  "hammer_curl.webp",
+                          "startImage":  "images/flat/hammer-curl-start.webp",
+                          "peakImage":  "images/flat/hammer-curl-peak.webp"
+                      },
+                      {
+                          "id":  "preacher_curl",
+                          "motionType":  "PREACHER_CURL",
+                          "nameEs":  "Curl predicador en banco Scott",
+                          "nameEn":  "Preacher Curl",
+                          "targetFile":  "preacher_curl.webp",
+                          "startImage":  "images/flat/preacher-curl-start.webp",
+                          "peakImage":  "images/flat/preacher-curl-peak.webp"
+                      },
+                      {
+                          "id":  "tricep_pushdown",
+                          "motionType":  "TRICEP_PUSHDOWN",
+                          "nameEs":  "Extensión de tríceps en polea",
+                          "nameEn":  "Cable Tricep Pushdown",
+                          "targetFile":  "tricep_pushdown.webp",
+                          "startImage":  "images/flat/tricep-pushdown-start.webp",
+                          "peakImage":  "images/flat/tricep-pushdown-peak.webp"
+                      },
+                      {
+                          "id":  "overhead_tricep_extension",
+                          "motionType":  "OVERHEAD_TRICEP_EXTENSION",
+                          "nameEs":  "Extensión de tríceps tras nuca",
+                          "nameEn":  "Overhead Dumbbell Tricep Extension",
+                          "targetFile":  "overhead_tricep_extension.webp",
+                          "startImage":  "images/flat/overhead-tricep-extension-start.webp",
+                          "peakImage":  "images/flat/overhead-tricep-extension-peak.webp"
+                      },
+                      {
+                          "id":  "skullcrusher",
+                          "motionType":  "SKULLCRUSHER",
+                          "nameEs":  "Press francés / Rompecráneos",
+                          "nameEn":  "EZ-Bar Skullcrusher",
+                          "targetFile":  "skullcrusher.webp",
+                          "startImage":  "images/flat/skull-crusher-start.webp",
+                          "peakImage":  "images/flat/skull-crusher-peak.webp"
+                      },
+                      {
+                          "id":  "back_squat",
+                          "motionType":  "BACK_SQUAT",
+                          "nameEs":  "Sentadilla trasera con barra",
+                          "nameEn":  "Barbell Back Squat",
+                          "targetFile":  "back_squat.webp",
+                          "startImage":  "images/flat/squat-start.webp",
+                          "peakImage":  "images/flat/squat-peak.webp"
+                      },
+                      {
+                          "id":  "front_squat",
+                          "motionType":  "FRONT_SQUAT",
+                          "nameEs":  "Sentadilla frontal / Hack Squat",
+                          "nameEn":  "Front Squat / Hack Squat",
+                          "targetFile":  "front_squat.webp",
+                          "startImage":  "images/flat/front-squat-start.webp",
+                          "peakImage":  "images/flat/front-squat-peak.webp"
+                      },
+                      {
+                          "id":  "goblet_squat",
+                          "motionType":  "GOBLET_SQUAT",
+                          "nameEs":  "Sentadilla goblet con mancuerna",
+                          "nameEn":  "Dumbbell Goblet Squat",
+                          "targetFile":  "goblet_squat.webp",
+                          "startImage":  "images/flat/goblet-squat-start.webp",
+                          "peakImage":  "images/flat/goblet-squat-peak.webp"
+                      },
+                      {
+                          "id":  "leg_press",
+                          "motionType":  "LEG_PRESS",
+                          "nameEs":  "Prensa inclinada de pierna",
+                          "nameEn":  "45-Degree Leg Press",
+                          "targetFile":  "leg_press.webp",
+                          "startImage":  "images/flat/leg-press-start.webp",
+                          "peakImage":  "images/flat/leg-press-peak.webp"
+                      },
+                      {
+                          "id":  "lunges_bulgarian",
+                          "motionType":  "BULGARIAN_SPLIT_SQUAT",
+                          "nameEs":  "Zancada búlgara con mancuernas",
+                          "nameEn":  "Bulgarian Split Squat",
+                          "targetFile":  "bulgarian_split_squat.webp",
+                          "startImage":  "images/flat/bulgarian-split-squat-start.webp",
+                          "peakImage":  "images/flat/bulgarian-split-squat-peak.webp"
+                      },
+                      {
+                          "id":  "walking_lunges",
+                          "motionType":  "WALKING_LUNGE",
+                          "nameEs":  "Zancadas alternas / Desplantes",
+                          "nameEn":  "Alternating Dumbbell Lunges",
+                          "targetFile":  "walking_lunge.webp",
+                          "startImage":  "images/flat/walking-lunge-start.webp",
+                          "peakImage":  "images/flat/walking-lunge-peak.webp"
+                      },
+                      {
+                          "id":  "leg_extension",
+                          "motionType":  "LEG_EXTENSION",
+                          "nameEs":  "Extensión de cuádriceps",
+                          "nameEn":  "Leg Extension",
+                          "targetFile":  "leg_extension.webp",
+                          "startImage":  "images/flat/leg-extension-start.webp",
+                          "peakImage":  "images/flat/leg-extension-peak.webp"
+                      },
+                      {
+                          "id":  "romanian_deadlift",
+                          "motionType":  "ROMANIAN_DEADLIFT",
+                          "nameEs":  "Peso muerto rumano con barra (RDL)",
+                          "nameEn":  "Barbell Romanian Deadlift (RDL)",
+                          "targetFile":  "romanian_deadlift.webp",
+                          "startImage":  "images/flat/romanian-deadlift-start.webp",
+                          "peakImage":  "images/flat/romanian-deadlift-peak.webp"
+                      },
+                      {
+                          "id":  "dumbbell_romanian_deadlift",
+                          "motionType":  "DUMBBELL_ROMANIAN_DEADLIFT",
+                          "nameEs":  "Peso muerto rumano con mancuernas",
+                          "nameEn":  "Dumbbell Romanian Deadlift",
+                          "targetFile":  "dumbbell_romanian_deadlift.webp",
+                          "startImage":  "images/flat/dumbbell-romanian-deadlift-start.webp",
+                          "peakImage":  "images/flat/dumbbell-romanian-deadlift-peak.webp"
+                      },
+                      {
+                          "id":  "deadlift",
+                          "motionType":  "CONVENTIONAL_DEADLIFT",
+                          "nameEs":  "Peso muerto convencional",
+                          "nameEn":  "Conventional Deadlift",
+                          "targetFile":  "conventional_deadlift.webp",
+                          "startImage":  "images/flat/deadlift-start.webp",
+                          "peakImage":  "images/flat/deadlift-peak.webp"
+                      },
+                      {
+                          "id":  "sumo_deadlift",
+                          "motionType":  "SUMO_DEADLIFT",
+                          "nameEs":  "Peso muerto sumo",
+                          "nameEn":  "Sumo Deadlift",
+                          "targetFile":  "sumo_deadlift.webp",
+                          "startImage":  "images/flat/sumo-deadlift-start.webp",
+                          "peakImage":  "images/flat/sumo-deadlift-peak.webp"
+                      },
+                      {
+                          "id":  "lying_leg_curl",
+                          "motionType":  "LEG_CURL",
+                          "nameEs":  "Curl femoral tumbado",
+                          "nameEn":  "Lying Leg Curl",
+                          "targetFile":  "leg_curl.webp",
+                          "startImage":  "images/flat/leg-curl-start.webp",
+                          "peakImage":  "images/flat/leg-curl-peak.webp"
+                      },
+                      {
+                          "id":  "seated_leg_curl",
+                          "motionType":  "SEATED_LEG_CURL",
+                          "nameEs":  "Curl femoral sentado",
+                          "nameEn":  "Seated Leg Curl",
+                          "targetFile":  "seated_leg_curl.webp",
+                          "startImage":  "images/flat/seated-leg-curl-start.webp",
+                          "peakImage":  "images/flat/seated-leg-curl-peak.webp"
+                      },
+                      {
+                          "id":  "hip_thrust",
+                          "motionType":  "HIP_THRUST",
+                          "nameEs":  "Hip thrust con barra",
+                          "nameEn":  "Barbell Hip Thrust",
+                          "targetFile":  "hip_thrust.webp",
+                          "startImage":  "images/flat/hip-thrust-start.webp",
+                          "peakImage":  "images/flat/hip-thrust-peak.webp"
+                      },
+                      {
+                          "id":  "glute_bridge",
+                          "motionType":  "GLUTE_BRIDGE",
+                          "nameEs":  "Puente de glúteo",
+                          "nameEn":  "Glute Bridge",
+                          "targetFile":  "glute_bridge.webp",
+                          "startImage":  "images/flat/glute-bridge-start.webp",
+                          "peakImage":  "images/flat/glute-bridge-peak.webp"
+                      },
+                      {
+                          "id":  "calf_raise",
+                          "motionType":  "CALF_RAISE",
+                          "nameEs":  "Elevación de gemelos de pie",
+                          "nameEn":  "Standing Calf Raise",
+                          "targetFile":  "calf_raise.webp",
+                          "startImage":  "images/flat/standing-calf-raise-start.webp",
+                          "peakImage":  "images/flat/standing-calf-raise-peak.webp"
+                      },
+                      {
+                          "id":  "seated_calf_raise",
+                          "motionType":  "SEATED_CALF_RAISE",
+                          "nameEs":  "Elevación de gemelos sentado",
+                          "nameEn":  "Seated Calf Raise",
+                          "targetFile":  "seated_calf_raise.webp",
+                          "startImage":  "images/flat/seated-calf-raise-start.webp",
+                          "peakImage":  "images/flat/seated-calf-raise-peak.webp"
+                      },
+                      {
+                          "id":  "core_plank",
+                          "motionType":  "CORE_PLANK",
+                          "nameEs":  "Plancha abdominal",
+                          "nameEn":  "Forearm Plank",
+                          "targetFile":  "core_plank.webp",
+                          "startImage":  "images/flat/plank-main.webp",
+                          "peakImage":  "images/flat/plank-main.webp"
+                      },
+                      {
+                          "id":  "cable_crunch",
+                          "motionType":  "CABLE_CRUNCH",
+                          "nameEs":  "Crunch en polea alta",
+                          "nameEn":  "Cable Crunch",
+                          "targetFile":  "cable_crunch.webp",
+                          "startImage":  "images/flat/cable-crunch-start.webp",
+                          "peakImage":  "images/flat/cable-crunch-peak.webp"
+                      },
+                      {
+                          "id":  "hanging_leg_raises",
+                          "motionType":  "HANGING_LEG_RAISE",
+                          "nameEs":  "Elevaciones de piernas colgado",
+                          "nameEn":  "Hanging Leg Raises",
+                          "targetFile":  "hanging_leg_raise.webp",
+                          "startImage":  "images/flat/hanging-leg-raise-start.webp",
+                          "peakImage":  "images/flat/hanging-leg-raise-peak.webp"
+                      },
+                      {
+                          "id":  "ab_crunch",
+                          "motionType":  "CRUNCH_LEG_RAISE",
+                          "nameEs":  "Crunch abdominal / Rueda abdominal",
+                          "nameEn":  "Floor Crunch / Ab Wheel",
+                          "targetFile":  "crunch_leg_raise.webp",
+                          "startImage":  "images/flat/crunches-start.webp",
+                          "peakImage":  "images/flat/crunches-peak.webp"
+                      }
+                  ]
+}

@@ -1,0 +1,1505 @@
+package com.gymcore.app.ui.workout
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.content.Context
+import android.content.res.Configuration
+import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LiveData
+import com.airbnb.lottie.LottieAnimationView
+import com.gymcore.app.R
+import com.gymcore.app.ui.components.GymDigitalArrowButton
+import com.gymcore.app.ui.components.GymOverflowMenu
+import com.gymcore.app.ui.components.GymOverflowMenuItem
+import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.resolveSetTypeColor
+import com.gymcore.app.ui.theme.GymCoreTextStyles
+import com.gymcore.app.ui.theme.GymCoreTheme
+import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.gymNeonScrollbar
+
+@Immutable
+data class RestTimerUiState(
+    val formattedTime: String = "01:30",
+    val toggleLabel: String = "",
+    val isRunning: Boolean = false,
+    val isBottomActive: Boolean = false,
+    val bottomFormattedTime: String = "1:30"
+)
+
+@Immutable
+data class ActiveSetRowUi(
+    val rowKey: String,
+    val setNumber: Int,
+    val typeLabel: String,
+    val isWarmup: Boolean,
+    val previousText: String,
+    val weightText: String,
+    val repsText: String,
+    val completed: Boolean,
+    val isPr: Boolean,
+    val notes: String
+)
+
+@Immutable
+data class ActiveExerciseBlockUi(
+    val blockId: String,
+    val exerciseName: String,
+    val restFormatted: String,
+    val canMoveUp: Boolean,
+    val canMoveDown: Boolean,
+    val sets: List<ActiveSetRowUi>
+)
+
+@Immutable
+data class ActiveWorkoutUiState(
+    val sessionTitle: String = "",
+    val sessionDateTimeMeta: String = "",
+    val chronometerText: String = "00:00:00",
+    val isSessionPaused: Boolean = false,
+    val pauseResumeLabel: String = "",
+    val unitLabel: String = "kg",
+    val prBannerText: String? = null,
+    val prCelebrationKey: Int = 0,
+    val restTimer: RestTimerUiState = RestTimerUiState(),
+    val exercises: List<ActiveExerciseBlockUi> = emptyList()
+)
+
+interface ActiveWorkoutActions {
+    fun onBack()
+    fun onEditSessionMetadata()
+    fun onToggleSessionPause()
+    fun onEditSessionTime()
+    fun onOpenLiveRoutineEditor()
+    fun onOpenPlateCalculator()
+    fun onToggleUnit()
+    fun onAddExercise()
+    fun onFinishWorkout()
+    fun onDiscardWorkout()
+    fun onPickRestTimerDuration()
+    fun onToggleRestTimer()
+    fun onOpenTimerSoundOptions()
+    fun onAdjustRestTimer(deltaSeconds: Int)
+    fun onBottomStartOrPickRest()
+    fun onBottomSkipRest()
+    fun onRenameExercise(blockId: String)
+    fun onOpenExerciseGuide(blockId: String)
+    fun onMoveExerciseUp(blockId: String)
+    fun onMoveExerciseDown(blockId: String)
+    fun onRemoveExercise(blockId: String)
+    fun onPickExerciseRest(blockId: String)
+    fun onPickSetType(blockId: String, setIndex: Int)
+    fun onWeightChange(blockId: String, setIndex: Int, value: String)
+    fun onRepsChange(blockId: String, setIndex: Int, value: String)
+    fun onToggleSetCompleted(blockId: String, setIndex: Int)
+    fun onSetNoteChange(blockId: String, setIndex: Int, value: String)
+    fun onAddSet(blockId: String)
+    fun onPromptRemoveSet(blockId: String)
+}
+
+object ActiveWorkoutComposeHost {
+    @JvmStatic
+    fun createComposeView(
+        context: Context,
+        stateLiveData: LiveData<ActiveWorkoutUiState>,
+        actions: ActiveWorkoutActions
+    ): ComposeView {
+        return ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                GymCoreTheme {
+                    val state by stateLiveData.observeAsState(ActiveWorkoutUiState())
+                    ActiveWorkoutScreen(state = state, actions = actions)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveWorkoutScreen(
+    state: ActiveWorkoutUiState,
+    actions: ActiveWorkoutActions,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    // Visibilidad de cabecera grande y tarjeta del temporizador superior
+    val rawHeaderVisible by remember(listState) {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == "expanded_header" }
+        }
+    }
+    val rawTopRestVisible by remember(listState) {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == "rest_timer_card" }
+        }
+    }
+
+    // Congela transiciones de colapso y barra inferior mientras el teclado IME esté abierto
+    var isCollapsedTopBar by remember { mutableStateOf(false) }
+    var showBottomQuickBar by remember { mutableStateOf(false) }
+    LaunchedEffect(rawHeaderVisible, rawTopRestVisible, isImeVisible) {
+        if (!isImeVisible) {
+            isCollapsedTopBar = !rawHeaderVisible
+            showBottomQuickBar = !rawTopRestVisible
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Barra superior fija (expandida vs compacta sin saltos de IME)
+            ActiveWorkoutTopBar(
+                state = state,
+                collapsed = isCollapsedTopBar,
+                actions = actions
+            )
+
+            if (isCollapsedTopBar) {
+                HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
+            }
+
+            // Banner de PR visible siempre si activo
+            if (!state.prBannerText.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accents.pro,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = state.prBannerText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0A0A0B),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // Lista principal desplazable (encabezado grande + temporizador + ejercicios)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .gymNeonScrollbar(listState = listState, topPadding = 8.dp, bottomPadding = 16.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "expanded_header") {
+                    ExpandedWorkoutHeader(state = state, actions = actions)
+                }
+
+                item(key = "rest_timer_card") {
+                    TopRestTimerCard(
+                        restTimer = state.restTimer,
+                        onPickDuration = actions::onPickRestTimerDuration,
+                        onToggle = actions::onToggleRestTimer,
+                        onSoundOptions = actions::onOpenTimerSoundOptions,
+                        onAdjust = actions::onAdjustRestTimer
+                    )
+                }
+
+                item(key = "session_actions_row") {
+                    SessionPrimaryActionsRow(
+                        onAddExercise = actions::onAddExercise,
+                        onFinish = actions::onFinishWorkout
+                    )
+                }
+
+                items(items = state.exercises, key = { it.blockId }) { block ->
+                    ActiveExerciseCard(
+                        block = block,
+                        unitLabel = state.unitLabel,
+                        onRename = { actions.onRenameExercise(block.blockId) },
+                        onOpenGuide = { actions.onOpenExerciseGuide(block.blockId) },
+                        onMoveUp = { actions.onMoveExerciseUp(block.blockId) },
+                        onMoveDown = { actions.onMoveExerciseDown(block.blockId) },
+                        onRemoveExercise = { actions.onRemoveExercise(block.blockId) },
+                        onPickRest = { actions.onPickExerciseRest(block.blockId) },
+                        onPickSetType = { idx -> actions.onPickSetType(block.blockId, idx) },
+                        onWeightChange = { idx, v -> actions.onWeightChange(block.blockId, idx, v) },
+                        onRepsChange = { idx, v -> actions.onRepsChange(block.blockId, idx, v) },
+                        onToggleCompleted = { idx -> actions.onToggleSetCompleted(block.blockId, idx) },
+                        onNoteChange = { idx, v -> actions.onSetNoteChange(block.blockId, idx, v) },
+                        onAddSet = { actions.onAddSet(block.blockId) },
+                        onPromptRemoveSet = { actions.onPromptRemoveSet(block.blockId) }
+                    )
+                }
+            }
+
+            // Barra inferior dinámica condicional (solo cuando !isTopRestTimerVisible)
+            AnimatedVisibility(
+                visible = showBottomQuickBar,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 }
+            ) {
+                WorkoutBottomQuickBar(
+                    restTimer = state.restTimer,
+                    onEditRoutine = actions::onOpenLiveRoutineEditor,
+                    onStartOrPickRest = actions::onBottomStartOrPickRest,
+                    onSkipRest = actions::onBottomSkipRest
+                )
+            }
+        }
+
+        // Overlay Lottie de celebración de PR (no intercepta toques)
+        if (state.prCelebrationKey > 0) {
+            PrCelebrationOverlay(triggerKey = state.prCelebrationKey)
+        }
+    }
+}
+
+@Composable
+private fun ActiveWorkoutTopBar(
+    state: ActiveWorkoutUiState,
+    collapsed: Boolean,
+    actions: ActiveWorkoutActions
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val backCd = stringResource(R.string.cd_back)
+    val platesCd = stringResource(R.string.cd_plate_calculator)
+    val unitCd = stringResource(R.string.cd_toggle_weight_unit)
+    val editTimeCd = stringResource(R.string.cd_edit_elapsed_time)
+    val pauseCd = stringResource(R.string.cd_toggle_session_timer)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(colorScheme.background)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        GymDigitalArrowButton(
+            isLeft = true,
+            contentDescription = backCd,
+            onClick = actions::onBack
+        )
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        if (!collapsed) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = actions::onOpenLiveRoutineEditor,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_edit_routine_live),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                OutlinedButton(
+                    onClick = actions::onOpenPlateCalculator,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(38.dp)
+                        .semantics { contentDescription = platesCd }
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_plates_short_btn),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                OutlinedButton(
+                    onClick = actions::onToggleUnit,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(38.dp)
+                        .widthIn(min = 42.dp)
+                        .semantics { contentDescription = unitCd }
+                ) {
+                    Text(
+                        text = state.unitLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                GymOverflowMenu(
+                    showBorder = true,
+                    menuOffset = DpOffset(0.dp, 6.dp),
+                    items = listOf(
+                        GymOverflowMenuItem(
+                            label = stringResource(R.string.menu_discard_workout),
+                            isDestructive = true,
+                            onClick = actions::onDiscardWorkout
+                        )
+                    )
+                )
+            }
+        } else {
+            // Barra superior compacta al hacer scroll
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp)
+                ) {
+                    Text(
+                        text = state.sessionTitle.ifBlank { stringResource(R.string.workout_default_session) },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = state.chronometerText,
+                            style = GymCoreTextStyles.TabularMetric.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (state.isSessionPaused) accents.textMuted else accents.workout,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .semantics { contentDescription = editTimeCd }
+                                .clickable(onClick = actions::onEditSessionTime)
+                                .padding(end = 6.dp)
+                        )
+
+                        Surface(
+                            onClick = actions::onToggleSessionPause,
+                            shape = RoundedCornerShape(6.dp),
+                            color = colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .height(22.dp)
+                                .semantics { contentDescription = pauseCd }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            ) {
+                                Text(
+                                    text = state.pauseResumeLabel.ifBlank {
+                                        stringResource(R.string.minibar_pause)
+                                    },
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (state.isSessionPaused) accents.workout else colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = actions::onToggleUnit,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(34.dp)
+                        .widthIn(min = 38.dp)
+                        .semantics { contentDescription = unitCd }
+                ) {
+                    Text(
+                        text = state.unitLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Button(
+                    onClick = actions::onFinishWorkout,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accents.workout,
+                        contentColor = colorScheme.onSecondary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_finish),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedWorkoutHeader(
+    state: ActiveWorkoutUiState,
+    actions: ActiveWorkoutActions
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val editTitleCd = stringResource(R.string.cd_edit_session_name)
+    val editTimeCd = stringResource(R.string.cd_edit_elapsed_time)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .semantics { contentDescription = editTitleCd }
+                .clickable(onClick = actions::onEditSessionMetadata)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_gym_core_logo),
+                contentDescription = stringResource(R.string.cd_logo),
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = state.sessionTitle.ifBlank { stringResource(R.string.workout_default_session) },
+                style = GymCoreTextStyles.CardTitle.copy(fontSize = 20.sp),
+                color = colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = state.chronometerText,
+                style = GymCoreTextStyles.DisplayMetric.copy(fontSize = 22.sp),
+                color = if (state.isSessionPaused) accents.textMuted else colorScheme.onBackground,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .semantics { contentDescription = editTimeCd }
+                    .clickable(onClick = actions::onEditSessionTime)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            OutlinedButton(
+                onClick = actions::onToggleSessionPause,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = colorScheme.surfaceVariant,
+                    contentColor = if (state.isSessionPaused) accents.workout else colorScheme.onSurface
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier.height(30.dp)
+            ) {
+                Text(
+                    text = state.pauseResumeLabel.ifBlank { stringResource(R.string.minibar_pause) },
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (state.sessionDateTimeMeta.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = state.sessionDateTimeMeta,
+                style = GymCoreTextStyles.CaptionMuted.copy(
+                    fontSize = 12.5.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = accents.textMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = actions::onEditSessionMetadata)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopRestTimerCard(
+    restTimer: RestTimerUiState,
+    onPickDuration: () -> Unit,
+    onToggle: () -> Unit,
+    onSoundOptions: () -> Unit,
+    onAdjust: (Int) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val pickerCd = stringResource(R.string.workout_rest_picker_cd)
+    val soundCd = stringResource(R.string.cd_timer_sound)
+    val deltas = listOf(-30, -15, -5, 5, 15, 30)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surface,
+        border = BorderStroke(1.dp, accents.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .semantics { contentDescription = pickerCd }
+                        .clickable(onClick = onPickDuration)
+                        .padding(vertical = 4.dp)
+                ) {
+                    Text(
+                        text = restTimer.formattedTime,
+                        style = GymCoreTextStyles.DisplayMetric.copy(fontSize = 20.sp),
+                        color = if (restTimer.isRunning) accents.workout else colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+
+                Button(
+                    onClick = onToggle,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accents.workout,
+                        contentColor = colorScheme.onSecondary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Text(
+                        text = restTimer.toggleLabel.ifBlank { stringResource(R.string.workout_rest_start) },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                OutlinedButton(
+                    onClick = onSoundOptions,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(36.dp)
+                        .semantics { contentDescription = soundCd }
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_sound_short_btn),
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                deltas.forEach { delta ->
+                    val label = if (delta > 0) "+$delta" else "$delta"
+                    Surface(
+                        onClick = { onAdjust(delta) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = label,
+                                style = GymCoreTextStyles.TabularMetric.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionPrimaryActionsRow(
+    onAddExercise: () -> Unit,
+    onFinish: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedButton(
+            onClick = onAddExercise,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, colorScheme.outlineVariant),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = colorScheme.surfaceVariant,
+                contentColor = colorScheme.onSurface
+            ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(1f)
+                .height(42.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.workout_add_exercise),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Button(
+            onClick = onFinish,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = accents.workout,
+                contentColor = colorScheme.onSecondary
+            ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier
+                .weight(1f)
+                .height(42.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.workout_finish),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveExerciseCard(
+    block: ActiveExerciseBlockUi,
+    unitLabel: String,
+    onRename: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemoveExercise: () -> Unit,
+    onPickRest: () -> Unit,
+    onPickSetType: (Int) -> Unit,
+    onWeightChange: (Int, String) -> Unit,
+    onRepsChange: (Int, String) -> Unit,
+    onToggleCompleted: (Int) -> Unit,
+    onNoteChange: (Int, String) -> Unit,
+    onAddSet: () -> Unit,
+    onPromptRemoveSet: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val exerciseMenuItems = listOf(
+        GymOverflowMenuItem(
+            label = stringResource(R.string.menu_technical_guide),
+            onClick = onOpenGuide
+        ),
+        GymOverflowMenuItem(
+            label = stringResource(R.string.menu_move_up),
+            enabled = block.canMoveUp,
+            onClick = onMoveUp
+        ),
+        GymOverflowMenuItem(
+            label = stringResource(R.string.menu_move_down),
+            enabled = block.canMoveDown,
+            onClick = onMoveDown
+        ),
+        GymOverflowMenuItem(
+            label = stringResource(R.string.menu_remove_set),
+            isDestructive = true,
+            enabled = block.sets.isNotEmpty(),
+            onClick = onPromptRemoveSet
+        ),
+        GymOverflowMenuItem(
+            label = stringResource(R.string.menu_remove_exercise),
+            isDestructive = true,
+            onClick = onRemoveExercise
+        )
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surface,
+        border = BorderStroke(1.dp, accents.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Cabecera del ejercicio: nombre (con salto limpio) + temporizador + menú ⋮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = block.exerciseName,
+                    style = GymCoreTextStyles.CardTitle.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp
+                    ),
+                    color = accents.workout,
+                    softWrap = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRename)
+                        .padding(vertical = 2.dp, horizontal = 2.dp)
+                )
+
+                Surface(
+                    onClick = onPickRest,
+                    shape = RoundedCornerShape(9.dp),
+                    color = colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    modifier = Modifier.height(30.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_timer),
+                            contentDescription = stringResource(R.string.timer_label),
+                            tint = accents.workout,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = block.restFormatted,
+                            style = GymCoreTextStyles.TabularMetric.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                GymOverflowMenu(items = exerciseMenuItems)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Encabezado de columnas estilo Hevy (5 columnas alineadas exactamente)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SetTableHeaderCell(stringResource(R.string.col_set), Modifier.weight(0.92f))
+                SetTableHeaderCell(stringResource(R.string.col_previous_short), Modifier.weight(0.94f))
+                SetTableHeaderCell(unitLabel, Modifier.weight(0.98f))
+                SetTableHeaderCell(stringResource(R.string.col_reps), Modifier.weight(0.86f))
+                SetTableHeaderCell("✓", Modifier.weight(0.65f))
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                block.sets.forEachIndexed { idx, row ->
+                    ActiveSetRowItem(
+                        row = row,
+                        onPickType = { onPickSetType(idx) },
+                        onWeightChange = { onWeightChange(idx, it) },
+                        onRepsChange = { onRepsChange(idx, it) },
+                        onToggleCompleted = { onToggleCompleted(idx) },
+                        onNoteChange = { onNoteChange(idx, it) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Botón Agregar a todo lo ancho (Quitar serie ahora vive en ⋮)
+            OutlinedButton(
+                onClick = onAddSet,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = colorScheme.surfaceVariant,
+                    contentColor = colorScheme.onSurface
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.btn_add_set),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetTableHeaderCell(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    val accents = LocalGymCoreAccents.current
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = accents.textMuted,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ActiveSetRowItem(
+    row: ActiveSetRowUi,
+    onPickType: () -> Unit,
+    onWeightChange: (String) -> Unit,
+    onRepsChange: (String) -> Unit,
+    onToggleCompleted: () -> Unit,
+    onNoteChange: (String) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val rowBg = if (row.completed) {
+        accents.completedSetBg.copy(alpha = 0.55f)
+    } else {
+        colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = rowBg,
+        border = BorderStroke(
+            1.dp,
+            if (row.completed) accents.positiveGain.copy(alpha = 0.35f) else accents.borderSubtle
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Col 1: Serie + etiqueta completa ("Efectiva" sin abreviar a Ef.)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onPickType)
+                        .padding(vertical = 2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = row.setNumber.toString(),
+                            style = GymCoreTextStyles.TabularMetric.copy(
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        if (row.isPr) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = accents.pro
+                            ) {
+                                Text(
+                                    text = "PR",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF0A0A0B),
+                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = row.typeLabel,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = resolveSetTypeColor(row.typeLabel, row.isWarmup, accents),
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Col 2: Anterior (Ant.)
+                Text(
+                    text = row.previousText,
+                    style = GymCoreTextStyles.TabularMetric.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = accents.textMuted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(0.94f)
+                        .padding(horizontal = 2.dp)
+                )
+
+                // Col 3: Peso (kg/lb)
+                ActiveSetNumericField(
+                    value = row.weightText,
+                    onValueChange = onWeightChange,
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier
+                        .weight(0.98f)
+                        .padding(horizontal = 2.dp)
+                )
+
+                // Col 4: Reps
+                ActiveSetNumericField(
+                    value = row.repsText,
+                    onValueChange = onRepsChange,
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier
+                        .weight(0.86f)
+                        .padding(horizontal = 2.dp)
+                )
+
+                // Col 5: ✓
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(0.65f)
+                ) {
+                    Surface(
+                        onClick = onToggleCompleted,
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (row.completed) accents.completedSetBg else colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (row.completed) accents.positiveGain else colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "✓",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (row.completed) accents.positiveGain else accents.textMuted
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Notas compactas de la serie
+            Spacer(modifier = Modifier.height(3.dp))
+            BasicTextField(
+                value = row.notes,
+                onValueChange = onNoteChange,
+                singleLine = true,
+                textStyle = GymCoreTextStyles.CaptionMuted.copy(
+                    fontSize = 11.5.sp,
+                    color = colorScheme.onSurfaceVariant
+                ),
+                cursorBrush = SolidColor(accents.workout),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                decorationBox = { inner ->
+                    if (row.notes.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.hint_set_notes),
+                            fontSize = 11.sp,
+                            color = accents.textMuted
+                        )
+                    }
+                    inner()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveSetNumericField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    keyboardType: KeyboardType,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = colorScheme.surface,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        modifier = modifier.height(36.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                textStyle = GymCoreTextStyles.TabularMetric.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(accents.workout),
+                modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "0",
+                                fontSize = 13.sp,
+                                color = accents.textMuted,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        inner()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniActionSquare(
+    label: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(9.dp),
+        color = colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+        modifier = Modifier.size(32.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) tint else tint.copy(alpha = 0.35f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkoutBottomQuickBar(
+    restTimer: RestTimerUiState,
+    onEditRoutine: () -> Unit,
+    onStartOrPickRest: () -> Unit,
+    onSkipRest: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val timerCd = stringResource(R.string.timer_label)
+
+    Surface(
+        color = colorScheme.surface,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                OutlinedButton(
+                    onClick = onEditRoutine,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = colorScheme.onSurface
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_edit_routine_live),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                if (!restTimer.isBottomActive) {
+                    // Solo ícono vectorial de reloj (sin texto "Descanso")
+                    Surface(
+                        onClick = onStartOrPickRest,
+                        shape = RoundedCornerShape(12.dp),
+                        color = accents.workout,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .semantics { contentDescription = timerCd }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_timer),
+                                contentDescription = null,
+                                tint = colorScheme.onSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                } else {
+                    // Cuenta regresiva activa: ic_timer + mm:ss + Saltar (sin "Descanso")
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.5f)),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 10.dp, end = 4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onStartOrPickRest)
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_timer),
+                                    contentDescription = timerCd,
+                                    tint = accents.workout,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = restTimer.bottomFormattedTime,
+                                    style = GymCoreTextStyles.TabularMetric.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                            TextButton(
+                                onClick = onSkipRest,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.workout_bottom_rest_skip),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accents.workout
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrCelebrationOverlay(triggerKey: Int) {
+    var lastPlayedKey by remember { mutableIntStateOf(0) }
+    AndroidView(
+        factory = { ctx ->
+            LottieAnimationView(ctx).apply {
+                setAnimation("animations/anim_pr_celebration.json")
+                visibility = View.GONE
+                addAnimatorListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        visibility = View.GONE
+                    }
+                })
+            }
+        },
+        update = { lottieView ->
+            if (triggerKey > lastPlayedKey) {
+                lastPlayedKey = triggerKey
+                lottieView.cancelAnimation()
+                lottieView.progress = 0f
+                lottieView.visibility = View.VISIBLE
+                lottieView.playAnimation()
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
+private val PreviewActiveWorkoutState = ActiveWorkoutUiState(
+    sessionTitle = "Torso Fuerza A",
+    sessionDateTimeMeta = "Fuerza · 24 dic 2026 · 16:00",
+    chronometerText = "00:24:18",
+    isSessionPaused = false,
+    pauseResumeLabel = "Pausar",
+    unitLabel = "kg",
+    restTimer = RestTimerUiState(
+        formattedTime = "01:30",
+        toggleLabel = "Iniciar",
+        isRunning = false,
+        isBottomActive = false,
+        bottomFormattedTime = "1:30"
+    ),
+    exercises = listOf(
+        ActiveExerciseBlockUi(
+            blockId = "b_1",
+            exerciseName = "Press de banca plano",
+            restFormatted = "2:00",
+            canMoveUp = false,
+            canMoveDown = true,
+            sets = listOf(
+                ActiveSetRowUi("r_1", 1, "Calentamiento", true, "40×12", "40", "12", true, false, ""),
+                ActiveSetRowUi("r_2", 2, "Efectiva", false, "80×8", "82.5", "8", true, true, "RPE 8.5"),
+                ActiveSetRowUi("r_3", 3, "Efectiva", false, "80×7", "82.5", "", false, false, "")
+            )
+        ),
+        ActiveExerciseBlockUi(
+            blockId = "b_2",
+            exerciseName = "Remo con barra",
+            restFormatted = "1:30",
+            canMoveUp = true,
+            canMoveDown = false,
+            sets = listOf(
+                ActiveSetRowUi("r_4", 1, "Efectiva", false, "70×10", "72.5", "10", false, false, "")
+            )
+        )
+    )
+)
+
+private val NoOpActiveWorkoutActions = object : ActiveWorkoutActions {
+    override fun onBack() = Unit
+    override fun onEditSessionMetadata() = Unit
+    override fun onToggleSessionPause() = Unit
+    override fun onEditSessionTime() = Unit
+    override fun onOpenLiveRoutineEditor() = Unit
+    override fun onOpenPlateCalculator() = Unit
+    override fun onToggleUnit() = Unit
+    override fun onAddExercise() = Unit
+    override fun onFinishWorkout() = Unit
+    override fun onDiscardWorkout() = Unit
+    override fun onPickRestTimerDuration() = Unit
+    override fun onToggleRestTimer() = Unit
+    override fun onOpenTimerSoundOptions() = Unit
+    override fun onAdjustRestTimer(deltaSeconds: Int) = Unit
+    override fun onBottomStartOrPickRest() = Unit
+    override fun onBottomSkipRest() = Unit
+    override fun onRenameExercise(blockId: String) = Unit
+    override fun onOpenExerciseGuide(blockId: String) = Unit
+    override fun onMoveExerciseUp(blockId: String) = Unit
+    override fun onMoveExerciseDown(blockId: String) = Unit
+    override fun onRemoveExercise(blockId: String) = Unit
+    override fun onPickExerciseRest(blockId: String) = Unit
+    override fun onPickSetType(blockId: String, setIndex: Int) = Unit
+    override fun onWeightChange(blockId: String, setIndex: Int, value: String) = Unit
+    override fun onRepsChange(blockId: String, setIndex: Int, value: String) = Unit
+    override fun onToggleSetCompleted(blockId: String, setIndex: Int) = Unit
+    override fun onSetNoteChange(blockId: String, setIndex: Int, value: String) = Unit
+    override fun onAddSet(blockId: String) = Unit
+    override fun onPromptRemoveSet(blockId: String) = Unit
+}
+
+@Preview(name = "Active Workout Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Composable
+private fun ActiveWorkoutScreenLightPreview() {
+    GymCoreTheme(darkTheme = false) {
+        ActiveWorkoutScreen(state = PreviewActiveWorkoutState, actions = NoOpActiveWorkoutActions)
+    }
+}
+
+@Preview(name = "Active Workout Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ActiveWorkoutScreenDarkPreview() {
+    GymCoreTheme(darkTheme = true) {
+        ActiveWorkoutScreen(state = PreviewActiveWorkoutState, actions = NoOpActiveWorkoutActions)
+    }
+}

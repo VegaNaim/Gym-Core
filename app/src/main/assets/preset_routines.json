@@ -1,0 +1,543 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "strength_hypertrophy",
+      "name": {
+        "es": "Fuerza / Hipertrofia",
+        "en": "Strength / Hypertrophy"
+      }
+    },
+    {
+      "id": "ppl",
+      "name": {
+        "es": "Push / Pull / Legs",
+        "en": "Push / Pull / Legs"
+      }
+    },
+    {
+      "id": "upper_lower",
+      "name": {
+        "es": "Torso / Pierna",
+        "en": "Upper / Lower"
+      }
+    },
+    {
+      "id": "full_body",
+      "name": {
+        "es": "Full Body",
+        "en": "Full Body"
+      }
+    },
+    {
+      "id": "home_dumbbells",
+      "name": {
+        "es": "Casa / Mancuernas",
+        "en": "Home / Dumbbells"
+      }
+    }
+  ],
+  "routines": [
+    {
+      "id": "powerbuilding_4d",
+      "categoryId": "strength_hypertrophy",
+      "name": {
+        "es": "Powerbuilding 4 días",
+        "en": "4-Day Powerbuilding"
+      },
+      "description": {
+        "es": "Combina levantamientos compuestos pesados con trabajo accesorio de hipertrofia.",
+        "en": "Combines heavy compound lifts with hypertrophy accessory volume."
+      },
+      "level": "intermediate",
+      "daysPerWeek": 4,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla trasera con barra", "en": "Barbell Back Squat" },
+          "sets": "4 × 5",
+          "restSeconds": 180
+        },
+        {
+          "name": { "es": "Press de banca plano", "en": "Flat Barbell Bench Press" },
+          "sets": "4 × 6",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Remo con barra Pendlay", "en": "Pendlay Barbell Row" },
+          "sets": "4 × 8",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Press inclinado con mancuernas", "en": "Incline Dumbbell Press" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Elevaciones laterales con mancuernas", "en": "Dumbbell Lateral Raises" },
+          "sets": "3 × 12-15",
+          "restSeconds": 60
+        },
+        {
+          "name": { "es": "Curl de bíceps con barra Z", "en": "EZ-Bar Bicep Curl" },
+          "sets": "3 × 10-12",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "strength_5x5",
+      "categoryId": "strength_hypertrophy",
+      "name": {
+        "es": "Fuerza Base 5×5",
+        "en": "5×5 Strength Foundation"
+      },
+      "description": {
+        "es": "Progresión lineal clásica enfocada en técnica y ganancia de fuerza básica.",
+        "en": "Classic linear progression focused on technique and foundational strength."
+      },
+      "level": "beginner",
+      "daysPerWeek": 3,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla con barra", "en": "Barbell Squat" },
+          "sets": "5 × 5",
+          "restSeconds": 180
+        },
+        {
+          "name": { "es": "Press de banca plano", "en": "Flat Barbell Bench Press" },
+          "sets": "5 × 5",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Remo con barra", "en": "Barbell Bent-Over Row" },
+          "sets": "5 × 5",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Press militar de pie", "en": "Standing Overhead Press" },
+          "sets": "3 × 6",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Peso muerto convencional", "en": "Conventional Deadlift" },
+          "sets": "1 × 5",
+          "restSeconds": 180
+        }
+      ]
+    },
+    {
+      "id": "ppl_push",
+      "categoryId": "ppl",
+      "name": {
+        "es": "Empuje (Push) — Pecho y Hombro",
+        "en": "Push Day — Chest & Shoulders"
+      },
+      "description": {
+        "es": "Sesión enfocada en pectorales, deltoides anterior/lateral y tríceps.",
+        "en": "Session focused on chest, front/lateral delts and triceps."
+      },
+      "level": "intermediate",
+      "daysPerWeek": 6,
+      "exercises": [
+        {
+          "name": { "es": "Press de banca plano", "en": "Flat Barbell Bench Press" },
+          "sets": "4 × 6-8",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Press inclinado con mancuernas", "en": "Incline Dumbbell Press" },
+          "sets": "3 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Press militar con mancuernas", "en": "Seated Dumbbell Shoulder Press" },
+          "sets": "3 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Cruces en polea alta", "en": "Cable Chest Fly" },
+          "sets": "3 × 12-15",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Elevaciones laterales en polea", "en": "Cable Lateral Raises" },
+          "sets": "4 × 12-15",
+          "restSeconds": 60
+        },
+        {
+          "name": { "es": "Extensión de tríceps en polea con cuerda", "en": "Rope Tricep Pushdown" },
+          "sets": "3 × 10-12",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "ppl_pull",
+      "categoryId": "ppl",
+      "name": {
+        "es": "Tirón (Pull) — Espalda y Bíceps",
+        "en": "Pull Day — Back & Biceps"
+      },
+      "description": {
+        "es": "Trabajo completo de tracción vertical y horizontal más bíceps y deltoide posterior.",
+        "en": "Complete vertical and horizontal pulling with biceps and rear delts."
+      },
+      "level": "intermediate",
+      "daysPerWeek": 6,
+      "exercises": [
+        {
+          "name": { "es": "Dominadas pronas o jalón al pecho", "en": "Pull-Ups or Lat Pulldown" },
+          "sets": "4 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Remo con barra", "en": "Barbell Row" },
+          "sets": "4 × 8",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Remo sentado en polea neutra", "en": "Seated Neutral Cable Row" },
+          "sets": "3 × 10-12",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Face pull en polea", "en": "Cable Face Pull" },
+          "sets": "3 × 15",
+          "restSeconds": 60
+        },
+        {
+          "name": { "es": "Curl inclinado con mancuernas", "en": "Incline Dumbbell Curl" },
+          "sets": "3 × 10-12",
+          "restSeconds": 60
+        },
+        {
+          "name": { "es": "Curl martillo con mancuernas", "en": "Dumbbell Hammer Curl" },
+          "sets": "3 × 10-12",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "ppl_legs",
+      "categoryId": "ppl",
+      "name": {
+        "es": "Pierna (Legs) — Fuerza e Hipertrofia",
+        "en": "Leg Day — Strength & Hypertrophy"
+      },
+      "description": {
+        "es": "Volumen alto para cuádriceps, isquiotibiales, glúteos y pantorrillas.",
+        "en": "High-volume lower body work for quads, hamstrings, glutes and calves."
+      },
+      "level": "advanced",
+      "daysPerWeek": 6,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla trasera con barra", "en": "Barbell Back Squat" },
+          "sets": "4 × 6-8",
+          "restSeconds": 180
+        },
+        {
+          "name": { "es": "Peso muerto rumano con barra", "en": "Barbell Romanian Deadlift" },
+          "sets": "4 × 8-10",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Prensa inclinada de pierna", "en": "45-Degree Leg Press" },
+          "sets": "3 × 10-12",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Curl femoral tumbado", "en": "Lying Leg Curl" },
+          "sets": "3 × 12",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Extensión de cuádriceps", "en": "Leg Extension" },
+          "sets": "3 × 12-15",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Elevación de gemelos de pie", "en": "Standing Calf Raise" },
+          "sets": "4 × 12-15",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "ul_upper",
+      "categoryId": "upper_lower",
+      "name": {
+        "es": "Torso Completo (Upper)",
+        "en": "Full Upper Body"
+      },
+      "description": {
+        "es": "Equilibrio entre empujes y tirones para frecuencia 2 semanal en tren superior.",
+        "en": "Balanced pushing and pulling built for twice-weekly upper body frequency."
+      },
+      "level": "intermediate",
+      "daysPerWeek": 4,
+      "exercises": [
+        {
+          "name": { "es": "Press de banca con mancuernas", "en": "Flat Dumbbell Bench Press" },
+          "sets": "4 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Jalón al pecho agarre amplio", "en": "Wide-Grip Lat Pulldown" },
+          "sets": "4 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Remo con mancuerna a un brazo", "en": "Single-Arm Dumbbell Row" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Press militar con barra", "en": "Barbell Overhead Press" },
+          "sets": "3 × 8",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Fondos en paralelas o extensión de tríceps", "en": "Parallel Bar Dips or Tricep Extension" },
+          "sets": "3 × 10-12",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Curl de bíceps alterno", "en": "Alternating Dumbbell Curl" },
+          "sets": "3 × 10-12",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "ul_lower",
+      "categoryId": "upper_lower",
+      "name": {
+        "es": "Pierna Completa (Lower)",
+        "en": "Full Lower Body"
+      },
+      "description": {
+        "es": "Entrenamiento equilibrado de tren inferior y estabilidad de core.",
+        "en": "Balanced lower body strength and core stability session."
+      },
+      "level": "intermediate",
+      "daysPerWeek": 4,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla frontal o hack squat", "en": "Front Squat or Hack Squat" },
+          "sets": "4 × 6-8",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Peso muerto rumano con mancuernas", "en": "Dumbbell Romanian Deadlift" },
+          "sets": "4 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Zancada búlgara con mancuernas", "en": "Bulgarian Split Squat" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Curl femoral sentado", "en": "Seated Leg Curl" },
+          "sets": "3 × 12",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Elevación de gemelos sentado", "en": "Seated Calf Raise" },
+          "sets": "4 × 15",
+          "restSeconds": 60
+        },
+        {
+          "name": { "es": "Crunch en polea alta", "en": "Cable Crunch" },
+          "sets": "3 × 15",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "fb_beginner",
+      "categoryId": "full_body",
+      "name": {
+        "es": "Full Body Principiante",
+        "en": "Beginner Full Body"
+      },
+      "description": {
+        "es": "Ideal para iniciar en el gimnasio trabajando todo el cuerpo 3 días a la semana.",
+        "en": "Ideal starter split hitting every major muscle group 3 days per week."
+      },
+      "level": "beginner",
+      "daysPerWeek": 3,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla goblet con mancuerna", "en": "Goblet Squat" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Press de pecho en máquina o banca", "en": "Chest Press Machine or Bench Press" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Jalón al pecho en polea", "en": "Lat Pulldown" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Peso muerto rumano con mancuernas", "en": "Dumbbell Romanian Deadlift" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Press de hombro con mancuernas", "en": "Dumbbell Shoulder Press" },
+          "sets": "3 × 10-12",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Plancha abdominal", "en": "Forearm Plank" },
+          "sets": "3 × 45s",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "fb_athletic",
+      "categoryId": "full_body",
+      "name": {
+        "es": "Full Body Atlético Avanzado",
+        "en": "Advanced Athletic Full Body"
+      },
+      "description": {
+        "es": "Sesión exigente con movimientos multiarticulares pesados y densidad alta.",
+        "en": "Demanding full-body workout built around heavy compound movements."
+      },
+      "level": "advanced",
+      "daysPerWeek": 3,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla trasera con barra", "en": "Barbell Back Squat" },
+          "sets": "4 × 5",
+          "restSeconds": 180
+        },
+        {
+          "name": { "es": "Press inclinado con barra", "en": "Incline Barbell Bench Press" },
+          "sets": "4 × 6-8",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Dominadas lastradas", "en": "Weighted Pull-Ups" },
+          "sets": "4 × 6-8",
+          "restSeconds": 150
+        },
+        {
+          "name": { "es": "Hip thrust con barra", "en": "Barbell Hip Thrust" },
+          "sets": "3 × 8-10",
+          "restSeconds": 120
+        },
+        {
+          "name": { "es": "Remo en polea baja", "en": "Low Cable Row" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Elevaciones de piernas colgado", "en": "Hanging Leg Raises" },
+          "sets": "3 × 12",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "home_db_essentials",
+      "categoryId": "home_dumbbells",
+      "name": {
+        "es": "Casa con Mancuernas Base",
+        "en": "Home Dumbbell Essentials"
+      },
+      "description": {
+        "es": "Entrena en casa usando únicamente un par de mancuernas y un espacio reducido.",
+        "en": "Train effectively at home with just a pair of dumbbells and minimal space."
+      },
+      "level": "beginner",
+      "daysPerWeek": 4,
+      "exercises": [
+        {
+          "name": { "es": "Sentadilla goblet con mancuerna", "en": "Dumbbell Goblet Squat" },
+          "sets": "3 × 12",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Floor press con mancuernas", "en": "Dumbbell Floor Press" },
+          "sets": "3 × 10-12",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Remo inclinado con mancuernas", "en": "Bent-Over Dumbbell Row" },
+          "sets": "3 × 10-12",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Zancadas alternas con mancuernas", "en": "Alternating Dumbbell Lunges" },
+          "sets": "3 × 10",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Press de hombro de pie con mancuernas", "en": "Standing Dumbbell Overhead Press" },
+          "sets": "3 × 10",
+          "restSeconds": 75
+        },
+        {
+          "name": { "es": "Curl de bíceps con mancuernas", "en": "Standing Dumbbell Bicep Curl" },
+          "sets": "3 × 12",
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "home_db_hypertrophy",
+      "categoryId": "home_dumbbells",
+      "name": {
+        "es": "Hipertrofia en Casa con Mancuernas",
+        "en": "At-Home Dumbbell Hypertrophy"
+      },
+      "description": {
+        "es": "Enfoque en rango completo y tiempo bajo tensión con mancuernas y banco opcional.",
+        "en": "Full-range hypertrophy focus using dumbbells and an optional bench."
+      },
+      "level": "intermediate",
+      "daysPerWeek": 4,
+      "exercises": [
+        {
+          "name": { "es": "Press inclinado con mancuernas", "en": "Incline Dumbbell Press" },
+          "sets": "4 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Remo apoyo en pecho con mancuernas", "en": "Chest-Supported Dumbbell Row" },
+          "sets": "4 × 10-12",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Zancada búlgara con mancuernas", "en": "Dumbbell Bulgarian Split Squat" },
+          "sets": "3 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Peso muerto rumano con mancuernas", "en": "Dumbbell Romanian Deadlift" },
+          "sets": "4 × 10",
+          "restSeconds": 90
+        },
+        {
+          "name": { "es": "Elevaciones laterales con mancuernas", "en": "Dumbbell Lateral Raises" },
+          "sets": "4 × 12-15",
+          "restSeconds": 60
+        },
+        {
+          "name": { "es": "Extensión de tríceps tras nuca con mancuerna", "en": "Overhead Dumbbell Tricep Extension" },
+          "sets": "3 × 12",
+          "restSeconds": 60
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_scan_reticle">
+    <target
+        android:name="laser_group"
+        android:animation="@animator/scan_laser_sweep" />
+    <target
+        android:name="reticle_group"
+        android:animation="@animator/scan_reticle_pulse" />
+</animated-vector>

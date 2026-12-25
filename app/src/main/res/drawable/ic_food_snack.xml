@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Minimalist snack / nut & seed icon (2dp stroke) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,3.5C15.8,5.6 18,9.2 18,13C18,17.2 15.3,20.5 12,20.5C8.7,20.5 6,17.2 6,13C6,9.2 8.2,5.6 12,3.5Z"
+        android:strokeWidth="2"
+        android:strokeColor="@color/text_primary"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M10,10.5C10.8,11.8 10.8,14.2 10,15.5M14,10.5C13.2,11.8 13.2,14.2 14,15.5"
+        android:strokeWidth="2"
+        android:strokeColor="@color/text_primary"
+        android:strokeLineCap="round" />
+</vector>

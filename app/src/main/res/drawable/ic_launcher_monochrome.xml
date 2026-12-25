@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Silueta monocromática para íconos temáticos de Android 13+ -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,51.5 L70,51.5 L70,56.5 L38,56.5 Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31.5,36 L33.5,36 C34.88,36 35.5,36.62 35.5,38 L35.5,70 C35.5,71.38 34.88,72 33.5,72 L31.5,72 C30.12,72 29.5,71.38 29.5,70 L29.5,38 C29.5,36.62 30.12,36 31.5,36 Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M74.5,36 L76.5,36 C77.88,36 78.5,36.62 78.5,38 L78.5,70 C78.5,71.38 77.88,72 76.5,72 L74.5,72 C73.12,72 72.5,71.38 72.5,70 L72.5,38 C72.5,36.62 73.12,36 74.5,36 Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M25.5,41.5 L26.5,41.5 C27.6,41.5 28.2,42.1 28.2,43.2 L28.2,64.8 C28.2,65.9 27.6,66.5 26.5,66.5 L25.5,66.5 C24.4,66.5 23.8,65.9 23.8,64.8 L23.8,43.2 C23.8,42.1 24.4,41.5 25.5,41.5 Z" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M81.5,41.5 L82.5,41.5 C83.6,41.5 84.2,42.1 84.2,43.2 L84.2,64.8 C84.2,65.9 83.6,66.5 82.5,66.5 L81.5,66.5 C80.4,66.5 79.8,65.9 79.8,64.8 L79.8,43.2 C79.8,42.1 80.4,41.5 81.5,41.5 Z" />
+</vector>
