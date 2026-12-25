@@ -1,0 +1,384 @@
+package com.gymcore.app.export
+
+import com.gymcore.app.data.local.MealLogEntity
+import com.gymcore.app.data.local.RoutineEntity
+import com.gymcore.app.data.local.SetLogEntity
+import com.gymcore.app.data.local.WorkoutSessionEntity
+import com.gymcore.app.data.repository.GymRepository
+import com.gymcore.app.models.AnalyticsData
+import com.gymcore.app.models.NutritionGoals
+import com.gymcore.app.models.RoutineExerciseConfig
+import com.gymcore.app.share.ShareLinkCodec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.zip.ZipFile
+import javax.xml.parsers.DocumentBuilderFactory
+
+class ReportExportManagerTest {
+
+    @JvmField
+    @Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun generatesValidMultiSheetRoutineXlsxAndPdfWithXmlSpecialChars() {
+        val routine = ShareLinkCodec.SharePayload.forRoutine(
+            "Push & Pull <Pro>",
+            "RPE 8-9 & control excéntrico",
+            listOf(
+                ShareLinkCodec.SharedExercise("Press banca & mancuernas", 4, 120),
+                ShareLinkCodec.SharedExercise("Remo con barra", 4, 90)
+            )
+        )
+
+        val xlsx = tempFolder.newFile("routine.xlsx")
+        ReportExportManager.writePayloadXlsx(xlsx, routine, null, null, false)
+        val entries = readAndValidateXlsx(xlsx, 2)
+
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Push &amp; Pull &lt;Pro&gt;"))
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Press banca &amp; mancuernas"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Remo con barra"))
+
+        val pdf = tempFolder.newFile("routine.pdf")
+        ReportExportManager.writePayloadPdf(pdf, routine, null, null, false)
+        assertValidPdf(pdf, "Press banca")
+    }
+
+    @Test
+    fun routinePdfAndXlsxReflectLatestEditedSetsRepsAndMmSsRest() {
+        val configs = listOf(
+            RoutineExerciseConfig("Press inclinado", 4, "6-8", 120),
+            RoutineExerciseConfig("Dominadas lastradas", 5, "5", 150)
+        )
+        val freshEntity = RoutineEntity().apply {
+            id = 7L
+            name = "Torso Actualizado"
+            notes = "Editado"
+            exerciseNames = RoutineExerciseConfig.toCsvNames(configs)
+            exerciseConfigsJson = RoutineExerciseConfig.toJson(configs)
+        }
+
+        val freshPayload = ShareLinkCodec.SharePayload.fromRoutineEntity(freshEntity)
+
+        val pdf = tempFolder.newFile("fresh_routine.pdf")
+        ReportExportManager.writePayloadPdf(pdf, freshPayload, null, null, false)
+        assertValidPdf(pdf, "4 series x 6-8 - 2:00")
+        assertValidPdf(pdf, "Dominadas lastradas - 5 series x 5 - 2:30")
+
+        val xlsx = tempFolder.newFile("fresh_routine.xlsx")
+        ReportExportManager.writePayloadXlsx(xlsx, freshPayload, null, null, false)
+        val entries = readAndValidateXlsx(xlsx, 2)
+        val sheet1 = entries["xl/worksheets/sheet1.xml"]!!
+        assertTrue(sheet1.contains("Torso Actualizado"))
+        assertTrue(sheet1.contains("6-8"))
+        assertTrue(sheet1.contains("2:00"))
+        assertTrue(sheet1.contains("2:30"))
+    }
+
+    @Test
+    fun generatesValidMultiSheetNutritionXlsxAndPdfWithGoals() {
+        val nutrition = ShareLinkCodec.SharePayload.forNutrition(
+            "12/12/2026", 1980.0, 162.5, 210.0, 54.0,
+            listOf(
+                ShareLinkCodec.SharedMeal("DESAYUNO", "Avena con proteína", 460.0, 35.0, 58.0, 9.5),
+                ShareLinkCodec.SharedMeal("COMIDA", "Salmón con arroz y aguacate", 690.0, 46.0, 62.0, 26.5)
+            )
+        )
+        val goals = NutritionGoals(2200.0, 170.0, 240.0, 65.0)
+
+        val xlsx = tempFolder.newFile("nutrition.xlsx")
+        ReportExportManager.writePayloadXlsx(xlsx, nutrition, goals, null, true)
+        val entries = readAndValidateXlsx(xlsx, 2)
+
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("1980"))
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("2200"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Salmón con arroz y aguacate"))
+
+        val pdf = tempFolder.newFile("nutrition.pdf")
+        ReportExportManager.writePayloadPdf(pdf, nutrition, goals, null, true)
+        assertValidPdf(pdf, "1980 kcal")
+    }
+
+    @Test
+    fun generatesValidMultiSheetAnalyticsAndPrReports() {
+        val v1 = AnalyticsData.SessionVolume().apply {
+            date = "10/12/2026"
+            volumeKg = 9200.0
+        }
+        val v2 = AnalyticsData.SessionVolume().apply {
+            date = "12/12/2026"
+            volumeKg = 10450.0
+        }
+
+        val analytics = ShareLinkCodec.SharePayload.forAnalytics(
+            "Semana", 2, 19650.0, "KG",
+            listOf(
+                ShareLinkCodec.SharedExerciseSummary(
+                    "Press de banca", 100.0, 116.7, 4, "12/12/2026"
+                )
+            )
+        )
+
+        val xlsx = tempFolder.newFile("analytics.xlsx")
+        ReportExportManager.writePayloadXlsx(xlsx, analytics, null, listOf(v1, v2), false)
+        val entries = readAndValidateXlsx(xlsx, 2)
+
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Press de banca"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("10450"))
+
+        val pdf = tempFolder.newFile("analytics.pdf")
+        ReportExportManager.writePayloadPdf(pdf, analytics, null, listOf(v1, v2), false)
+        assertValidPdf(pdf, "Press de banca")
+
+        val pr = ShareLinkCodec.SharePayload.forPr(
+            "Peso muerto", 180.0, 3, 198.0, "KG", "12/12/2026"
+        )
+        val prXlsx = tempFolder.newFile("pr.xlsx")
+        ReportExportManager.writePayloadXlsx(prXlsx, pr, null, null, false)
+        readAndValidateXlsx(prXlsx, 1)
+
+        val prPdf = tempFolder.newFile("pr.pdf")
+        ReportExportManager.writePayloadPdf(prPdf, pr, null, null, false)
+        assertValidPdf(prPdf, "Peso muerto")
+    }
+
+    @Test
+    fun generatesCompleteAccountExcelAndPdfReports() {
+        val routine = RoutineEntity().apply {
+            uuid = "r-uuid"
+            name = "Push/Pull Fuerza"
+            category = "Fuerza"
+            exerciseNames = "Press banca, Dominadas"
+            scheduledOrCreatedAt = 1_735_000_000_000L
+        }
+
+        val session = WorkoutSessionEntity().apply {
+            uuid = "s-uuid"
+            routineUuid = routine.uuid
+            sessionName = "Push/Pull Fuerza"
+            category = "Fuerza"
+            startTimestamp = 1_735_000_000_000L
+            isFinished = true
+        }
+
+        val set = SetLogEntity().apply {
+            uuid = "set-uuid"
+            sessionUuid = session.uuid
+            exerciseName = "Press banca"
+            setNumber = 1
+            weightKg = 100.0
+            reps = 5
+            isCompleted = true
+        }
+
+        val meal = MealLogEntity().apply {
+            uuid = "m-uuid"
+            dateEpochMillis = 1_735_000_000_000L
+            mealType = "COMIDA"
+            foodName = "Enchiladas rojas de pollo"
+            calories = 510.0
+            proteinGrams = 32.0
+            carbsGrams = 46.0
+            fatGrams = 21.5
+            mealTag = "HIGH_PROTEIN"
+        }
+
+        val snapshot = GymRepository.BackupSnapshot(
+            listOf(routine),
+            listOf(session),
+            listOf(set),
+            listOf(meal)
+        )
+
+        val xlsx = tempFolder.newFile("account_report.xlsx")
+        ReportExportManager.writeAccountReportXlsx(xlsx, snapshot, false)
+        val entries = readAndValidateXlsx(xlsx, 3)
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Push/Pull Fuerza"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Press banca"))
+        assertTrue(entries["xl/worksheets/sheet3.xml"]!!.contains("Enchiladas rojas de pollo"))
+
+        val pdf = tempFolder.newFile("account_report.pdf")
+        ReportExportManager.writeAccountReportPdf(pdf, snapshot, false)
+        assertValidPdf(pdf, "Push/Pull Fuerza")
+        assertValidPdf(pdf, "1. Press banca")
+        assertValidPdf(pdf, "Serie 1 | Efectiva | 100.0 kg | 5 reps | 500.0 kg")
+        assertValidPdf(pdf, "2. Dominadas")
+        assertValidPdf(pdf, "Enchiladas rojas de pollo")
+    }
+
+    @Test
+    fun accountPdfPaginatesCleanlyForLargeMultiExerciseReports() {
+        val routineConfigs = (1..20).map { idx ->
+            RoutineExerciseConfig("Ejercicio Largo Numero $idx", 4, "8-12", 90)
+        }
+        val routine = RoutineEntity().apply {
+            uuid = "r-large"
+            name = "Rutina Completa"
+            category = "Hipertrofia"
+            exerciseNames = RoutineExerciseConfig.toCsvNames(routineConfigs)
+            exerciseConfigsJson = RoutineExerciseConfig.toJson(routineConfigs)
+        }
+        val session = WorkoutSessionEntity().apply {
+            uuid = "s-large"
+            routineUuid = routine.uuid
+            sessionName = "Sesion Completa"
+            startTimestamp = 1_735_000_000_000L
+            durationSeconds = 3600L
+            isFinished = true
+        }
+        val sets = (1..25).map { idx ->
+            SetLogEntity().apply {
+                uuid = "set-$idx"
+                sessionUuid = session.uuid
+                exerciseName = "Ejercicio Sesion $idx"
+                setNumber = 1
+                weightKg = 50.0 + idx
+                reps = 10
+                isCompleted = true
+            }
+        }
+        val snapshot = GymRepository.BackupSnapshot(listOf(routine), listOf(session), sets)
+        val pdf = tempFolder.newFile("large_account_report.pdf")
+        ReportExportManager.writeAccountReportPdf(pdf, snapshot, false)
+        assertValidPdf(pdf, "Ejercicio Largo Numero 1")
+        assertValidPdf(pdf, "Ejercicio Sesion 25")
+        val text = String(Files.readAllBytes(pdf.toPath()), StandardCharsets.ISO_8859_1)
+        assertTrue("Expected multi-page PDF (/Count >= 2)", Regex("/Count [2-9]\\d*").containsMatchIn(text))
+    }
+
+    @Test
+    fun preservesExecutionOrderOfExercisesWithoutAlphabeticalSorting() {
+        val s1 = SetLogEntity().apply {
+            id = 1L
+            sessionUuid = "sess-order"
+            exerciseName = "Remo en máquina"
+            setNumber = 1
+            weightKg = 60.0
+            reps = 10
+            isCompleted = true
+        }
+        val s2 = SetLogEntity().apply {
+            id = 2L
+            sessionUuid = "sess-order"
+            exerciseName = "Press de banca"
+            setNumber = 1
+            weightKg = 80.0
+            reps = 8
+            isCompleted = true
+        }
+        val s3 = SetLogEntity().apply {
+            id = 3L
+            sessionUuid = "sess-order"
+            exerciseName = "Curl de bíceps"
+            setNumber = 1
+            weightKg = 15.0
+            reps = 12
+            isCompleted = true
+        }
+        val s4 = SetLogEntity().apply {
+            id = 4L
+            sessionUuid = "sess-order"
+            exerciseName = "Remo en máquina"
+            setNumber = 2
+            weightKg = 65.0
+            reps = 8
+            isCompleted = true
+        }
+
+        val expectedOrder = listOf(
+            "Remo en máquina",
+            "Press de banca",
+            "Curl de bíceps"
+        )
+        val actualOrder = ReportExportManager.groupExerciseNamesInExecutionOrder(
+            listOf(s1, s2, s3, s4)
+        )
+        assertEquals(expectedOrder, actualOrder)
+
+        // Verify analytics PDF preserves the exact non-alphabetical order passed in.
+        val analytics = ShareLinkCodec.SharePayload.forAnalytics(
+            "Sesión", 1, 1500.0, "KG",
+            listOf(
+                ShareLinkCodec.SharedExerciseSummary("Remo en máquina", 65.0, 82.3, 2, "24/12/2026"),
+                ShareLinkCodec.SharedExerciseSummary("Press de banca", 80.0, 101.3, 1, "24/12/2026"),
+                ShareLinkCodec.SharedExerciseSummary("Curl de bíceps", 15.0, 21.0, 1, "24/12/2026")
+            )
+        )
+        val pdf = tempFolder.newFile("ordered_analytics.pdf")
+        ReportExportManager.writePayloadPdf(pdf, analytics, null, null, false)
+        val pdfText = String(Files.readAllBytes(pdf.toPath()), StandardCharsets.ISO_8859_1)
+        val idxRemo = pdfText.indexOf("Remo en")
+        val idxPress = pdfText.indexOf("Press de banca")
+        val idxCurl = pdfText.indexOf("Curl de")
+        assertTrue("Expected Remo before Press in PDF", idxRemo > 0 && idxPress > idxRemo)
+        assertTrue("Expected Press before Curl in PDF", idxCurl > idxPress)
+    }
+
+    companion object {
+        private fun readAndValidateXlsx(xlsxFile: File, expectedSheets: Int): Map<String, String> {
+            assertTrue("XLSX file missing", xlsxFile.exists())
+            assertTrue("XLSX file empty", xlsxFile.length() > 500)
+
+            val contents = HashMap<String, String>()
+            val dbf = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+            }
+
+            ZipFile(xlsxFile).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    zip.getInputStream(entry).use { input ->
+                        val bytes = readAllBytes(input)
+                        val xml = String(bytes, StandardCharsets.UTF_8)
+                        contents[entry.name] = xml
+                        // Parse every XML entry to guarantee strict well-formedness for Excel / Sheets
+                        dbf.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+                    }
+                }
+            }
+
+            assertNotNull(contents["[Content_Types].xml"])
+            assertNotNull(contents["_rels/.rels"])
+            assertNotNull(contents["xl/workbook.xml"])
+            assertNotNull(contents["xl/_rels/workbook.xml.rels"])
+            assertNotNull(contents["xl/styles.xml"])
+            for (i in 1..expectedSheets) {
+                assertNotNull("Missing sheet $i", contents["xl/worksheets/sheet$i.xml"])
+            }
+            assertEquals(5 + expectedSheets, contents.size)
+            return contents
+        }
+
+        private fun assertValidPdf(pdfFile: File, expectedContentSnippet: String) {
+            assertTrue("PDF file missing", pdfFile.exists())
+            val bytes = Files.readAllBytes(pdfFile.toPath())
+            assertTrue("PDF too small", bytes.size > 200)
+            val text = String(bytes, StandardCharsets.ISO_8859_1)
+            assertTrue("Missing %PDF- header", text.startsWith("%PDF-"))
+            assertTrue("Missing /Type /Page", text.contains("/Type /Page"))
+            assertTrue("Missing expected snippet: $expectedContentSnippet", text.contains(expectedContentSnippet))
+            assertTrue("Missing %%EOF trailer", text.trim().endsWith("%%EOF"))
+        }
+
+        private fun readAllBytes(input: InputStream): ByteArray {
+            val baos = ByteArrayOutputStream()
+            val buf = ByteArray(4096)
+            var n: Int
+            while (input.read(buf).also { n = it } != -1) {
+                baos.write(buf, 0, n)
+            }
+            return baos.toByteArray()
+        }
+    }
+}

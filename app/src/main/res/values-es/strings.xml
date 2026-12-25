@@ -384,7 +384,7 @@
     <string name="share_subtitle_nutrition">%1$s · %2$d kcal · %3$d comidas</string>
     <string name="share_subtitle_analytics">Periodo %1$s · %2$d sesiones · %3$d ejercicios</string>
     <string name="share_import_dialog_title">Importar desde enlace</string>
-    <string name="share_import_dialog_hint">Pega aquí un enlace de Gym Core (https://gymcore.app/s?d=… o gymcore://share?d=…)</string>
+    <string name="share_import_dialog_hint">Enlace</string>
     <string name="share_import_dialog_cta">Previsualizar</string>
     <string name="share_import_invalid_link">El enlace no es válido o está incompleto.</string>
     <string name="share_preview_save_cta">Guardar en mi cuenta</string>
@@ -521,10 +521,18 @@
     <string name="workout_live_edit_remove_logged_title">Quitar ejercicio con series</string>
     <string name="workout_live_edit_remove_logged_msg">"%1$s" ya tiene %2$d serie(s) registrada(s) en este entrenamiento. ¿Seguro que quieres quitarlo?</string>
     <string name="workout_live_edit_saved_toast">Cambios aplicados sin perder tus series</string>
-    <string name="workout_rest_picker_title">Tiempo de descanso</string>
-    <string name="workout_rest_picker_minutes">Min</string>
-    <string name="workout_rest_picker_seconds">Seg</string>
+    <string name="workout_rest_picker_title">Temporizador</string>
+    <string name="workout_rest_picker_minutes">Minutos</string>
+    <string name="workout_rest_picker_seconds">Segundos</string>
     <string name="workout_rest_picker_cd">Elegir descanso en minutos y segundos</string>
+    <string name="timer_tab_timer">Temporizador</string>
+    <string name="timer_tab_stopwatch">Cronómetro</string>
+    <string name="stopwatch_start">Iniciar</string>
+    <string name="stopwatch_pause">Pausar</string>
+    <string name="stopwatch_resume">Reanudar</string>
+    <string name="stopwatch_lap">Vuelta</string>
+    <string name="stopwatch_reset">Reiniciar</string>
+    <string name="stopwatch_lap_label">Vuelta %1$d</string>
     <string name="minibar_paused_label">Pausado</string>
     <string name="minibar_pause">Pausar</string>
     <string name="minibar_resume">Continuar</string>
@@ -540,9 +548,9 @@
     <string name="summary_title_3m">Resumen de últimos 3 meses</string>
     <string name="summary_title_1y">Resumen del último año</string>
     <string name="summary_title_all">Resumen histórico</string>
-    <string name="summary_volume_30d">Volumen 30d</string>
-    <string name="summary_volume_3m">Volumen 3m</string>
-    <string name="summary_volume_1y">Volumen 1a</string>
+    <string name="summary_volume_30d">Volumen 30 días</string>
+    <string name="summary_volume_3m">Volumen 3 meses</string>
+    <string name="summary_volume_1y">Volumen 1 año</string>
     <string name="summary_volume_all">Volumen total</string>
     <string name="summary_missing_compact_30d">Faltan datos en %1$d variables para comparar este mes.</string>
     <string name="summary_missing_compact_3m">Faltan datos en %1$d variables para comparar este trimestre.</string>
@@ -567,7 +575,8 @@
     <string name="weekly_summary_detail_missing_title">Datos faltantes</string>
     <string name="weekly_summary_detail_no_comparisons">Aún no hay suficientes pares de semanas para comparar tendencias.</string>
     <string name="weekly_summary_detail_all_complete">Todas las variables clave tienen datos registrados esta semana.</string>
-    <string name="weekly_summary_sessions">%1$d entrenamiento(s) completado(s)</string>
+    <string name="weekly_summary_sessions">%1$d entrenamientos</string>
+    <string name="weekly_summary_sessions_one">1 entrenamiento</string>
     <string name="weekly_summary_no_sessions">Sin entrenamientos completados en los últimos 7 días.</string>
     <string name="weekly_summary_weight_ma7">Peso: %1$s · Prom. 7d: %2$s</string>
     <string name="weekly_summary_no_weight">Sin pesajes registrados todavía.</string>
@@ -592,10 +601,13 @@
     <string name="body_measurements_range_3m">3M</string>
     <string name="body_measurements_range_1y">1A</string>
     <string name="body_measurements_range_all">Todo</string>
+    <string name="period_unit_days">Días</string>
+    <string name="period_unit_months">Meses</string>
+    <string name="period_unit_year">Año</string>
     <string name="body_measurements_legend_daily">Registro diario (%1$s)</string>
     <string name="body_measurements_legend_ma7">Promedio móvil 7 días (%1$s)</string>
     <string name="body_measurements_kpi_weight">Peso actual</string>
-    <string name="body_measurements_kpi_ma7">Prom. móvil 7d</string>
+    <string name="body_measurements_kpi_ma7">Prom. 7 días</string>
     <string name="body_measurements_kpi_waist">Cintura</string>
     <string name="body_measurements_kpi_body_fat">% Grasa</string>
     <string name="body_measurements_field_weight">Peso (%1$s)</string>
@@ -605,7 +617,7 @@
     <string name="body_measurements_field_arm">Brazo (%1$s)</string>
     <string name="body_measurements_field_thigh">Muslo (%1$s)</string>
     <string name="body_measurements_field_body_fat">% de grasa (opcional)</string>
-    <string name="body_measurements_field_notes">Notas (ej. en ayunas, post-entreno)</string>
+    <string name="body_measurements_field_notes">Notas</string>
     <string name="body_measurements_error_empty">Ingresa al menos una medida válida.</string>
     <string name="body_measurements_error_body_fat">El % de grasa debe estar entre 1 % y 75 %.</string>
     <string name="body_measurements_error_positive">Las medidas ingresadas deben ser números mayores a 0.</string>
@@ -651,9 +663,9 @@
     <string name="muscle_empty_go_workout">Ir a entrenar</string>
     <string name="muscle_empty_show_all">Ver todo</string>
     <string name="weekly_metric_current_weight">Peso actual</string>
-    <string name="weekly_metric_avg_7d">Prom. 7d</string>
+    <string name="weekly_metric_avg_7d">Prom. 7 días</string>
     <string name="weekly_metric_waist">Cintura</string>
-    <string name="weekly_metric_volume_7d">Volumen 7d</string>
+    <string name="weekly_metric_volume_7d">Volumen 7 días</string>
     <string name="weekly_metric_calories_day">Calorías / día</string>
     <string name="weekly_metric_protein_day">Proteína / día</string>
     <string name="muscle_tier_primary">Primario</string>
@@ -705,7 +717,7 @@
     <string name="cd_open_quick_guide">Abrir guía rápida</string>
     <string name="workout_quick_guide_btn">Guía</string>
     <string name="workout_hero_empty_stat">Listo para registrar tu primera sesión</string>
-    <string name="workout_hero_stat_format">Última: %1$s · %2$s · %3$d en 7d</string>
+    <string name="workout_hero_stat_format">Última: %1$s · %2$s · %3$d en 7 días</string>
     <string name="routine_exercises_more_suffix">+%1$d más</string>
     <string name="quick_guide_title">Guía rápida de Gym Core</string>
     <string name="quick_guide_skip">Omitir</string>
@@ -788,7 +800,7 @@
     <string name="muscle_radar_prev_period">Periodo anterior</string>
     <string name="muscle_radar_curr_period">Periodo actual</string>
     <!-- Medidas bilaterales, perfil antropométrico y % de grasa Navy SEAL / Clásica -->
-    <string name="anthro_profile_title">Perfil antropométrico (para cálculo automático de % grasa)</string>
+    <string name="anthro_profile_title">Perfil</string>
     <string name="anthro_gender_male">Masculino</string>
     <string name="anthro_gender_female">Femenino</string>
     <string name="anthro_height_cm">Estatura (cm)</string>

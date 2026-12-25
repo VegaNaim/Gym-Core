@@ -433,13 +433,14 @@ public class WorkoutActivity extends AppCompatActivity {
                 UiHelper.vibrateClick(WorkoutActivity.this);
                 String currentRest = proxyRestTimer.getText() == null ? "1:30" : proxyRestTimer.getText().toString();
                 int curSec = WorkoutTimerController.parseRestToSeconds(currentRest, 90);
-                WorkoutDialogsHelper.showRestDurationPickerDialog(WorkoutActivity.this, curSec, pickedSec -> {
-                    timerController.setRestTimerManually(pickedSec * 1000L);
-                    publishUiState();
-                    UiHelper.showToast(WorkoutActivity.this, getString(
-                            R.string.workout_rest_updated_toast,
-                            WorkoutTimerController.formatRestSecondsMmSs(pickedSec)));
-                });
+                WorkoutDialogsHelper.showRestDurationPickerDialog(
+                        WorkoutActivity.this, curSec, timerController, false, pickedSec -> {
+                            timerController.setRestTimerManually(pickedSec * 1000L);
+                            publishUiState();
+                            UiHelper.showToast(WorkoutActivity.this, getString(
+                                    R.string.workout_rest_updated_toast,
+                                    WorkoutTimerController.formatRestSecondsMmSs(pickedSec)));
+                        });
             }
 
             @Override
@@ -487,13 +488,14 @@ public class WorkoutActivity extends AppCompatActivity {
                 UiHelper.vibrateClick(WorkoutActivity.this);
                 String currentRest = proxyRestTimer.getText() == null ? "1:30" : proxyRestTimer.getText().toString();
                 int curSec = WorkoutTimerController.parseRestToSeconds(currentRest, 90);
-                WorkoutDialogsHelper.showRestDurationPickerDialog(WorkoutActivity.this, curSec, pickedSec -> {
-                    timerController.startRestTimer(pickedSec * 1000L, null);
-                    publishUiState();
-                    UiHelper.showToast(WorkoutActivity.this, getString(
-                            R.string.workout_rest_updated_toast,
-                            WorkoutTimerController.formatRestSecondsMmSs(pickedSec)));
-                });
+                WorkoutDialogsHelper.showRestDurationPickerDialog(
+                        WorkoutActivity.this, curSec, timerController, false, pickedSec -> {
+                            timerController.startRestTimer(pickedSec * 1000L, null);
+                            publishUiState();
+                            UiHelper.showToast(WorkoutActivity.this, getString(
+                                    R.string.workout_rest_updated_toast,
+                                    WorkoutTimerController.formatRestSecondsMmSs(pickedSec)));
+                        });
             }
 
             @Override
@@ -502,6 +504,37 @@ public class WorkoutActivity extends AppCompatActivity {
                 timerController.stopRestTimer();
                 proxyBottomRestGroup.setVisibility(View.GONE);
                 proxyBottomStartRest.setVisibility(View.VISIBLE);
+                publishUiState();
+            }
+
+            @Override
+            public void onOpenStopwatch() {
+                UiHelper.vibrateClick(WorkoutActivity.this);
+                String currentRest = proxyRestTimer.getText() == null ? "1:30" : proxyRestTimer.getText().toString();
+                int curSec = WorkoutTimerController.parseRestToSeconds(currentRest, 90);
+                WorkoutDialogsHelper.showRestDurationPickerDialog(
+                        WorkoutActivity.this, curSec, timerController, true, pickedSec -> {
+                            timerController.startRestTimer(pickedSec * 1000L, null);
+                            publishUiState();
+                        });
+            }
+
+            @Override
+            public void onToggleStopwatchPause() {
+                UiHelper.vibrateClick(WorkoutActivity.this);
+                RestTimerService.StopwatchState st = timerController.getStopwatchState();
+                if (st.running) {
+                    timerController.pauseStopwatch();
+                } else {
+                    timerController.resumeStopwatch();
+                }
+                publishUiState();
+            }
+
+            @Override
+            public void onResetStopwatch() {
+                UiHelper.vibrateClick(WorkoutActivity.this);
+                timerController.resetStopwatch();
                 publishUiState();
             }
 
@@ -730,6 +763,11 @@ public class WorkoutActivity extends AppCompatActivity {
                     rowUis));
         }
 
+        RestTimerService.StopwatchState swState = timerController != null
+                ? timerController.getStopwatchState()
+                : new RestTimerService.StopwatchState(0L, false, false, 0L, 0L, java.util.Collections.emptyList());
+        String swFormatted = WorkoutTimerController.formatStopwatchCentiseconds(swState.elapsedMs);
+
         uiStateLiveData.setValue(new ActiveWorkoutUiState(
                 sessionTitle,
                 buildSessionMetaText(),
@@ -745,7 +783,12 @@ public class WorkoutActivity extends AppCompatActivity {
                         restRunning,
                         bottomRestActive,
                         bottomRestText),
-                blockUis));
+                blockUis,
+                new com.gymcore.app.ui.workout.StopwatchUiState(
+                        swState.isActive(),
+                        swState.running,
+                        swState.paused,
+                        swFormatted)));
     }
 
     private String buildSessionMetaText() {
@@ -1843,11 +1886,37 @@ public class WorkoutActivity extends AppCompatActivity {
         }
     }
 
+    private final Runnable stopwatchUiTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (timerController == null || !timerController.getStopwatchState().running) {
+                return;
+            }
+            if (isSessionReady) {
+                publishUiState();
+            }
+            uiHandler.postDelayed(this, 60L);
+        }
+    };
+
+    private final RestTimerService.StopwatchListener stopwatchUiListener = state -> {
+        if (state.running) {
+            uiHandler.removeCallbacks(stopwatchUiTickRunnable);
+            uiHandler.post(stopwatchUiTickRunnable);
+        } else {
+            uiHandler.removeCallbacks(stopwatchUiTickRunnable);
+        }
+        if (isSessionReady) {
+            publishUiState();
+        }
+    };
+
     @Override
     protected void onStart() {
         super.onStart();
         RestTimerService.addWorkoutDraftListener(workoutNotificationListener);
         if (timerController != null) {
+            timerController.addStopwatchListener(stopwatchUiListener);
             timerController.bindRestService();
         }
     }
@@ -1855,8 +1924,10 @@ public class WorkoutActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         saveDraftNow(true);
+        uiHandler.removeCallbacks(stopwatchUiTickRunnable);
         RestTimerService.removeWorkoutDraftListener(workoutNotificationListener);
         if (timerController != null) {
+            timerController.removeStopwatchListener(stopwatchUiListener);
             timerController.unbindRestService();
         }
         super.onStop();

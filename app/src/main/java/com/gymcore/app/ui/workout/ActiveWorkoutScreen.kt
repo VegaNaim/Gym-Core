@@ -100,6 +100,14 @@ data class RestTimerUiState(
 )
 
 @Immutable
+data class StopwatchUiState(
+    val isActive: Boolean = false,
+    val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
+    val formattedTime: String = "00:00.00"
+)
+
+@Immutable
 data class ActiveSetRowUi(
     val rowKey: String,
     val setNumber: Int,
@@ -134,7 +142,8 @@ data class ActiveWorkoutUiState(
     val prBannerText: String? = null,
     val prCelebrationKey: Int = 0,
     val restTimer: RestTimerUiState = RestTimerUiState(),
-    val exercises: List<ActiveExerciseBlockUi> = emptyList()
+    val exercises: List<ActiveExerciseBlockUi> = emptyList(),
+    val stopwatch: StopwatchUiState = StopwatchUiState()
 )
 
 interface ActiveWorkoutActions {
@@ -154,6 +163,9 @@ interface ActiveWorkoutActions {
     fun onAdjustRestTimer(deltaSeconds: Int)
     fun onBottomStartOrPickRest()
     fun onBottomSkipRest()
+    fun onOpenStopwatch()
+    fun onToggleStopwatchPause()
+    fun onResetStopwatch()
     fun onRenameExercise(blockId: String)
     fun onOpenExerciseGuide(blockId: String)
     fun onMoveExerciseUp(blockId: String)
@@ -321,9 +333,13 @@ fun ActiveWorkoutScreen(
             ) {
                 WorkoutBottomQuickBar(
                     restTimer = state.restTimer,
+                    stopwatch = state.stopwatch,
                     onEditRoutine = actions::onOpenLiveRoutineEditor,
                     onStartOrPickRest = actions::onBottomStartOrPickRest,
-                    onSkipRest = actions::onBottomSkipRest
+                    onSkipRest = actions::onBottomSkipRest,
+                    onOpenStopwatch = actions::onOpenStopwatch,
+                    onToggleStopwatchPause = actions::onToggleStopwatchPause,
+                    onResetStopwatch = actions::onResetStopwatch
                 )
             }
         }
@@ -1270,13 +1286,21 @@ private fun MiniActionSquare(
 @Composable
 private fun WorkoutBottomQuickBar(
     restTimer: RestTimerUiState,
+    stopwatch: StopwatchUiState,
     onEditRoutine: () -> Unit,
     onStartOrPickRest: () -> Unit,
-    onSkipRest: () -> Unit
+    onSkipRest: () -> Unit,
+    onOpenStopwatch: () -> Unit,
+    onToggleStopwatchPause: () -> Unit,
+    onResetStopwatch: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
     val timerCd = stringResource(R.string.timer_label)
+    val stopwatchCd = stringResource(R.string.timer_tab_stopwatch)
+    val pauseLabel = stringResource(if (stopwatch.isRunning) R.string.stopwatch_pause else R.string.stopwatch_resume)
+    val resetLabel = stringResource(R.string.stopwatch_reset)
+    val bothActive = restTimer.isBottomActive && stopwatch.isActive
 
     Surface(
         color = colorScheme.surface,
@@ -1288,31 +1312,96 @@ private fun WorkoutBottomQuickBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = onEditRoutine,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = colorScheme.surfaceVariant,
-                        contentColor = colorScheme.onSurface
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.workout_edit_routine_live),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
+                if (!bothActive) {
+                    OutlinedButton(
+                        onClick = onEditRoutine,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = colorScheme.surfaceVariant,
+                            contentColor = colorScheme.onSurface
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.workout_edit_routine_live),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                // Compact Live Stopwatch Pill (vector icons, wraps tightly)
+                if (stopwatch.isActive) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, accents.nutrition.copy(alpha = 0.55f)),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 8.dp, end = 4.dp)
+                        ) {
+                            Text(
+                                text = stopwatch.formattedTime,
+                                style = GymCoreTextStyles.TabularMetric.copy(
+                                    fontSize = if (bothActive) 12.sp else 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(onClick = onOpenStopwatch)
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .semantics { contentDescription = stopwatchCd }
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onToggleStopwatchPause)
+                                    .semantics { contentDescription = pauseLabel }
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (stopwatch.isRunning) R.drawable.ic_pause_minimal
+                                        else R.drawable.ic_play_minimal
+                                    ),
+                                    contentDescription = null,
+                                    tint = accents.nutrition,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onResetStopwatch)
+                                    .semantics { contentDescription = resetLabel }
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close_minimal),
+                                    contentDescription = null,
+                                    tint = accents.textMuted,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (!restTimer.isBottomActive) {
-                    // Solo ícono vectorial de reloj (sin texto "Descanso")
                     Surface(
                         onClick = onStartOrPickRest,
                         shape = RoundedCornerShape(12.dp),
@@ -1331,7 +1420,6 @@ private fun WorkoutBottomQuickBar(
                         }
                     }
                 } else {
-                    // Cuenta regresiva activa: ic_timer + mm:ss + Saltar (sin "Descanso")
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = colorScheme.surfaceVariant,
@@ -1340,7 +1428,7 @@ private fun WorkoutBottomQuickBar(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 10.dp, end = 4.dp)
+                            modifier = Modifier.padding(start = 8.dp, end = 4.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1353,13 +1441,13 @@ private fun WorkoutBottomQuickBar(
                                     painter = painterResource(R.drawable.ic_timer),
                                     contentDescription = timerCd,
                                     tint = accents.workout,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = restTimer.bottomFormattedTime,
                                     style = GymCoreTextStyles.TabularMetric.copy(
-                                        fontSize = 14.sp,
+                                        fontSize = if (bothActive) 12.5.sp else 13.5.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = colorScheme.onSurface,
@@ -1368,12 +1456,12 @@ private fun WorkoutBottomQuickBar(
                             }
                             TextButton(
                                 onClick = onSkipRest,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.workout_bottom_rest_skip),
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = accents.workout
                                 )
@@ -1416,7 +1504,7 @@ private fun PrCelebrationOverlay(triggerKey: Int) {
 
 private val PreviewActiveWorkoutState = ActiveWorkoutUiState(
     sessionTitle = "Torso Fuerza A",
-    sessionDateTimeMeta = "Fuerza · 24 dic 2026 · 16:00",
+    sessionDateTimeMeta = "Fuerza · 24 diciembre 2026 · 16:00",
     chronometerText = "00:24:18",
     isSessionPaused = false,
     pauseResumeLabel = "Pausar",
@@ -1471,6 +1559,9 @@ private val NoOpActiveWorkoutActions = object : ActiveWorkoutActions {
     override fun onAdjustRestTimer(deltaSeconds: Int) = Unit
     override fun onBottomStartOrPickRest() = Unit
     override fun onBottomSkipRest() = Unit
+    override fun onOpenStopwatch() = Unit
+    override fun onToggleStopwatchPause() = Unit
+    override fun onResetStopwatch() = Unit
     override fun onRenameExercise(blockId: String) = Unit
     override fun onOpenExerciseGuide(blockId: String) = Unit
     override fun onMoveExerciseUp(blockId: String) = Unit

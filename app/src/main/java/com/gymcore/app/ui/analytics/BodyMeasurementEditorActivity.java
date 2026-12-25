@@ -44,6 +44,8 @@ public class BodyMeasurementEditorActivity extends AppCompatActivity {
     private long dateEpochMillis = System.currentTimeMillis();
     private Gender activeGender = Gender.MALE;
     private int currentStep = 0;
+    @Nullable
+    private BodyMeasurementEntity previousRecord;
 
     private MaterialButton btnLengthUnit;
     private MaterialButton btnDate;
@@ -123,6 +125,11 @@ public class BodyMeasurementEditorActivity extends AppCompatActivity {
                 }
             });
         }
+
+        repository.observeBodyMeasurements().observe(this, records -> {
+            previousRecord = findLatestPrevious(records, editingId);
+            refreshPreviousHints();
+        });
     }
 
     private void bindViews() {
@@ -309,16 +316,53 @@ public class BodyMeasurementEditorActivity extends AppCompatActivity {
         lblThighs.setText(getString(R.string.body_measurements_field_thigh, lenSuffix));
         lblCalves.setText(getString(R.string.body_measurements_metric_calf) + " (" + lenSuffix + ")");
 
-        String leftHint = getString(R.string.body_measurements_abbr_left) + " (" + lenSuffix + ")";
-        String rightHint = getString(R.string.body_measurements_abbr_right) + " (" + lenSuffix + ")";
-        etLeftArm.setHint(leftHint);
-        etRightArm.setHint(rightHint);
-        etLeftForearm.setHint(leftHint);
-        etRightForearm.setHint(rightHint);
-        etLeftThigh.setHint(leftHint);
-        etRightThigh.setHint(rightHint);
-        etLeftCalf.setHint(leftHint);
-        etRightCalf.setHint(rightHint);
+        refreshPreviousHints();
+    }
+
+    @Nullable
+    private static BodyMeasurementEntity findLatestPrevious(
+            @Nullable java.util.List<BodyMeasurementEntity> records,
+            long excludeId
+    ) {
+        if (records == null) return null;
+        for (BodyMeasurementEntity record : records) {
+            if (record != null && !record.isDeleted && record.id != excludeId) {
+                return record;
+            }
+        }
+        return null;
+    }
+
+    private void refreshPreviousHints() {
+        BodyMeasurementEntity prev = previousRecord;
+        etWeight.setHint(prev != null && prev.weightKg != null
+                ? formatOneDecimal(UnitConverter.fromStorageKg(prev.weightKg, weightUnit)) : "");
+        etBodyFat.setHint(prev != null && prev.bodyFatPercent != null
+                ? formatOneDecimal(prev.bodyFatPercent) : "");
+        etNeck.setHint(formatLengthHint(prev != null ? prev.neckCm : null));
+        etChest.setHint(formatLengthHint(prev != null ? prev.chestCm : null));
+        etWaist.setHint(formatLengthHint(prev != null ? prev.waistCm : null));
+        etHip.setHint(formatLengthHint(prev != null ? prev.hipCm : null));
+        Double prevLArm = prev != null ? (prev.leftArmCm != null ? prev.leftArmCm : prev.armCm) : null;
+        Double prevRArm = prev != null ? (prev.rightArmCm != null ? prev.rightArmCm : prev.armCm) : null;
+        Double prevLThigh = prev != null ? (prev.leftThighCm != null ? prev.leftThighCm : prev.thighCm) : null;
+        Double prevRThigh = prev != null ? (prev.rightThighCm != null ? prev.rightThighCm : prev.thighCm) : null;
+        etLeftArm.setHint(formatLengthHint(prevLArm));
+        etRightArm.setHint(formatLengthHint(prevRArm));
+        etLeftForearm.setHint(formatLengthHint(prev != null ? prev.leftForearmCm : null));
+        etRightForearm.setHint(formatLengthHint(prev != null ? prev.rightForearmCm : null));
+        etLeftThigh.setHint(formatLengthHint(prevLThigh));
+        etRightThigh.setHint(formatLengthHint(prevRThigh));
+        etLeftCalf.setHint(formatLengthHint(prev != null ? prev.leftCalfCm : null));
+        etRightCalf.setHint(formatLengthHint(prev != null ? prev.rightCalfCm : null));
+    }
+
+    @NonNull
+    private String formatLengthHint(@Nullable Double canonicalCm) {
+        if (canonicalCm == null || canonicalCm <= 0) {
+            return "";
+        }
+        return formatOneDecimal(UnitConverter.fromStorageCm(canonicalCm, lengthUnit));
     }
 
     private void toggleLengthUnit() {

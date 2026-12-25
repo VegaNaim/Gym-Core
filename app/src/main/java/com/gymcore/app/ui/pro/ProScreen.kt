@@ -150,6 +150,22 @@ fun ProScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = (if (state.isProUser) accents.pro else accents.textMuted).copy(alpha = 0.18f)
+                ) {
+                    Text(
+                        text = if (state.isProUser) {
+                            stringResource(R.string.pro_badge_active)
+                        } else {
+                            stringResource(R.string.pro_badge_free)
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = GymCoreTextStyles.CaptionMuted.copy(fontWeight = FontWeight.Bold),
+                        color = if (state.isProUser) accents.pro else colors.onSurfaceVariant
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -179,39 +195,27 @@ fun ProScreen(
                         }
                         Text(
                             text = primaryLabel,
-                            style = GymCoreTextStyles.CardTitle,
+                            style = GymCoreTextStyles.CardTitle.copy(
+                                fontSize = 15.5.sp,
+                                lineHeight = 20.sp
+                            ),
                             color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            softWrap = true
                         )
                         if (state.accountDisplayName.isNotBlank() && state.accountEmail.isNotBlank()) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = state.accountEmail,
-                                style = GymCoreTextStyles.CaptionMuted,
+                                style = GymCoreTextStyles.CaptionMuted.copy(
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                ),
                                 color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2,
+                                softWrap = true
                             )
                         }
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = (if (state.isProUser) accents.pro else accents.textMuted).copy(alpha = 0.18f)
-                    ) {
-                        Text(
-                            text = if (state.isProUser) {
-                                stringResource(R.string.pro_badge_active)
-                            } else {
-                                stringResource(R.string.pro_badge_free)
-                            },
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = GymCoreTextStyles.CaptionMuted.copy(fontWeight = FontWeight.Bold),
-                            color = if (state.isProUser) accents.pro else colors.onSurfaceVariant
-                        )
                     }
                 }
 

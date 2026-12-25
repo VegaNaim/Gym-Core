@@ -94,7 +94,8 @@ data class WeeklyMetricUi(
 data class AnalyticsChipUi(
     val key: String,
     val label: String,
-    val selected: Boolean
+    val selected: Boolean,
+    val secondaryLabel: String? = null
 )
 
 @Immutable
@@ -274,6 +275,8 @@ fun AnalyticsScreen(
                 MinimalSegmentedBar(
                     options = state.unifiedPeriodChips,
                     onSelect = actions::onSelectUnifiedPeriod,
+                    heightDp = 50,
+                    stackedTwoLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -647,9 +650,12 @@ private fun WeeklyMetricCell(
     Column(modifier = modifier.padding(top = 4.dp)) {
         Text(
             text = metric.label,
-            style = GymCoreTextStyles.CaptionMuted.copy(fontSize = 11.5.sp),
+            style = GymCoreTextStyles.CaptionMuted.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp
+            ),
             color = accents.textMuted,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(3.dp))
@@ -999,7 +1005,8 @@ private fun MinimalSegmentedBar(
     options: List<AnalyticsChipUi>,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    heightDp: Int = 40
+    heightDp: Int = 40,
+    stackedTwoLine: Boolean = false
 ) {
     if (options.isEmpty()) return
     val colorScheme = MaterialTheme.colorScheme
@@ -1062,16 +1069,43 @@ private fun MinimalSegmentedBar(
                                 onSelect(option.key)
                             }
                     ) {
-                        Text(
-                            text = option.label,
-                            style = GymCoreTextStyles.TabularMetric.copy(
-                                fontSize = if (heightDp >= 38) 12.5.sp else 11.5.sp,
-                                fontWeight = if (option.selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (stackedTwoLine && !option.secondaryLabel.isNullOrBlank()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    style = GymCoreTextStyles.TabularMetric.copy(
+                                        fontSize = 15.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = if (option.selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = textColor,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = option.secondaryLabel,
+                                    fontSize = 10.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = if (option.selected) FontWeight.Medium else FontWeight.Normal,
+                                    color = textColor.copy(alpha = if (option.selected) 0.92f else 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = option.label,
+                                style = GymCoreTextStyles.TabularMetric.copy(
+                                    fontSize = if (stackedTwoLine) 13.sp else if (heightDp >= 38) 12.5.sp else 11.5.sp,
+                                    fontWeight = if (option.selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1604,9 +1638,10 @@ private fun AnalyticsSessionHistoryCard(
                                 Text(
                                     text = session.name,
                                     fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = colorScheme.onSurface,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -1614,10 +1649,11 @@ private fun AnalyticsSessionHistoryCard(
                                     text = session.metaText,
                                     style = GymCoreTextStyles.CaptionMuted.copy(
                                         fontSize = 11.5.sp,
+                                        lineHeight = 15.sp,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     color = colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -2021,18 +2057,18 @@ private fun AnalyticsPillChip(
 private val PreviewAnalyticsState = AnalyticsUiState(
     unitHeaderText = "Unidad activa: KG",
     unifiedPeriodChips = listOf(
-        AnalyticsChipUi("DAYS_7", "7D", true),
-        AnalyticsChipUi("DAYS_30", "30D", false),
-        AnalyticsChipUi("MONTHS_3", "3M", false),
-        AnalyticsChipUi("YEAR_1", "1A", false),
+        AnalyticsChipUi("DAYS_7", "7", true, "Días"),
+        AnalyticsChipUi("DAYS_30", "30", false, "Días"),
+        AnalyticsChipUi("MONTHS_3", "3", false, "Meses"),
+        AnalyticsChipUi("YEAR_1", "1", false, "Año"),
         AnalyticsChipUi("ALL", "Todo", false)
     ),
-    weeklySessionsText = "4 entrenamientos completados esta semana",
+    weeklySessionsText = "4 entrenamientos",
     weeklyMetrics = listOf(
         WeeklyMetricUi("Peso actual", "74.8 kg"),
-        WeeklyMetricUi("Prom. 7d", "75.1 kg"),
+        WeeklyMetricUi("Prom. 7 días", "75.1 kg"),
         WeeklyMetricUi("Cintura", "80.5 cm"),
-        WeeklyMetricUi("Volumen 7d", "18420 kg")
+        WeeklyMetricUi("Volumen 7 días", "18420 kg")
     ),
     weeklyHighlightText = "Tu cintura bajó 1.0 cm y tu Press de banca subió 2.5 kg.",
     weeklyHighlightTone = 1,
@@ -2050,7 +2086,7 @@ private val PreviewAnalyticsState = AnalyticsUiState(
     exerciseProgressCards = listOf(
         ExerciseProgressCardUi(
             exerciseName = "Press de banca plano",
-            dateRangeText = "16 dic  →  23 dic",
+            dateRangeText = "16 diciembre  →  23 diciembre",
             badgesText = "Mayor peso   Mayor volumen",
             chartTitle = "Peso máximo y 1RM estimado (kg)",
             hasChartData = false,
@@ -2061,7 +2097,7 @@ private val PreviewAnalyticsState = AnalyticsUiState(
         )
     ),
     sessions = listOf(
-        AnalyticsSessionRowUi(1L, "Torso Fuerza A", "23 dic 2026 · 19:00 · 54m")
+        AnalyticsSessionRowUi(1L, "Torso Fuerza A", "23 diciembre 2026 · 19:00 · 54 minutos")
     ),
     lengthUnitLabel = "cm",
     hasBodyMeasurements = true,

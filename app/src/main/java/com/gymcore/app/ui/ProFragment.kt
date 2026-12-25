@@ -1,0 +1,553 @@
+package com.gymcore.app.ui
+
+import android.app.AlertDialog
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.MutableLiveData
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.ProductDetails
+import com.google.firebase.auth.FirebaseAuth
+import com.gymcore.app.BuildConfig
+import com.gymcore.app.MainActivity
+import com.gymcore.app.R
+import com.gymcore.app.billing.BillingManager
+import com.gymcore.app.billing.EntitlementsManager
+import com.gymcore.app.data.repository.FirebaseSyncManager
+import com.gymcore.app.data.repository.GymRepository
+import com.gymcore.app.export.ReportExportManager
+import com.gymcore.app.ui.pro.PrivacyPolicyBottomSheet
+import com.gymcore.app.ui.pro.ProActions
+import com.gymcore.app.ui.pro.ProComposeHost
+import com.gymcore.app.ui.pro.ProUiState
+import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore
+import com.gymcore.app.util.BackupManager
+import com.gymcore.app.util.DateTimeFormatHelper
+import com.gymcore.app.utils.LocaleHelper
+import com.gymcore.app.utils.ThemePreferences
+import com.gymcore.app.utils.UiHelper
+import java.util.concurrent.Executors
+
+class ProFragment : Fragment() {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private lateinit var billingManager: BillingManager
+    private lateinit var backupManager: BackupManager
+    private val products = HashMap<String, ProductDetails>()
+    private val uiStateLiveData = MutableLiveData<ProUiState>()
+
+    private lateinit var createBackupDocument: ActivityResultLauncher<String>
+    private lateinit var openBackupDocument: ActivityResultLauncher<Array<String>>
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        createBackupDocument = registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            if (uri != null) backupManager.exportJson(uri, this::showBackupResult)
+        }
+        openBackupDocument = registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) backupManager.importJson(uri, this::showBackupResult)
+        }
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        val context = requireContext()
+        backupManager = BackupManager(requireActivity().application)
+        billingManager = BillingManager.getInstance(context.applicationContext)
+
+        val user = FirebaseAuth.getInstance().currentUser
+        val displayName = user?.displayName ?: ""
+        val email = user?.email ?: ""
+        val signedIn = user != null
+        var initialSyncStatus = ""
+        if (signedIn) {
+            val lastSyncMs = FirebaseSyncManager
+                .getInstance(context.applicationContext, user.uid)
+                .lastSuccessfulSyncMillis
+            if (lastSyncMs > 0L) {
+                initialSyncStatus = getString(
+                    R.string.sync_status_last_synced,
+                    DateTimeFormatHelper.formatDateTime(lastSyncMs)
+                )
+            }
+        }
+
+        val initialEffectivePro = EntitlementsManager.isEffectivePro(
+            context.applicationContext,
+            billingManager.isProUser.value == true
+        )
+        val initialPlanLabel = EntitlementsManager.getActiveRemotePlanLabel(context.applicationContext)
+        uiStateLiveData.value = ProUiState(
+            isProUser = initialEffectivePro,
+            billingStatusText = resolveProStatusText(initialEffectivePro, initialPlanLabel),
+            monthlyButtonText = getString(R.string.pro_subscribe_monthly),
+            monthlyEnabled = false,
+            yearlyButtonText = getString(R.string.pro_subscribe_yearly),
+            yearlyEnabled = false,
+            accountDisplayName = displayName,
+            accountEmail = email,
+            isSignedIn = signedIn,
+            isSyncing = false,
+            syncStatusText = initialSyncStatus,
+            selectedThemeMode = ThemePreferences.getThemeMode(context).storageKey,
+            languageButtonText = getString(
+                R.string.language_button_label,
+                LocaleHelper.getDisplayLanguage(context)
+            ),
+            showDebugSection = BuildConfig.DEBUG,
+            debugProEnabled = BuildConfig.DEBUG && billingManager.isDebugProOverrideEnabled
+        )
+
+        return ProComposeHost.createComposeView(context, uiStateLiveData, buildActions())
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        billingManager.billingMessage.observe(viewLifecycleOwner) { message ->
+            if (message != null) {
+                updateState { it.copy(billingStatusText = message) }
+            }
+        }
+
+        billingManager.isProUser.observe(viewLifecycleOwner) { _ ->
+            publishEffectiveProState()
+        }
+
+        EntitlementsManager.remoteProState.observe(viewLifecycleOwner) { _ ->
+            publishEffectiveProState()
+        }
+
+        FirebaseAuth.getInstance().currentUser?.let { currentUser ->
+            FirebaseSyncManager.getInstance(requireContext().applicationContext, currentUser.uid)
+                .refreshRemoteEntitlement { _ ->
+                    if (isAdded) publishEffectiveProState()
+                }
+        }
+
+        billingManager.querySubscriptionProducts(this::renderSubscriptionProducts)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isAdded) return
+        FirebaseAuth.getInstance().currentUser?.let { currentUser ->
+            FirebaseSyncManager.getInstance(requireContext().applicationContext, currentUser.uid)
+                .refreshRemoteEntitlement { _ ->
+                    if (isAdded) publishEffectiveProState()
+                }
+        }
+    }
+
+    private fun resolveProStatusText(effectivePro: Boolean, remotePlanLabel: String?): String {
+        if (!effectivePro) return getString(R.string.pro_status_free)
+        return if (!remotePlanLabel.isNullOrBlank()) {
+            "${getString(R.string.pro_badge_active)} · $remotePlanLabel"
+        } else {
+            getString(R.string.pro_status_active)
+        }
+    }
+
+    private fun publishEffectiveProState() {
+        if (!isAdded) return
+        val appCtx = requireContext().applicationContext
+        val effectivePro = EntitlementsManager.isEffectivePro(
+            appCtx,
+            billingManager.isProUser.value == true
+        )
+        val planLabel = EntitlementsManager.getActiveRemotePlanLabel(appCtx)
+        val statusText = resolveProStatusText(effectivePro, planLabel)
+        updateState { it.copy(isProUser = effectivePro, billingStatusText = statusText) }
+    }
+
+    private fun buildActions(): ProActions = object : ProActions {
+        override fun onSubscribeMonthly() {
+            UiHelper.vibrateClick(requireContext())
+            billingManager.launchSubscriptionPurchase(requireActivity(), "gymcore_pro_monthly")
+        }
+
+        override fun onSubscribeYearly() {
+            UiHelper.vibrateClick(requireContext())
+            billingManager.launchSubscriptionPurchase(requireActivity(), "gymcore_pro_yearly")
+        }
+
+        override fun onRestorePurchases() {
+            UiHelper.vibrateClick(requireContext())
+            billingManager.restorePurchases()
+        }
+
+        override fun onSyncNow() {
+            UiHelper.vibrateClick(requireContext())
+            triggerManualSync()
+        }
+
+        override fun onSignOut() {
+            UiHelper.vibrateClick(requireContext())
+            (activity as? MainActivity)?.signOut()
+        }
+
+        override fun onSaveBackup() {
+            UiHelper.vibrateClick(requireContext())
+            val fileName = if (LocaleHelper.isEnglish(requireContext())) {
+                "GymCore-Backup.json"
+            } else {
+                "GymCore-Copia-de-Seguridad.json"
+            }
+            createBackupDocument.launch(fileName)
+        }
+
+        override fun onRestoreBackup() {
+            UiHelper.vibrateClick(requireContext())
+            openBackupDocument.launch(arrayOf("application/json", "*/*"))
+        }
+
+        override fun onDownloadReport() {
+            UiHelper.vibrateClick(requireContext())
+            showReportFormatDialog()
+        }
+
+        override fun onImportSharedLink() {
+            UiHelper.vibrateClick(requireContext())
+            (activity as? MainActivity)?.showImportLinkDialog()
+        }
+
+        override fun onSelectThemeMode(modeKey: String) {
+            if (!isAdded) return
+            val context = requireContext()
+            UiHelper.vibrateClick(context)
+            val mode = ThemePreferences.ThemeMode.fromStorageKey(modeKey)
+            ThemePreferences.setThemeMode(context, mode)
+            ThemePreferences.applySystemBars(activity, ThemePreferences.isDarkActive(context))
+            updateState { it.copy(selectedThemeMode = mode.storageKey) }
+        }
+
+        override fun onChangeLanguage() {
+            UiHelper.vibrateClick(requireContext())
+            LocaleHelper.showLanguageSelectorDialog(requireContext())
+        }
+
+        override fun onOpenPrivacyPolicy() {
+            UiHelper.vibrateClick(requireContext())
+            showPrivacyPolicyDialog()
+        }
+
+        override fun onRequestDeleteAccount() {
+            UiHelper.vibrateClick(requireContext())
+            showDeleteAccountConfirmationDialog()
+        }
+
+        override fun onToggleDebugPro(enabled: Boolean) {
+            billingManager.setDebugProOverride(enabled)
+            updateState { it.copy(debugProEnabled = enabled) }
+        }
+
+        override fun onOpenDebugNanoDiag() {
+            UiHelper.vibrateClick(requireContext())
+            GeminiNanoDiagnosticDialog.show(requireContext())
+        }
+    }
+
+    private fun triggerManualSync() {
+        val context = requireContext()
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            val msg = getString(R.string.sync_error_unauthenticated)
+            setSyncingState(false, msg)
+            UiHelper.showTopToast(context, msg)
+            return
+        }
+        setSyncingState(true, getString(R.string.pro_syncing_now))
+        val syncManager = FirebaseSyncManager.getInstance(context.applicationContext, user.uid)
+        syncManager.refreshRemoteEntitlement { _ ->
+            if (!isAdded) return@refreshRemoteEntitlement
+            publishEffectiveProState()
+            syncManager.syncAll { error ->
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    val safeContext = requireContext()
+                    if (error != null) {
+                        Log.e("GymCoreSync", "Manual sync failed", error)
+                        val errorMsg = mapSyncErrorMessage(error)
+                        setSyncingState(false, errorMsg)
+                        UiHelper.showTopToast(safeContext, errorMsg)
+                    } else {
+                        val lastSyncMs = syncManager.lastSuccessfulSyncMillis
+                        val syncedStatus = getString(
+                            R.string.sync_status_last_synced,
+                            DateTimeFormatHelper.formatDateTime(
+                                if (lastSyncMs > 0L) lastSyncMs else System.currentTimeMillis()
+                            )
+                        )
+                        setSyncingState(false, syncedStatus)
+                        UiHelper.vibrateSuccess(safeContext)
+                        UiHelper.showTopToast(safeContext, getString(R.string.pro_sync_done_toast))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mapSyncErrorMessage(error: Throwable): String =
+        when (FirebaseSyncManager.classifyError(error)) {
+            FirebaseSyncManager.SyncErrorReason.OFFLINE -> getString(R.string.sync_error_offline)
+            FirebaseSyncManager.SyncErrorReason.TIMEOUT -> getString(R.string.sync_error_timeout)
+            FirebaseSyncManager.SyncErrorReason.PERMISSION_DENIED ->
+                getString(R.string.sync_error_permission_denied)
+            FirebaseSyncManager.SyncErrorReason.UNAUTHENTICATED ->
+                getString(R.string.sync_error_unauthenticated)
+            FirebaseSyncManager.SyncErrorReason.PRO_REQUIRED ->
+                getString(R.string.sync_error_pro_required)
+            FirebaseSyncManager.SyncErrorReason.PAUSED,
+            FirebaseSyncManager.SyncErrorReason.UNKNOWN -> getString(R.string.sync_error_toast)
+        }
+
+    private fun setSyncingState(syncing: Boolean, syncStatusText: String?) {
+        updateState { current ->
+            current.copy(
+                isSyncing = syncing,
+                syncStatusText = syncStatusText ?: current.syncStatusText
+            )
+        }
+    }
+
+    private fun showPrivacyPolicyDialog() {
+        if (!isAdded) return
+        PrivacyPolicyBottomSheet.newInstance()
+            .show(childFragmentManager, "privacy_policy_sheet")
+    }
+
+    private fun showDeleteAccountConfirmationDialog() {
+        val context = requireContext()
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            AlertDialog.Builder(context)
+                .setTitle(R.string.pro_delete_account_btn)
+                .setMessage(R.string.pro_delete_account_guest_msg)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.common_delete) { _, _ -> clearLocalAccountDataAndExit() }
+                .show()
+            return
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pro_delete_account_btn)
+            .setMessage(R.string.pro_delete_account_confirm_msg)
+            .setNegativeButton(R.string.common_cancel, null)
+            .setPositiveButton(R.string.common_delete) { _, _ ->
+                val syncManager = FirebaseSyncManager.getInstance(
+                    context.applicationContext, user.uid
+                )
+                syncManager.deleteAllUserCloudData {
+                    if (!isAdded) return@deleteAllUserCloudData
+                    user.delete().addOnCompleteListener { task ->
+                        if (!isAdded) return@addOnCompleteListener
+                        if (task.isSuccessful) {
+                            UiHelper.vibrateSuccess(requireContext())
+                            UiHelper.showToast(
+                                requireContext(),
+                                getString(R.string.pro_delete_account_done_toast)
+                            )
+                            promptOptionalLocalCleanupAndSignOut()
+                        } else {
+                            UiHelper.showToast(
+                                requireContext(),
+                                getString(R.string.pro_delete_account_reauth_toast)
+                            )
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun promptOptionalLocalCleanupAndSignOut() {
+        if (!isAdded) return
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.pro_delete_local_title)
+            .setMessage(R.string.pro_delete_local_msg)
+            .setPositiveButton(R.string.pro_delete_local_yes) { _, _ -> clearLocalAccountDataAndExit() }
+            .setNegativeButton(R.string.pro_delete_local_no) { _, _ ->
+                (activity as? MainActivity)?.signOut()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun clearLocalAccountDataAndExit() {
+        ActiveWorkoutDraftStore.clear(requireContext().applicationContext)
+        (activity as? MainActivity)?.signOut()
+    }
+
+    private fun showReportFormatDialog() {
+        val context = requireContext()
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pro_report_dialog_title)
+            .setItems(
+                arrayOf(
+                    getString(R.string.pro_report_option_excel),
+                    getString(R.string.pro_report_option_pdf)
+                )
+            ) { _, which ->
+                if (which == 1) {
+                    showPdfThemeChooserAndExport()
+                } else {
+                    exportCompleteReport(isPdf = false, isDarkPdf = false)
+                }
+            }
+            .setNegativeButton(R.string.common_cancel, null)
+            .show()
+    }
+
+    private fun showPdfThemeChooserAndExport() {
+        val context = requireContext()
+        AlertDialog.Builder(context)
+            .setTitle(R.string.report_theme_dialog_title)
+            .setItems(
+                arrayOf(
+                    getString(R.string.report_theme_option_light),
+                    getString(R.string.report_theme_option_dark)
+                )
+            ) { _, which ->
+                exportCompleteReport(isPdf = true, isDarkPdf = which == 1)
+            }
+            .setNegativeButton(R.string.common_cancel, null)
+            .show()
+    }
+
+    private fun exportCompleteReport(isPdf: Boolean, isDarkPdf: Boolean) {
+        val appContext = requireContext().applicationContext
+        val english = LocaleHelper.isEnglish(appContext)
+        UiHelper.showToast(requireContext(), getString(R.string.share_generating_file))
+
+        REPORT_EXECUTOR.execute {
+            try {
+                val repository = GymRepository(requireActivity().application)
+                val snapshot = repository.backupSnapshot
+                val reportFile = if (isPdf) {
+                    ReportExportManager.exportAccountReportToPdf(appContext, snapshot, english, isDarkPdf)
+                } else {
+                    ReportExportManager.exportAccountReportToXlsx(appContext, snapshot, english)
+                }
+                val mime = if (isPdf) ReportExportManager.MIME_PDF else ReportExportManager.MIME_XLSX
+                val savedName = ReportExportManager.saveFileToDownloads(appContext, reportFile, mime)
+
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    UiHelper.vibrateSuccess(requireContext())
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.pro_report_ready_title)
+                        .setMessage(getString(R.string.share_saved_downloads_toast, savedName))
+                        .setPositiveButton(R.string.cd_share) { _, _ ->
+                            ReportExportManager.shareExportedFile(
+                                requireContext(),
+                                reportFile,
+                                mime,
+                                getString(
+                                    if (isPdf) R.string.share_chooser_pdf else R.string.share_chooser_excel
+                                )
+                            )
+                        }
+                        .setNegativeButton(R.string.common_ok, null)
+                        .show()
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    UiHelper.showToast(requireContext(), getString(R.string.share_error_export))
+                }
+            }
+        }
+    }
+
+    private fun showBackupResult(summary: BackupManager.Summary?, error: Exception?) {
+        if (!isAdded) return
+        val context = requireContext()
+        if (error != null) {
+            AlertDialog.Builder(context)
+                .setTitle(R.string.pro_backup_error_title)
+                .setMessage(error.message ?: getString(R.string.pro_backup_error_generic))
+                .setPositiveButton(R.string.common_ok, null)
+                .show()
+            return
+        }
+        val s = summary ?: return
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pro_backup_done_title)
+            .setMessage(getString(R.string.pro_backup_done_message, s.routines, s.sessions, s.meals))
+            .setPositiveButton(R.string.common_ok, null)
+            .show()
+    }
+
+    private fun renderSubscriptionProducts(
+        billingResult: BillingResult,
+        details: List<ProductDetails>
+    ) {
+        if (!isAdded) return
+        if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+            updateState {
+                it.copy(
+                    billingStatusText = getString(R.string.pro_billing_load_error),
+                    monthlyEnabled = false,
+                    yearlyEnabled = false
+                )
+            }
+            return
+        }
+        products.clear()
+        for (product in details) {
+            products[product.productId] = product
+        }
+        val monthlyBase = getString(R.string.pro_subscribe_monthly)
+        val yearlyBase = getString(R.string.pro_subscribe_yearly)
+        val monthlyPrice = extractFormattedPrice(products["gymcore_pro_monthly"])
+        val yearlyPrice = extractFormattedPrice(products["gymcore_pro_yearly"])
+        val monthlyReady = monthlyPrice != null
+        val yearlyReady = yearlyPrice != null
+        val monthlyLabel = if (!monthlyPrice.isNullOrEmpty()) "$monthlyBase · $monthlyPrice" else monthlyBase
+        val yearlyLabel = if (!yearlyPrice.isNullOrEmpty()) "$yearlyBase · $yearlyPrice" else yearlyBase
+
+        updateState { current ->
+            current.copy(
+                billingStatusText = if (details.isEmpty()) {
+                    getString(R.string.pro_billing_not_configured)
+                } else {
+                    current.billingStatusText
+                },
+                monthlyButtonText = monthlyLabel,
+                monthlyEnabled = monthlyReady,
+                yearlyButtonText = yearlyLabel,
+                yearlyEnabled = yearlyReady
+            )
+        }
+    }
+
+    private fun extractFormattedPrice(product: ProductDetails?): String? {
+        val offers = product?.subscriptionOfferDetails
+        if (offers.isNullOrEmpty()) return null
+        val phases = offers[0].pricingPhases.pricingPhaseList
+        return if (phases.isEmpty()) "" else phases[phases.size - 1].formattedPrice
+    }
+
+    private inline fun updateState(reducer: (ProUiState) -> ProUiState) {
+        val current = uiStateLiveData.value ?: ProUiState()
+        uiStateLiveData.value = reducer(current)
+    }
+
+    companion object {
+        private val REPORT_EXECUTOR = Executors.newSingleThreadExecutor()
+    }
+}

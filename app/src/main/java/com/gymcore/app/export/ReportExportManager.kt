@@ -1,0 +1,2435 @@
+package com.gymcore.app.export
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.core.app.ShareCompat
+import androidx.core.content.FileProvider
+import com.gymcore.app.data.local.RoutineEntity
+import com.gymcore.app.data.local.SetLogEntity
+import com.gymcore.app.data.local.SetType
+import com.gymcore.app.data.local.WorkoutSessionEntity
+import com.gymcore.app.data.repository.GymRepository
+import com.gymcore.app.models.AnalyticsData
+import com.gymcore.app.models.NutritionGoals
+import com.gymcore.app.models.RoutineExerciseConfig
+import com.gymcore.app.share.ShareLinkCodec
+import com.gymcore.app.ui.WorkoutTimerController
+import com.gymcore.app.util.DateTimeFormatHelper
+import com.gymcore.app.utils.ThemePreferences
+import com.gymcore.app.utils.UnitConverter
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.LinkedHashMap
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/**
+ * Native report generator for Gym Core supporting crisp vector PDF documents ([PdfDocument])
+ * and standards-compliant multi-sheet OpenXML Excel (`.xlsx`) workbooks via [ZipOutputStream].
+ */
+object ReportExportManager {
+
+    const val MIME_PDF = "application/pdf"
+    const val MIME_XLSX =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+    private const val PAGE_WIDTH = 595  // A4 portrait width (pt)
+    private const val PAGE_HEIGHT = 842 // A4 portrait height (pt)
+    private const val MARGIN = 36f
+
+    private const val COLOR_DARK = 0xFF09090B.toInt()
+    private const val COLOR_SURFACE = 0xFFF2F2F7.toInt()
+    private const val COLOR_BORDER = 0xFFE2E2EC.toInt()
+    private const val COLOR_MUTED = 0xFF6B6B76.toInt()
+    private const val COLOR_TEXT = 0xFF09090B.toInt()
+    private const val COLOR_BLUE = 0xFF0070F3.toInt()
+    private const val COLOR_GREEN = 0xFF00B86B.toInt()
+    private const val COLOR_VIOLET = 0xFF7C2AE8.toInt()
+    private const val COLOR_AMBER = 0xFFE6A800.toInt()
+
+    // Dark neon PDF palette
+    private const val DARK_PAGE_BG = 0xFF09090B.toInt()
+    private const val DARK_CARD_BG = 0xFF121216.toInt()
+    private const val DARK_BANNER_BG = 0xFF14141A.toInt()
+    private const val DARK_BORDER = 0xFF262632.toInt()
+    private const val DARK_TEXT_PRIMARY = 0xFFFFFFFF.toInt()
+    private const val DARK_TEXT_SECONDARY = 0xFFD4D4DD.toInt()
+    private const val DARK_TEXT_MUTED = 0xFF8E8E9E.toInt()
+    private const val DARK_BLUE = 0xFF00B4FF.toInt()
+    private const val DARK_GREEN = 0xFF00F59B.toInt()
+    private const val DARK_VIOLET = 0xFFB55CFF.toInt()
+    private const val DARK_AMBER = 0xFFFFD600.toInt()
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun getExportsDir(context: Context): File {
+        val dir = File(context.cacheDir, "exports")
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IOException("Unable to create exports cache directory.")
+        }
+        return dir
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @Throws(IOException::class)
+    fun exportPayloadToPdf(
+        context: Context,
+        payload: ShareLinkCodec.SharePayload,
+        nutritionGoals: NutritionGoals?,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        english: Boolean,
+        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context)
+    ): File {
+        val dir = getExportsDir(context)
+        val file = File(dir, buildFileName(payload, "pdf"))
+        writePayloadPdf(file, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
+        return file
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun exportPayloadToXlsx(
+        context: Context,
+        payload: ShareLinkCodec.SharePayload,
+        nutritionGoals: NutritionGoals?,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        english: Boolean
+    ): File {
+        val dir = getExportsDir(context)
+        val file = File(dir, buildFileName(payload, "xlsx"))
+        writePayloadXlsx(file, payload, nutritionGoals, sessionVolumes, english)
+        return file
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun exportAccountReportToXlsx(
+        context: Context,
+        snapshot: GymRepository.BackupSnapshot,
+        english: Boolean
+    ): File {
+        val dir = getExportsDir(context)
+        val name = (if (english) "GymCore_Report_" else "GymCore_Reporte_") + todaySlug() + ".xlsx"
+        val file = File(dir, name)
+        writeAccountReportXlsx(file, snapshot, english)
+        return file
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun writeAccountReportXlsx(
+        outputFile: File,
+        snapshot: GymRepository.BackupSnapshot,
+        english: Boolean
+    ) {
+        val sheets = buildAccountReportSheets(snapshot, english)
+        writeXlsxWorkbook(outputFile, sheets)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @Throws(IOException::class)
+    fun exportAccountReportToPdf(
+        context: Context,
+        snapshot: GymRepository.BackupSnapshot,
+        english: Boolean,
+        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context)
+    ): File {
+        val dir = getExportsDir(context)
+        val name = (if (english) "GymCore_Report_" else "GymCore_Reporte_") + todaySlug() + ".pdf"
+        val file = File(dir, name)
+        writeAccountReportPdf(file, snapshot, english, isDarkTheme)
+        return file
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @Throws(IOException::class)
+    fun writeAccountReportPdf(
+        outputFile: File,
+        snapshot: GymRepository.BackupSnapshot,
+        english: Boolean,
+        isDarkTheme: Boolean = false
+    ) {
+        val sharedMeals = ArrayList<ShareLinkCodec.SharedMeal>()
+        var totalCal = 0.0
+        var totalPro = 0.0
+        var totalCarb = 0.0
+        var totalFat = 0.0
+        for (m in snapshot.meals) {
+            if (m.isDeleted) continue
+            sharedMeals.add(
+                ShareLinkCodec.SharedMeal(
+                    m.mealType, m.foodName, m.calories, m.proteinGrams, m.carbsGrams, m.fatGrams
+                )
+            )
+            totalCal += m.calories
+            totalPro += m.proteinGrams
+            totalCarb += m.carbsGrams
+            totalFat += m.fatGrams
+        }
+        val activeRoutines = snapshot.routines.count { !it.isDeleted }
+        val finishedSessions = snapshot.sessions.count { !it.isDeleted && it.isFinished }
+        var totalVolumeKg = 0.0
+        for (set in snapshot.sets) {
+            if (!set.isDeleted && set.isCompleted) {
+                totalVolumeKg += set.weightKg * set.reps
+            }
+        }
+
+        try {
+            val document = PdfDocument()
+            try {
+                val accentBlue = if (isDarkTheme) DARK_BLUE else COLOR_BLUE
+                val cur = PdfCursor(
+                    document,
+                    if (english) "Training & nutrition report" else "Reporte de entrenamiento y nutrición",
+                    "",
+                    accentBlue,
+                    english,
+                    isDarkTheme
+                )
+
+                cur.drawKpiRow(
+                    arrayOf(
+                        if (english) "Routines" else "Rutinas",
+                        if (english) "Sessions" else "Sesiones",
+                        if (english) "Logged meals" else "Comidas",
+                        if (english) "Total volume" else "Volumen total"
+                    ),
+                    arrayOf(
+                        activeRoutines.toString(),
+                        finishedSessions.toString(),
+                        sharedMeals.size.toString(),
+                        String.format(Locale.US, "%.0f kg", totalVolumeKg)
+                    ),
+                    COLOR_BLUE
+                )
+
+                cur.drawSectionTitle(if (english) "Routines" else "Rutinas")
+                val activeRoutineList = snapshot.routines.filterNot { it.isDeleted }
+                if (activeRoutineList.isEmpty()) {
+                    cur.drawMutedNotice(if (english) "No routines yet" else "Sin rutinas registradas")
+                } else {
+                    // Clean borderless columns without empty Peso column (sum = 523f)
+                    val rExCols = floatArrayOf(30f, 253f, 70f, 90f, 80f)
+                    val rExRightAlign = booleanArrayOf(false, false, true, true, true)
+                    val rExHeaders = if (english) {
+                        arrayOf("#", "Exercise", "Sets", "Reps", "Rest")
+                    } else {
+                        arrayOf("#", "Ejercicio", "Series", "Repeticiones", "Descanso")
+                    }
+                    for (r in activeRoutineList) {
+                        val catText = if (r.category.isNullOrBlank()) "" else r.category
+                        cur.drawSubSectionHeader(r.name, catText)
+                        val configs = RoutineExerciseConfig.fromEntity(r.exerciseNames, r.exerciseConfigsJson)
+                        if (configs.isEmpty()) {
+                            cur.drawMutedNotice(
+                                if (english) "No exercises configured" else "Sin ejercicios configurados"
+                            )
+                        } else {
+                            cur.drawTableHeader(rExHeaders, rExCols, COLOR_DARK, rExRightAlign)
+                            for (i in configs.indices) {
+                                val ex = configs[i]
+                                cur.drawTableRow(
+                                    arrayOf(
+                                        (i + 1).toString(),
+                                        ex.name,
+                                        ex.targetSets.toString(),
+                                        ex.targetReps,
+                                        ex.formattedRestMmSs
+                                    ),
+                                    rExCols,
+                                    false,
+                                    rExHeaders,
+                                    COLOR_DARK,
+                                    rExRightAlign
+                                )
+                            }
+                        }
+                        cur.addVerticalGap(12f)
+                    }
+                }
+
+                // Workout Sessions (individual row per set, matching "Editar entrenamiento")
+                val setsBySessionUuid = HashMap<String, MutableList<SetLogEntity>>()
+                for (set in snapshot.sets) {
+                    if (!set.isDeleted) {
+                        setsBySessionUuid.getOrPut(set.sessionUuid) { ArrayList() }.add(set)
+                    }
+                }
+                val finishedSessionList = snapshot.sessions
+                    .filter { !it.isDeleted && it.isFinished }
+                    .sortedByDescending { it.startTimestamp ?: it.updatedAt }
+
+                cur.drawSectionTitle(
+                    if (english) "Workout Sessions" else "Sesiones de Entrenamiento",
+                    minFollowingHeight = 118f
+                )
+                if (finishedSessionList.isEmpty()) {
+                    cur.drawMutedNotice(
+                        if (english) "No completed sessions yet" else "Sin sesiones completadas"
+                    )
+                } else {
+                    // Sum = 523f: Serie, Tipo, Peso, Reps, Volumen
+                    val sCols = floatArrayOf(52f, 135f, 112f, 94f, 130f)
+                    val sRightAlign = booleanArrayOf(false, false, true, true, true)
+                    val sHeaders = if (english) {
+                        arrayOf("Set", "Type", "Weight", "Reps", "Volume")
+                    } else {
+                        arrayOf("Serie", "Tipo", "Peso", "Reps", "Volumen")
+                    }
+                    for (session in finishedSessionList) {
+                        val ts = session.startTimestamp?.takeIf { it > 0L } ?: session.updatedAt
+                        val dateStr = DateTimeFormatHelper.formatDateTime(ts)
+                        val durStr = if (session.durationSeconds > 0L) {
+                            " · ${UnitConverter.formatDuration(session.durationSeconds)}"
+                        } else {
+                            ""
+                        }
+                        val sessionTitle = session.sessionName?.takeIf { it.isNotBlank() }
+                            ?: if (english) "Workout Session" else "Sesión de entrenamiento"
+                        cur.drawSubSectionHeader(sessionTitle, "$dateStr$durStr", minFollowingHeight = 98f)
+
+                        val sessionSets = setsBySessionUuid[session.uuid] ?: emptyList()
+                        val grouped = groupSetsByExerciseInExecutionOrder(sessionSets)
+                        if (grouped.isEmpty()) {
+                            cur.drawMutedNotice(if (english) "No logged sets" else "Sin series registradas")
+                        } else {
+                            for ((exName, exSets) in grouped) {
+                                val completedSets = exSets.filter { it.isCompleted }
+                                val activeList = completedSets.ifEmpty { exSets }
+                                val exVolume = activeList.sumOf { max(0.0, it.weightKg) * max(0, it.reps) }
+                                val volLabel = String.format(Locale.US, "%.1f kg", exVolume)
+
+                                // Ensure exercise header + table header + at least 2 set rows fit
+                                cur.drawExerciseHeader(exName, volLabel)
+                                cur.drawTableHeader(sHeaders, sCols, COLOR_DARK, sRightAlign)
+
+                                for (setIdx in activeList.indices) {
+                                    val set = activeList[setIdx]
+                                    val safeWeight = max(0.0, set.weightKg)
+                                    val safeReps = max(0, set.reps)
+                                    val setVol = safeWeight * safeReps
+                                    cur.drawTableRow(
+                                        arrayOf(
+                                            (setIdx + 1).toString(),
+                                            formatSetTypeLabel(set.setType, english),
+                                            String.format(Locale.US, "%.1f kg", safeWeight),
+                                            safeReps.toString(),
+                                            String.format(Locale.US, "%.1f kg", setVol)
+                                        ),
+                                        sCols,
+                                        false,
+                                        sHeaders,
+                                        COLOR_DARK,
+                                        sRightAlign
+                                    )
+                                }
+                                cur.addVerticalGap(8f)
+                            }
+                        }
+                        cur.addVerticalGap(10f)
+                    }
+                }
+
+                cur.drawSectionTitle(if (english) "Recent Meals" else "Comidas Registradas")
+                val mCols = floatArrayOf(132f, 178f, 55f, 52f, 53f, 53f)
+                val mRightAlign = booleanArrayOf(false, false, true, true, true, true)
+                val mHeaders = if (english) {
+                    arrayOf("Date", "Food", "Kcal", "Prot", "Carbs", "Fat")
+                } else {
+                    arrayOf("Fecha", "Alimento", "Kcal", "Prot", "Carbs", "Grasas")
+                }
+                val activeMeals = snapshot.meals.filterNot { it.isDeleted }
+                if (activeMeals.isEmpty()) {
+                    cur.drawMutedNotice(
+                        if (english) "No meals logged" else "Sin comidas registradas"
+                    )
+                } else {
+                    cur.drawTableHeader(mHeaders, mCols, COLOR_DARK, mRightAlign)
+                    for (m in activeMeals) {
+                        cur.drawTableRow(
+                            arrayOf(
+                                DateTimeFormatHelper.formatDateTime(m.dateEpochMillis),
+                                m.foodName,
+                                String.format(Locale.US, "%.0f", m.calories),
+                                String.format(Locale.US, "%.1f g", m.proteinGrams),
+                                String.format(Locale.US, "%.1f g", m.carbsGrams),
+                                String.format(Locale.US, "%.1f g", m.fatGrams)
+                            ),
+                            mCols,
+                            false,
+                            mHeaders,
+                            COLOR_DARK,
+                            mRightAlign
+                        )
+                    }
+                }
+
+                cur.finish()
+                val parent = outputFile.parentFile
+                if (parent != null && !parent.exists()) {
+                    parent.mkdirs()
+                }
+                FileOutputStream(outputFile).use { fos ->
+                    document.writeTo(fos)
+                }
+            } finally {
+                document.close()
+            }
+        } catch (_: RuntimeException) {
+            writePureJavaAccountPdf(outputFile, snapshot, english)
+        } catch (_: LinkageError) {
+            writePureJavaAccountPdf(outputFile, snapshot, english)
+        }
+    }
+
+    /**
+     * Groups sets by exercise name while strictly preserving the order in which
+     * exercises were first executed during the session (no alphabetical sorting).
+     */
+    @JvmStatic
+    fun groupSetsByExerciseInExecutionOrder(
+        sets: List<SetLogEntity?>
+    ): Map<String, List<SetLogEntity>> {
+        val grouped = LinkedHashMap<String, MutableList<SetLogEntity>>()
+        val canonicalKey = LinkedHashMap<String, String>()
+        for (set in sets) {
+            if (set == null || set.isDeleted || set.exerciseName == null) {
+                continue
+            }
+            val cleanName = set.exerciseName.trim()
+            if (cleanName.isEmpty()) {
+                continue
+            }
+            val lower = cleanName.lowercase(Locale.US)
+            var displayKey = canonicalKey[lower]
+            if (displayKey == null) {
+                displayKey = cleanName
+                canonicalKey[lower] = displayKey
+                grouped[displayKey] = ArrayList()
+            }
+            grouped[displayKey]!!.add(set)
+        }
+        return grouped
+    }
+
+    @JvmStatic
+    fun groupExerciseNamesInExecutionOrder(sets: List<SetLogEntity?>): List<String> =
+        ArrayList(groupSetsByExerciseInExecutionOrder(sets).keys)
+
+    private fun buildAccountReportSheets(
+        snapshot: GymRepository.BackupSnapshot,
+        en: Boolean
+    ): List<ExcelSheet> {
+        val sheets = ArrayList<ExcelSheet>()
+
+        // Sheet 1: Routines
+        val routinesSheet = ExcelSheet(
+            if (en) "Routines" else "Rutinas",
+            doubleArrayOf(28.0, 18.0, 22.0, 46.0)
+        )
+        routinesSheet.addBannerRow(
+            listOf("Gym Core · " + if (en) "Training Routines" else "Rutinas de Entrenamiento")
+        )
+        routinesSheet.addEmptyRow()
+        routinesSheet.addHeaderRow(
+            if (en) listOf("Routine", "Category", "Date & time", "Exercises")
+            else listOf("Rutina", "Categoría", "Fecha y hora", "Ejercicios")
+        )
+        var rRow = 0
+        for (r in snapshot.routines) {
+            if (r.isDeleted) continue
+            val ts = if (r.scheduledOrCreatedAt > 0) r.scheduledOrCreatedAt else r.updatedAt
+            routinesSheet.addRow(
+                listOf(
+                    ExcelCell.str(r.name),
+                    ExcelCell.str(r.category ?: ""),
+                    ExcelCell.str(if (ts > 0) DateTimeFormatHelper.formatDateTime(ts) else ""),
+                    ExcelCell.str(formatRoutineExercisesSummary(r))
+                ),
+                if (rRow % 2 == 1) 3 else 0
+            )
+            rRow++
+        }
+        sheets.add(routinesSheet)
+
+        // Sheet 2: Workout Sessions & Sets
+        val workoutsSheet = ExcelSheet(
+            if (en) "Workouts" else "Entrenamientos",
+            doubleArrayOf(22.0, 24.0, 16.0, 26.0, 10.0, 12.0, 10.0, 14.0)
+        )
+        workoutsSheet.addBannerRow(
+            listOf("Gym Core · " + if (en) "Workout History" else "Historial de Entrenamientos")
+        )
+        workoutsSheet.addEmptyRow()
+        workoutsSheet.addHeaderRow(
+            if (en) listOf("Date & time", "Session", "Category", "Exercise", "Set", "Weight (kg)", "Reps", "Volume (kg)")
+            else listOf("Fecha y hora", "Sesión", "Categoría", "Ejercicio", "Serie", "Peso (kg)", "Reps", "Volumen (kg)")
+        )
+        val sessionByUuid = HashMap<String, WorkoutSessionEntity>()
+        for (s in snapshot.sessions) {
+            if (!s.isDeleted) {
+                sessionByUuid[s.uuid] = s
+            }
+        }
+        var sRow = 0
+        for (set in snapshot.sets) {
+            if (set.isDeleted) continue
+            val session = sessionByUuid[set.sessionUuid] ?: continue
+            val startTs = session.startTimestamp
+            val ts = if (startTs != null && startTs > 0) startTs else session.updatedAt
+            workoutsSheet.addRow(
+                listOf(
+                    ExcelCell.str(DateTimeFormatHelper.formatDateTime(ts)),
+                    ExcelCell.str(session.sessionName ?: ""),
+                    ExcelCell.str(session.category ?: ""),
+                    ExcelCell.str(set.exerciseName),
+                    ExcelCell.num(set.setNumber.toDouble()),
+                    ExcelCell.num(round1(set.weightKg)),
+                    ExcelCell.num(set.reps.toDouble()),
+                    ExcelCell.num(round1(set.weightKg * set.reps))
+                ),
+                if (sRow % 2 == 1) 3 else 0
+            )
+            sRow++
+        }
+        sheets.add(workoutsSheet)
+
+        // Sheet 3: Nutrition / Meals
+        val mealsSheet = ExcelSheet(
+            if (en) "Nutrition" else "Nutricion",
+            doubleArrayOf(22.0, 16.0, 30.0, 16.0, 12.0, 12.0, 12.0, 12.0)
+        )
+        mealsSheet.addBannerRow(
+            listOf("Gym Core · " + if (en) "Meal Logs" else "Registro de Comidas")
+        )
+        mealsSheet.addEmptyRow()
+        mealsSheet.addHeaderRow(
+            if (en) listOf("Date & time", "Group", "Food", "Tag", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)")
+            else listOf("Fecha y hora", "Grupo", "Alimento", "Etiqueta", "Calorías", "Proteína (g)", "Carbs (g)", "Grasas (g)")
+        )
+        var mRow = 0
+        for (m in snapshot.meals) {
+            if (m.isDeleted) continue
+            mealsSheet.addRow(
+                listOf(
+                    ExcelCell.str(DateTimeFormatHelper.formatDateTime(m.dateEpochMillis)),
+                    ExcelCell.str(formatMealTypeLabel(m.mealType, en)),
+                    ExcelCell.str(m.foodName),
+                    ExcelCell.str(m.mealTag ?: ""),
+                    ExcelCell.num(round1(m.calories)),
+                    ExcelCell.num(round1(m.proteinGrams)),
+                    ExcelCell.num(round1(m.carbsGrams)),
+                    ExcelCell.num(round1(m.fatGrams))
+                ),
+                if (mRow % 2 == 1) 3 else 0
+            )
+            mRow++
+        }
+        sheets.add(mealsSheet)
+
+        return sheets
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @Throws(IOException::class)
+    fun writePayloadPdf(
+        outputFile: File,
+        payload: ShareLinkCodec.SharePayload,
+        nutritionGoals: NutritionGoals?,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        english: Boolean,
+        isDarkTheme: Boolean = false
+    ) {
+        try {
+            writeAndroidPdfDocument(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
+        } catch (_: RuntimeException) {
+            // Clean fallback for local JVM unit tests where android.graphics.pdf.PdfDocument is stubbed
+            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english)
+        } catch (_: LinkageError) {
+            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english)
+        }
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun writePayloadXlsx(
+        outputFile: File,
+        payload: ShareLinkCodec.SharePayload,
+        nutritionGoals: NutritionGoals?,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        english: Boolean
+    ) {
+        val sheets = buildSheetsForPayload(payload, nutritionGoals, sessionVolumes, english)
+        writeXlsxWorkbook(outputFile, sheets)
+    }
+
+    @JvmStatic
+    fun shareExportedFile(
+        context: Context,
+        file: File,
+        mimeType: String,
+        chooserTitle: String
+    ) {
+        val uri = FileProvider.getUriForFile(
+            context, "${context.packageName}.fileprovider", file
+        )
+        val intent = ShareCompat.IntentBuilder(context)
+            .setType(mimeType)
+            .setStream(uri)
+            .setChooserTitle(chooserTitle)
+            .createChooserIntent()
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(intent)
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun saveFileToDownloads(
+        context: Context,
+        sourceFile: File,
+        mimeType: String
+    ): String {
+        val displayName = sourceFile.name
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/GymCore")
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Could not create entry in Downloads.")
+            resolver.openOutputStream(uri).use { out ->
+                if (out == null) {
+                    throw IOException("Could not open Downloads output stream.")
+                }
+                FileInputStream(sourceFile).use { input ->
+                    copyStream(input, out)
+                }
+            }
+            displayName
+        } else {
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS
+            )
+            var targetDir = File(downloadsDir, "GymCore")
+            if (!targetDir.exists() && !targetDir.mkdirs()) {
+                targetDir = downloadsDir
+            }
+            val dest = File(targetDir, displayName)
+            FileInputStream(sourceFile).use { input ->
+                FileOutputStream(dest).use { out ->
+                    copyStream(input, out)
+                }
+            }
+            dest.name
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun copyStream(input: FileInputStream, out: OutputStream) {
+        val buf = ByteArray(8192)
+        var read: Int
+        while (input.read(buf).also { read = it } != -1) {
+            out.write(buf, 0, read)
+        }
+        out.flush()
+    }
+
+    @JvmStatic
+    fun buildFileName(payload: ShareLinkCodec.SharePayload, extension: String): String {
+        val base = when (payload.type) {
+            ShareLinkCodec.PayloadType.ROUTINE ->
+                "GymCore_Routine_${sanitizeFileSlug(payload.title)}"
+            ShareLinkCodec.PayloadType.PR ->
+                "GymCore_PR_${sanitizeFileSlug(payload.title)}"
+            ShareLinkCodec.PayloadType.NUTRITION ->
+                "GymCore_Nutrition_${sanitizeFileSlug(if (payload.dateLabel.isEmpty()) todaySlug() else payload.dateLabel)}"
+            ShareLinkCodec.PayloadType.ANALYTICS ->
+                "GymCore_Analytics_${sanitizeFileSlug(if (payload.periodLabel.isEmpty()) todaySlug() else payload.periodLabel)}"
+        }
+        return "$base.$extension"
+    }
+
+    private fun sanitizeFileSlug(raw: String?): String {
+        if (raw.isNullOrBlank()) {
+            return todaySlug()
+        }
+        var clean = raw.trim().replace(Regex("[^a-zA-Z0-9_-]+"), "_")
+        clean = clean.replace(Regex("^_+|_+$"), "")
+        if (clean.length > 32) {
+            clean = clean.substring(0, 32)
+        }
+        return clean.ifEmpty { todaySlug() }
+    }
+
+    private fun todaySlug(): String =
+        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+
+    private fun generatedTimestamp(english: Boolean): String =
+        SimpleDateFormat(
+            if (english) "MMMM d, yyyy · HH:mm" else "d MMMM yyyy · HH:mm",
+            if (english) Locale.US else Locale("es", "MX")
+        ).format(Date())
+
+    // =========================================================================
+    // 1. NATIVE ANDROID VECTOR PDF GENERATOR (android.graphics.pdf.PdfDocument)
+    // =========================================================================
+
+    @Throws(IOException::class)
+    private fun writeAndroidPdfDocument(
+        outputFile: File,
+        payload: ShareLinkCodec.SharePayload,
+        goals: NutritionGoals?,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        english: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val document = PdfDocument()
+        try {
+            when (payload.type) {
+                ShareLinkCodec.PayloadType.ROUTINE -> renderRoutinePdf(document, payload, english, isDarkTheme)
+                ShareLinkCodec.PayloadType.PR -> renderPrPdf(document, payload, english, isDarkTheme)
+                ShareLinkCodec.PayloadType.NUTRITION -> renderNutritionPdf(document, payload, goals, english, isDarkTheme)
+                ShareLinkCodec.PayloadType.ANALYTICS -> renderAnalyticsPdf(document, payload, sessionVolumes, english, isDarkTheme)
+            }
+            val parent = outputFile.parentFile
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs()
+            }
+            FileOutputStream(outputFile).use { fos ->
+                document.writeTo(fos)
+            }
+        } finally {
+            document.close()
+        }
+    }
+
+    private fun renderRoutinePdf(
+        doc: PdfDocument,
+        p: ShareLinkCodec.SharePayload,
+        en: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val accent = if (isDarkTheme) DARK_BLUE else COLOR_BLUE
+        val cur = PdfCursor(
+            doc,
+            if (en) "Training Routine" else "Rutina de Entrenamiento",
+            p.title,
+            accent,
+            en,
+            isDarkTheme
+        )
+
+        val totalSets = p.exercises.sumOf { it.suggestedSets }
+        cur.drawKpiRow(
+            arrayOf(
+                if (en) "Exercises" else "Ejercicios",
+                if (en) "Total sets" else "Series totales",
+                if (en) "Est. time" else "Duración est."
+            ),
+            arrayOf(
+                p.exercises.size.toString(),
+                totalSets.toString(),
+                "${max(20, totalSets * 3)} ${if (en) "minutes" else "minutos"}"
+            ),
+            COLOR_BLUE
+        )
+
+        if (p.notes.isNotEmpty()) {
+            cur.drawCalloutCard(if (en) "Routine notes" else "Notas de la rutina", p.notes, COLOR_BLUE)
+        }
+
+        val colWidths = floatArrayOf(30f, 210f, 74f, 56f, 74f, 79f)
+        val unitLabel = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val headers = if (en) {
+            arrayOf("#", "Exercise", "Weight ($unitLabel)", "Sets", "Reps", "Rest")
+        } else {
+            arrayOf("#", "Ejercicio", "Peso ($unitLabel)", "Series", "Reps", "Descanso")
+        }
+        cur.drawTableHeader(headers, colWidths, COLOR_DARK)
+
+        for (i in p.exercises.indices) {
+            val ex = p.exercises[i]
+            val weightText = if (ex.targetWeightKg > 0.0) {
+                val dispW = convertWeight(ex.targetWeightKg, unitLabel)
+                String.format(Locale.US, "%.1f %s", dispW, unitLabel)
+            } else {
+                "—"
+            }
+            val row = arrayOf(
+                (i + 1).toString(),
+                ex.name,
+                weightText,
+                ex.suggestedSets.toString(),
+                ex.targetReps,
+                WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)
+            )
+            cur.drawTableRow(row, colWidths, i % 2 == 1, headers, COLOR_DARK)
+        }
+
+        cur.finish()
+    }
+
+    private fun renderPrPdf(
+        doc: PdfDocument,
+        p: ShareLinkCodec.SharePayload,
+        en: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val accent = if (isDarkTheme) DARK_AMBER else COLOR_AMBER
+        val cur = PdfCursor(
+            doc,
+            if (en) "Personal Record Certificate" else "Certificado de Récord Personal",
+            p.title,
+            accent,
+            en,
+            isDarkTheme
+        )
+
+        val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val displayW = convertWeight(p.weightKg, unit)
+        val display1RM = convertWeight(p.estimated1RMKg, unit)
+
+        cur.drawHighlightHeroCard(
+            "PR · ${p.title}",
+            String.format(Locale.US, "%.1f %s × %d %s", displayW, unit, p.reps, "reps"),
+            (if (en) "Estimated 1RM: " else "1RM estimado: ") +
+                String.format(Locale.US, "%.1f %s", display1RM, unit) +
+                if (p.dateLabel.isEmpty()) "" else "  ·  ${p.dateLabel}",
+            COLOR_AMBER
+        )
+
+        cur.drawKpiRow(
+            arrayOf(
+                if (en) "Lifted weight" else "Peso levantado",
+                if (en) "Repetitions" else "Repeticiones",
+                if (en) "Estimated 1RM" else "1RM estimado"
+            ),
+            arrayOf(
+                String.format(Locale.US, "%.1f %s", displayW, unit),
+                p.reps.toString(),
+                String.format(Locale.US, "%.1f %s", display1RM, unit)
+            ),
+            COLOR_AMBER
+        )
+
+        cur.finish()
+    }
+
+    private fun renderNutritionPdf(
+        doc: PdfDocument,
+        p: ShareLinkCodec.SharePayload,
+        goals: NutritionGoals?,
+        en: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val subtitle = p.dateLabel.ifEmpty {
+            if (en) "Daily nutrition & macros" else "Plan nutricional y macros del día"
+        }
+        val accent = if (isDarkTheme) DARK_GREEN else COLOR_GREEN
+        val cur = PdfCursor(
+            doc,
+            if (en) "Nutrition Plan & Daily Macros" else "Plan Nutricional y Macros del Día",
+            subtitle,
+            accent,
+            en,
+            isDarkTheme
+        )
+
+        cur.drawKpiRow(
+            arrayOf(
+                if (en) "Calories" else "Calorías",
+                if (en) "Protein" else "Proteína",
+                if (en) "Carbs" else "Carbohidratos",
+                if (en) "Fat" else "Grasas"
+            ),
+            arrayOf(
+                String.format(Locale.US, "%.0f kcal", p.totalCalories),
+                String.format(Locale.US, "%.1f g", p.totalProtein),
+                String.format(Locale.US, "%.1f g", p.totalCarbs),
+                String.format(Locale.US, "%.1f g", p.totalFat)
+            ),
+            COLOR_GREEN
+        )
+
+        cur.drawMacroVisualCard(p, goals, en)
+
+        val colWidths = floatArrayOf(92f, 203f, 64f, 54f, 55f, 55f)
+        val headers = if (en) {
+            arrayOf("Meal", "Food item", "Kcal", "Prot", "Carbs", "Fat")
+        } else {
+            arrayOf("Comida", "Alimento", "Kcal", "Prot", "Carbs", "Grasas")
+        }
+        cur.drawTableHeader(headers, colWidths, COLOR_DARK)
+
+        if (p.meals.isEmpty()) {
+            cur.drawTableRow(
+                arrayOf(
+                    "-",
+                    if (en) "No meals logged for this day" else "Sin comidas registradas este día",
+                    "0", "0 g", "0 g", "0 g"
+                ),
+                colWidths,
+                false,
+                headers,
+                COLOR_DARK
+            )
+        } else {
+            for (i in p.meals.indices) {
+                val m = p.meals[i]
+                val row = arrayOf(
+                    formatMealTypeLabel(m.mealType, en),
+                    m.foodName,
+                    String.format(Locale.US, "%.0f", m.calories),
+                    String.format(Locale.US, "%.1fg", m.proteinGrams),
+                    String.format(Locale.US, "%.1fg", m.carbsGrams),
+                    String.format(Locale.US, "%.1fg", m.fatGrams)
+                )
+                cur.drawTableRow(row, colWidths, i % 2 == 1, headers, COLOR_DARK)
+            }
+        }
+
+        cur.finish()
+    }
+
+    private fun renderAnalyticsPdf(
+        doc: PdfDocument,
+        p: ShareLinkCodec.SharePayload,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        en: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val displayVol = convertWeight(p.totalVolumeKg, unit)
+        val accent = if (isDarkTheme) DARK_VIOLET else COLOR_VIOLET
+        val cur = PdfCursor(
+            doc,
+            if (en) "Workout Analytics & Personal Records" else "Reporte de Entrenamientos y Récords",
+            (if (en) "Period: " else "Periodo: ") + p.periodLabel,
+            accent,
+            en,
+            isDarkTheme
+        )
+
+        cur.drawKpiRow(
+            arrayOf(
+                if (en) "Sessions" else "Sesiones",
+                if (en) "Total volume" else "Volumen total",
+                if (en) "Exercises tracked" else "Ejercicios"
+            ),
+            arrayOf(
+                p.sessionsCompleted.toString(),
+                String.format(Locale.US, "%.0f %s", displayVol, unit),
+                p.analyticsExercises.size.toString()
+            ),
+            COLOR_VIOLET
+        )
+
+        val prCards = min(3, p.analyticsExercises.size)
+        if (prCards > 0) {
+            cur.drawSectionTitle(if (en) "Highlighted Personal Records" else "Récords Personales Destacados")
+            for (i in 0 until prCards) {
+                val ex = p.analyticsExercises[i]
+                val maxW = convertWeight(ex.maxWeightKg, unit)
+                val est1RM = convertWeight(ex.estimated1RMKg, unit)
+                cur.drawPrCardRow(
+                    ex.exerciseName,
+                    String.format(Locale.US, "%.1f %s", maxW, unit),
+                    String.format(Locale.US, "1RM: %.1f %s", est1RM, unit),
+                    ex.latestDate
+                )
+            }
+        }
+
+        if (!sessionVolumes.isNullOrEmpty()) {
+            cur.drawSessionVolumeChart(sessionVolumes, unit, en)
+        }
+
+        cur.drawSectionTitle(if (en) "Exercise Breakdown" else "Detalle por Ejercicio")
+        val colWidths = floatArrayOf(215f, 88f, 92f, 54f, 74f)
+        val headers = if (en) {
+            arrayOf("Exercise", "Max ($unit)", "Est. 1RM", "Sets", "Date")
+        } else {
+            arrayOf("Ejercicio", "Máx ($unit)", "1RM est.", "Series", "Fecha")
+        }
+        cur.drawTableHeader(headers, colWidths, COLOR_DARK)
+
+        for (i in p.analyticsExercises.indices) {
+            val ex = p.analyticsExercises[i]
+            val row = arrayOf(
+                ex.exerciseName,
+                String.format(Locale.US, "%.1f", convertWeight(ex.maxWeightKg, unit)),
+                String.format(Locale.US, "%.1f", convertWeight(ex.estimated1RMKg, unit)),
+                ex.latestSetsCount.toString(),
+                ex.latestDate.ifEmpty { "-" }
+            )
+            cur.drawTableRow(row, colWidths, i % 2 == 1, headers, COLOR_DARK)
+        }
+
+        cur.finish()
+    }
+
+    private class PdfCursor(
+        private val document: PdfDocument,
+        private val docTitle: String,
+        private val docSubtitle: String,
+        private val accentColor: Int,
+        private val english: Boolean,
+        private val isDarkTheme: Boolean
+    ) {
+        private val pageBg = if (isDarkTheme) DARK_PAGE_BG else Color.WHITE
+        private val cardBg = if (isDarkTheme) DARK_CARD_BG else COLOR_SURFACE
+        private val bannerBg = if (isDarkTheme) DARK_BANNER_BG else COLOR_DARK
+        private val borderCol = if (isDarkTheme) DARK_BORDER else COLOR_BORDER
+        private val textPrimaryCol = if (isDarkTheme) DARK_TEXT_PRIMARY else COLOR_DARK
+        private val textBodyCol = if (isDarkTheme) DARK_TEXT_SECONDARY else COLOR_TEXT
+        private val textMutedCol = if (isDarkTheme) DARK_TEXT_MUTED else COLOR_MUTED
+        private val accentBlue = if (isDarkTheme) DARK_BLUE else COLOR_BLUE
+        private val accentGreen = if (isDarkTheme) DARK_GREEN else COLOR_GREEN
+        private val accentViolet = if (isDarkTheme) DARK_VIOLET else COLOR_VIOLET
+        private val accentAmber = if (isDarkTheme) DARK_AMBER else COLOR_AMBER
+
+        private var pageNumber = 0
+        private var currentPage: PdfDocument.Page? = null
+        private lateinit var canvas: Canvas
+        private var y = 0f
+
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            startNewPage(true)
+        }
+
+        private fun startNewPage(fullHeader: Boolean) {
+            currentPage?.let {
+                drawFooter()
+                document.finishPage(it)
+            }
+            pageNumber++
+            val info = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+            val page = document.startPage(info)
+            currentPage = page
+            canvas = page.canvas
+            canvas.drawColor(pageBg)
+
+            if (fullHeader) {
+                drawFullHeader()
+            } else {
+                drawCompactHeader()
+            }
+        }
+
+        private fun drawFullHeader() {
+            val banner = RectF(MARGIN, MARGIN, PAGE_WIDTH - MARGIN, MARGIN + 74f)
+            fillPaint.color = bannerBg
+            canvas.drawRoundRect(banner, 12f, 12f, fillPaint)
+
+            fillPaint.color = accentColor
+            canvas.drawRoundRect(
+                RectF(MARGIN + 16f, banner.bottom - 5f, banner.right - 16f, banner.bottom),
+                2.5f, 2.5f, fillPaint
+            )
+
+            drawVectorDumbbellLogo(canvas, MARGIN + 20f, MARGIN + 20f, 30f, Color.WHITE)
+
+            // Left: "Gym Core" large + subtitle underneath
+            textPaint.color = Color.WHITE
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 19f
+            canvas.drawText("Gym Core", MARGIN + 62f, MARGIN + 33f, textPaint)
+
+            val subtitleLine = if (docSubtitle.isNotBlank()) "$docTitle · $docSubtitle" else docTitle
+            textPaint.color = 0xFFD4D4DD.toInt()
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 10.5f
+            canvas.drawText(ellipsize(subtitleLine, 56), MARGIN + 62f, MARGIN + 52f, textPaint)
+
+            // Right: date & time displayed exactly once
+            textPaint.textAlign = Paint.Align.RIGHT
+            textPaint.color = 0xFFA1A1AA.toInt()
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 9.5f
+            canvas.drawText(generatedTimestamp(english), PAGE_WIDTH - MARGIN - 16f, MARGIN + 38f, textPaint)
+            textPaint.textAlign = Paint.Align.LEFT
+
+            y = banner.bottom + 18f
+        }
+
+        private fun drawCompactHeader() {
+            drawVectorDumbbellLogo(canvas, MARGIN, MARGIN, 18f, textPrimaryCol)
+            textPaint.color = textPrimaryCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 12f
+            canvas.drawText("Gym Core · $docTitle", MARGIN + 26f, MARGIN + 13f, textPaint)
+
+            strokePaint.color = borderCol
+            strokePaint.strokeWidth = 1f
+            canvas.drawLine(MARGIN, MARGIN + 22f, PAGE_WIDTH - MARGIN, MARGIN + 22f, strokePaint)
+            y = MARGIN + 36f
+        }
+
+        private fun drawFooter() {
+            val footerY = PAGE_HEIGHT - 24f
+            strokePaint.color = borderCol
+            strokePaint.strokeWidth = 0.8f
+            canvas.drawLine(MARGIN, footerY - 12f, PAGE_WIDTH - MARGIN, footerY - 12f, strokePaint)
+
+            textPaint.color = textMutedCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 8.5f
+            canvas.drawText(
+                if (english) "Generated natively by Gym Core · Offline-First Fitness & Nutrition"
+                else "Generado nativamente por Gym Core · Entrenamiento y Nutrición",
+                MARGIN, footerY, textPaint
+            )
+
+            textPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(
+                (if (english) "Page " else "Página ") + pageNumber,
+                PAGE_WIDTH - MARGIN, footerY, textPaint
+            )
+            textPaint.textAlign = Paint.Align.LEFT
+        }
+
+        private fun ensureSpace(neededHeight: Float) {
+            if (y + neededHeight > PAGE_HEIGHT - 48f) {
+                startNewPage(false)
+            }
+        }
+
+        fun drawSectionTitle(title: String, minFollowingHeight: Float = 86f) {
+            // Orphan prevention: guarantee title + column header + at least 2 rows fit
+            ensureSpace(22f + minFollowingHeight)
+            textPaint.color = textPrimaryCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 12.5f
+            canvas.drawText(title, MARGIN, y + 12f, textPaint)
+            y += 22f
+        }
+
+        fun drawKpiRow(labels: Array<String>, values: Array<String>, accent: Int) {
+            ensureSpace(64f)
+            val count = labels.size
+            val gap = 10f
+            val totalW = PAGE_WIDTH - MARGIN * 2f
+            val cardW = (totalW - gap * (count - 1)) / count
+            val cardH = 54f
+            val resolvedAccent = if (isDarkTheme) accentColor else accent
+
+            for (i in 0 until count) {
+                val left = MARGIN + i * (cardW + gap)
+                val rect = RectF(left, y, left + cardW, y + cardH)
+                fillPaint.color = cardBg
+                canvas.drawRoundRect(rect, 9f, 9f, fillPaint)
+                strokePaint.color = borderCol
+                strokePaint.strokeWidth = 1f
+                canvas.drawRoundRect(rect, 9f, 9f, strokePaint)
+
+                textPaint.color = textMutedCol
+                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textPaint.textSize = 9.5f
+                canvas.drawText(labels[i], left + 12f, y + 19f, textPaint)
+
+                textPaint.color = if (i == 0) resolvedAccent else textPrimaryCol
+                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textPaint.textSize = 14f
+                canvas.drawText(ellipsize(values[i], 18), left + 12f, y + 40f, textPaint)
+            }
+            y += cardH + 16f
+        }
+
+        fun drawCalloutCard(title: String, body: String, accent: Int) {
+            ensureSpace(58f)
+            val resolvedAccent = if (isDarkTheme) accentColor else accent
+            val rect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 48f)
+            fillPaint.color = cardBg
+            canvas.drawRoundRect(rect, 9f, 9f, fillPaint)
+            fillPaint.color = resolvedAccent
+            canvas.drawRoundRect(RectF(MARGIN, y, MARGIN + 4f, y + 48f), 2f, 2f, fillPaint)
+
+            textPaint.color = resolvedAccent
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 10f
+            canvas.drawText(title, MARGIN + 14f, y + 18f, textPaint)
+
+            textPaint.color = textBodyCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 10.5f
+            canvas.drawText(ellipsize(body, 82), MARGIN + 14f, y + 36f, textPaint)
+            y += 60f
+        }
+
+        fun drawHighlightHeroCard(badge: String, headline: String, subline: String, accent: Int) {
+            ensureSpace(108f)
+            val resolvedAccent = if (isDarkTheme) accentColor else accent
+            val rect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 96f)
+            fillPaint.color = cardBg
+            canvas.drawRoundRect(rect, 12f, 12f, fillPaint)
+            strokePaint.color = resolvedAccent
+            strokePaint.strokeWidth = 1.5f
+            canvas.drawRoundRect(rect, 12f, 12f, strokePaint)
+
+            textPaint.color = resolvedAccent
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 11f
+            canvas.drawText(badge, MARGIN + 18f, y + 25f, textPaint)
+
+            textPaint.color = textPrimaryCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 24f
+            canvas.drawText(headline, MARGIN + 18f, y + 58f, textPaint)
+
+            textPaint.color = textMutedCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 11.5f
+            canvas.drawText(subline, MARGIN + 18f, y + 80f, textPaint)
+            y += 110f
+        }
+
+        fun drawPrCardRow(exercise: String?, maxLabel: String, rmLabel: String, date: String?) {
+            val contentWidth = PAGE_WIDTH - MARGIN * 2f
+            val padX = 14f
+            val padY = 9f
+            val rightColW = 165f
+            val leftColW = max(80f, contentWidth - padX * 2f - rightColW - 12f)
+
+            val leftPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textPrimaryCol
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 10.8f
+            }
+
+            val titleText = "PR · ${(exercise ?: "").trim()}"
+            val leftLayout = StaticLayout.Builder
+                .obtain(titleText, 0, titleText.length, leftPaint, leftColW.roundToInt())
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(1.5f, 1.08f)
+                .setIncludePad(false)
+                .build()
+
+            val rightBlockH = if (!date.isNullOrEmpty()) 27f else 14f
+            val cardH = max(38f, max(leftLayout.height.toFloat(), rightBlockH) + padY * 2f)
+            ensureSpace(cardH + 8f)
+
+            val rect = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + cardH)
+            fillPaint.color = cardBg
+            canvas.drawRoundRect(rect, 6f, 6f, fillPaint)
+            strokePaint.color = borderCol
+            strokePaint.strokeWidth = 0.7f
+            canvas.drawRoundRect(rect, 6f, 6f, strokePaint)
+            fillPaint.color = accentAmber
+            canvas.drawRoundRect(RectF(MARGIN, y, MARGIN + 4f, y + cardH), 2f, 2f, fillPaint)
+
+            val textTop = y + (cardH - leftLayout.height) / 2f
+            canvas.save()
+            canvas.translate(MARGIN + padX, textTop)
+            leftLayout.draw(canvas)
+            canvas.restore()
+
+            val rightCenterY = y + cardH / 2f
+            textPaint.textAlign = Paint.Align.RIGHT
+            textPaint.color = accentAmber
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 10.8f
+            if (!date.isNullOrEmpty()) {
+                canvas.drawText(
+                    "$maxLabel   ($rmLabel)",
+                    PAGE_WIDTH - MARGIN - padX, rightCenterY - 2f, textPaint
+                )
+                textPaint.color = textMutedCol
+                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textPaint.textSize = 8.5f
+                canvas.drawText(date, PAGE_WIDTH - MARGIN - padX, rightCenterY + 11f, textPaint)
+            } else {
+                canvas.drawText(
+                    "$maxLabel   ($rmLabel)",
+                    PAGE_WIDTH - MARGIN - padX, rightCenterY + 4f, textPaint
+                )
+            }
+            textPaint.textAlign = Paint.Align.LEFT
+            y += cardH + 6f
+        }
+
+        fun drawMacroVisualCard(
+            p: ShareLinkCodec.SharePayload,
+            goals: NutritionGoals?,
+            en: Boolean
+        ) {
+            ensureSpace(if (goals != null) 132f else 74f)
+            val cardH = if (goals != null) 124f else 66f
+            val card = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + cardH)
+            fillPaint.color = cardBg
+            canvas.drawRoundRect(card, 10f, 10f, fillPaint)
+            strokePaint.color = borderCol
+            strokePaint.strokeWidth = 1f
+            canvas.drawRoundRect(card, 10f, 10f, strokePaint)
+
+            val innerLeft = MARGIN + 14f
+            val innerRight = PAGE_WIDTH - MARGIN - 14f
+            val barW = innerRight - innerLeft
+
+            textPaint.color = textPrimaryCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 10.5f
+            canvas.drawText(
+                if (en) "Macro distribution (% kcal)" else "Distribución de macros (% kcal)",
+                innerLeft, y + 18f, textPaint
+            )
+
+            val pCal = p.totalProtein * 4.0
+            val cCal = p.totalCarbs * 4.0
+            val fCal = p.totalFat * 9.0
+            val sum = pCal + cCal + fCal
+
+            val barTop = y + 26f
+            val barH = 12f
+            fillPaint.color = borderCol
+            canvas.drawRoundRect(RectF(innerLeft, barTop, innerRight, barTop + barH), 6f, 6f, fillPaint)
+
+            var pPct = 0
+            var cPct = 0
+            var fPct = 0
+            if (sum > 0.0) {
+                pPct = (pCal * 100.0 / sum).roundToInt()
+                cPct = min(100 - pPct, (cCal * 100.0 / sum).roundToInt())
+                fPct = max(0, 100 - pPct - cPct)
+
+                var x = innerLeft
+                val pw = (barW * (pCal / sum)).toFloat()
+                val cw = (barW * (cCal / sum)).toFloat()
+                val fw = max(0f, barW - pw - cw)
+
+                if (pw > 0.5f) {
+                    fillPaint.color = accentBlue
+                    canvas.drawRoundRect(RectF(x, barTop, x + pw, barTop + barH), 4f, 4f, fillPaint)
+                    x += pw
+                }
+                if (cw > 0.5f) {
+                    fillPaint.color = accentGreen
+                    canvas.drawRect(x, barTop, x + cw, barTop + barH, fillPaint)
+                    x += cw
+                }
+                if (fw > 0.5f) {
+                    fillPaint.color = accentAmber
+                    canvas.drawRoundRect(RectF(x, barTop, x + fw, barTop + barH), 4f, 4f, fillPaint)
+                }
+            }
+
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 9.5f
+            val legY = barTop + 26f
+            fillPaint.color = accentBlue
+            canvas.drawCircle(innerLeft + 4f, legY - 3f, 3.5f, fillPaint)
+            textPaint.color = textBodyCol
+            canvas.drawText((if (en) "Protein " else "Proteína ") + "$pPct%", innerLeft + 12f, legY, textPaint)
+
+            fillPaint.color = accentGreen
+            canvas.drawCircle(innerLeft + 145f, legY - 3f, 3.5f, fillPaint)
+            canvas.drawText("Carbs $cPct%", innerLeft + 153f, legY, textPaint)
+
+            fillPaint.color = accentAmber
+            canvas.drawCircle(innerLeft + 275f, legY - 3f, 3.5f, fillPaint)
+            canvas.drawText((if (en) "Fat " else "Grasas ") + "$fPct%", innerLeft + 283f, legY, textPaint)
+
+            if (goals != null && goals.calories > 0) {
+                val gy = legY + 18f
+                drawGoalMiniBar(
+                    innerLeft, gy, barW * 0.46f,
+                    if (en) "Calories goal" else "Meta calorías",
+                    p.totalCalories, goals.calories.toDouble(), accentGreen
+                )
+                drawGoalMiniBar(
+                    innerLeft + barW * 0.54f, gy, barW * 0.46f,
+                    if (en) "Protein goal" else "Meta proteína",
+                    p.totalProtein, goals.proteinGrams.toDouble(), accentBlue
+                )
+            }
+
+            y += cardH + 14f
+        }
+
+        private fun drawGoalMiniBar(
+            x: Float,
+            top: Float,
+            width: Float,
+            label: String,
+            actual: Double,
+            goal: Double,
+            color: Int
+        ) {
+            val ratio = if (goal > 0) min(1.0, actual / goal) else 0.0
+            textPaint.color = textMutedCol
+            textPaint.textSize = 8.8f
+            canvas.drawText(
+                String.format(
+                    Locale.US, "%s: %.0f / %.0f (%.0f%%)",
+                    label, actual, goal, if (goal > 0) actual * 100.0 / goal else 0.0
+                ),
+                x, top, textPaint
+            )
+
+            fillPaint.color = borderCol
+            canvas.drawRoundRect(RectF(x, top + 6f, x + width, top + 13f), 3.5f, 3.5f, fillPaint)
+            if (ratio > 0.01) {
+                fillPaint.color = color
+                canvas.drawRoundRect(
+                    RectF(x, top + 6f, x + (width * ratio).toFloat(), top + 13f),
+                    3.5f, 3.5f, fillPaint
+                )
+            }
+        }
+
+        fun drawSessionVolumeChart(
+            volumes: List<AnalyticsData.SessionVolume>,
+            unit: String,
+            en: Boolean
+        ) {
+            val maxBars = min(8, volumes.size)
+            val slice = volumes.subList(volumes.size - maxBars, volumes.size)
+            var maxVol = 1.0
+            for (v in slice) {
+                maxVol = max(maxVol, convertWeight(v.volumeKg, unit))
+            }
+
+            ensureSpace(124f)
+            drawSectionTitle(
+                if (en) "Recent Session Volume ($unit)" else "Volumen Reciente por Sesión ($unit)"
+            )
+            val box = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 96f)
+            fillPaint.color = cardBg
+            canvas.drawRoundRect(box, 10f, 10f, fillPaint)
+
+            val chartLeft = MARGIN + 16f
+            val chartRight = PAGE_WIDTH - MARGIN - 16f
+            val chartBottom = y + 74f
+            val maxBarH = 52f
+            val slotW = (chartRight - chartLeft) / maxBars
+            val barW = min(34f, slotW * 0.56f)
+
+            for (i in 0 until maxBars) {
+                val item = slice[i]
+                val value = convertWeight(item.volumeKg, unit)
+                val bh = max(4.0, (value / maxVol) * maxBarH).toFloat()
+                val cx = chartLeft + slotW * i + slotW * 0.5f
+
+                fillPaint.color = accentViolet
+                canvas.drawRoundRect(
+                    RectF(cx - barW * 0.5f, chartBottom - bh, cx + barW * 0.5f, chartBottom),
+                    4f, 4f, fillPaint
+                )
+
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.color = textPrimaryCol
+                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textPaint.textSize = 7.8f
+                canvas.drawText(
+                    String.format(Locale.US, "%.0f", value), cx, chartBottom - bh - 4f, textPaint
+                )
+
+                textPaint.color = textMutedCol
+                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textPaint.textSize = 7.5f
+                val shortDate = if (item.date != null && item.date.length >= 5) {
+                    item.date.substring(0, 5)
+                } else {
+                    ""
+                }
+                canvas.drawText(shortDate, cx, chartBottom + 13f, textPaint)
+            }
+            textPaint.textAlign = Paint.Align.LEFT
+            y += 110f
+        }
+
+        fun addVerticalGap(gap: Float) {
+            y += gap
+        }
+
+        fun drawSubSectionHeader(title: String, meta: String, minFollowingHeight: Float = 76f) {
+            // Orphan prevention: guarantee header + table header + at least 2 rows fit
+            ensureSpace(20f + minFollowingHeight)
+            textPaint.color = textPrimaryCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 11.2f
+            canvas.drawText(ellipsize(title, 48), MARGIN, y + 12f, textPaint)
+
+            if (meta.isNotBlank()) {
+                textPaint.textAlign = Paint.Align.RIGHT
+                textPaint.color = textMutedCol
+                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textPaint.textSize = 9.0f
+                canvas.drawText(ellipsize(meta, 42), PAGE_WIDTH - MARGIN, y + 12f, textPaint)
+                textPaint.textAlign = Paint.Align.LEFT
+            }
+            y += 20f
+        }
+
+        fun drawExerciseHeader(name: String, totalVolumeText: String) {
+            // Orphan prevention: exercise header + column header + 2 set rows
+            ensureSpace(20f + 26f + 26f * 2f)
+            textPaint.color = accentBlue
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 10.5f
+            canvas.drawText(ellipsize(name, 56), MARGIN + 2f, y + 12f, textPaint)
+
+            textPaint.textAlign = Paint.Align.RIGHT
+            textPaint.color = textPrimaryCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textPaint.textSize = 9.5f
+            canvas.drawText(totalVolumeText, PAGE_WIDTH - MARGIN - 2f, y + 12f, textPaint)
+            textPaint.textAlign = Paint.Align.LEFT
+            y += 18f
+        }
+
+        fun drawMutedNotice(message: String) {
+            ensureSpace(22f)
+            textPaint.color = textMutedCol
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 9.5f
+            canvas.drawText(message, MARGIN + 4f, y + 12f, textPaint)
+            y += 22f
+        }
+
+        fun drawTableHeader(
+            headers: Array<String>,
+            widths: FloatArray,
+            @Suppress("UNUSED_PARAMETER") bgColor: Int,
+            rightAlignedCols: BooleanArray? = null
+        ) {
+            val cellPadX = 6f
+            val cellPadY = 6f
+            val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMutedCol
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 8.5f
+            }
+
+            var maxTextH = 11f
+            val layouts = Array(headers.size) { i ->
+                val label = headers[i]
+                val innerW = max(12, (widths[i] - cellPadX * 2f).roundToInt())
+                val align = if (rightAlignedCols != null && i < rightAlignedCols.size && rightAlignedCols[i]) {
+                    Layout.Alignment.ALIGN_OPPOSITE
+                } else {
+                    Layout.Alignment.ALIGN_NORMAL
+                }
+                StaticLayout.Builder
+                    .obtain(label, 0, label.length, headerPaint, innerW)
+                    .setAlignment(align)
+                    .setLineSpacing(1.0f, 1.05f)
+                    .setIncludePad(false)
+                    .build()
+                    .also { maxTextH = max(maxTextH, it.height.toFloat()) }
+            }
+
+            val rowH = max(24f, maxTextH + cellPadY * 2f)
+            ensureSpace(rowH + 22f)
+
+            var tableRight = MARGIN
+            for (w in widths) tableRight += w
+
+            // Subtle borderless digital header strip (no grid boxes or vertical lines)
+            val rect = RectF(MARGIN, y, tableRight, y + rowH)
+            fillPaint.color = if (isDarkTheme) DARK_CARD_BG else 0xFFF5F5F7.toInt()
+            canvas.drawRoundRect(rect, 6f, 6f, fillPaint)
+
+            var x = MARGIN
+            for (i in headers.indices) {
+                val ty = y + (rowH - layouts[i].height) / 2f
+                canvas.save()
+                canvas.translate(x + cellPadX, ty)
+                layouts[i].draw(canvas)
+                canvas.restore()
+                x += widths[i]
+            }
+            y += rowH + 2f
+        }
+
+        fun drawTableRow(
+            cells: Array<String>,
+            widths: FloatArray,
+            @Suppress("UNUSED_PARAMETER") zebra: Boolean,
+            repeatHeaders: Array<String>,
+            headerBg: Int,
+            rightAlignedCols: BooleanArray? = null
+        ) {
+            val cellPadX = 6f
+            val cellPadY = 7f
+            val cellPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textBodyCol
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textSize = 9.2f
+            }
+
+            var maxTextH = 12f
+            val layouts = Array(cells.size) { i ->
+                val value = cells[i]
+                val innerW = max(12, (widths[i] - cellPadX * 2f).roundToInt())
+                val align = if (rightAlignedCols != null && i < rightAlignedCols.size && rightAlignedCols[i]) {
+                    Layout.Alignment.ALIGN_OPPOSITE
+                } else {
+                    Layout.Alignment.ALIGN_NORMAL
+                }
+                StaticLayout.Builder
+                    .obtain(value, 0, value.length, cellPaint, innerW)
+                    .setAlignment(align)
+                    .setLineSpacing(1.5f, 1.12f)
+                    .setIncludePad(false)
+                    .build()
+                    .also { maxTextH = max(maxTextH, it.height.toFloat()) }
+            }
+
+            val rowH = max(26f, maxTextH + cellPadY * 2f)
+            if (y + rowH > PAGE_HEIGHT - 48f) {
+                startNewPage(false)
+                drawTableHeader(repeatHeaders, widths, headerBg, rightAlignedCols)
+            }
+
+            var tableRight = MARGIN
+            for (w in widths) tableRight += w
+
+            var x = MARGIN
+            for (i in cells.indices) {
+                val ty = y + (rowH - layouts[i].height) / 2f
+                canvas.save()
+                canvas.translate(x + cellPadX, ty)
+                layouts[i].draw(canvas)
+                canvas.restore()
+                x += widths[i]
+            }
+
+            // Ultra-subtle hairline below row only (zero vertical lines, zero grid boxes)
+            strokePaint.color = borderCol
+            strokePaint.strokeWidth = 0.4f
+            canvas.drawLine(MARGIN + 4f, y + rowH, tableRight - 4f, y + rowH, strokePaint)
+            y += rowH
+        }
+
+        fun finish() {
+            currentPage?.let {
+                drawFooter()
+                document.finishPage(it)
+                currentPage = null
+            }
+        }
+
+        companion object {
+            private fun drawVectorDumbbellLogo(c: Canvas, x: Float, y: Float, size: Float, color: Int) {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.color = color
+                    style = Paint.Style.FILL
+                }
+                val cy = y + size * 0.5f
+                c.drawRoundRect(
+                    RectF(x + size * 0.24f, cy - size * 0.08f, x + size * 0.76f, cy + size * 0.08f),
+                    2f, 2f, p
+                )
+                c.drawRoundRect(
+                    RectF(x + size * 0.05f, cy - size * 0.34f, x + size * 0.19f, cy + size * 0.34f),
+                    3f, 3f, p
+                )
+                c.drawRoundRect(
+                    RectF(x + size * 0.81f, cy - size * 0.34f, x + size * 0.95f, cy + size * 0.34f),
+                    3f, 3f, p
+                )
+                c.drawRoundRect(
+                    RectF(x + size * 0.21f, cy - size * 0.24f, x + size * 0.31f, cy + size * 0.24f),
+                    2f, 2f, p
+                )
+                c.drawRoundRect(
+                    RectF(x + size * 0.69f, cy - size * 0.24f, x + size * 0.79f, cy + size * 0.24f),
+                    2f, 2f, p
+                )
+            }
+
+            private fun ellipsize(text: String?, maxChars: Int): String {
+                if (text == null) return ""
+                if (text.length <= maxChars) return text
+                return text.substring(0, max(1, maxChars - 1)) + "…"
+            }
+        }
+    }
+
+    // =========================================================================
+    // 2. PURE-JAVA PDF 1.4 FALLBACK WRITER (for local JVM unit tests)
+    // =========================================================================
+
+    @Throws(IOException::class)
+    private fun writePureJavaAccountPdf(
+        outputFile: File,
+        snapshot: GymRepository.BackupSnapshot,
+        english: Boolean
+    ) {
+        val lines = ArrayList<String>()
+        lines.add(if (english) "Gym Core Complete Report" else "Gym Core Reporte Completo")
+        lines.add(generatedTimestamp(english))
+
+        lines.add(if (english) "Routines" else "Rutinas")
+        for (r in snapshot.routines) {
+            if (r.isDeleted) continue
+            lines.add("Routine: ${r.name}")
+            val configs = RoutineExerciseConfig.fromEntity(r.exerciseNames, r.exerciseConfigsJson)
+            for (i in configs.indices) {
+                val ex = configs[i]
+                lines.add("  ${i + 1}. ${ex.name} | ${ex.targetSets}x${ex.targetReps} | ${ex.formattedRestMmSs}")
+            }
+        }
+
+        val setsBySessionUuid = HashMap<String, MutableList<SetLogEntity>>()
+        for (set in snapshot.sets) {
+            if (!set.isDeleted) {
+                setsBySessionUuid.getOrPut(set.sessionUuid) { ArrayList() }.add(set)
+            }
+        }
+        lines.add(if (english) "Workout Sessions" else "Sesiones de Entrenamiento")
+        for (session in snapshot.sessions) {
+            if (session.isDeleted || !session.isFinished) continue
+            val ts = session.startTimestamp?.takeIf { it > 0L } ?: session.updatedAt
+            lines.add("Session: ${session.sessionName ?: ""} | ${DateTimeFormatHelper.formatDateTime(ts)}")
+            val grouped = groupSetsByExerciseInExecutionOrder(setsBySessionUuid[session.uuid] ?: emptyList())
+            var idx = 1
+            for ((exName, exSets) in grouped) {
+                val activeList = exSets.filter { it.isCompleted }.ifEmpty { exSets }
+                val vol = activeList.sumOf { max(0.0, it.weightKg) * max(0, it.reps) }
+                lines.add(String.format(Locale.US, "  %d. %s | %.1f kg", idx, exName, vol))
+                for (setIdx in activeList.indices) {
+                    val s = activeList[setIdx]
+                    val w = max(0.0, s.weightKg)
+                    val r = max(0, s.reps)
+                    lines.add(
+                        String.format(
+                            Locale.US,
+                            "    Serie %d | %s | %.1f kg | %d reps | %.1f kg",
+                            setIdx + 1,
+                            formatSetTypeLabel(s.setType, english),
+                            w,
+                            r,
+                            w * r
+                        )
+                    )
+                }
+                idx++
+            }
+        }
+
+        lines.add(if (english) "Recent Meals" else "Comidas Registradas")
+        for (m in snapshot.meals) {
+            if (m.isDeleted) continue
+            lines.add("- ${DateTimeFormatHelper.formatDateTime(m.dateEpochMillis)} | ${m.foodName} (${m.calories.roundToLong()} kcal)")
+        }
+
+        writePureJavaPdfLines(outputFile, lines)
+    }
+
+    @Throws(IOException::class)
+    private fun writePureJavaPdf(
+        outputFile: File,
+        payload: ShareLinkCodec.SharePayload,
+        @Suppress("UNUSED_PARAMETER") goals: NutritionGoals?,
+        @Suppress("UNUSED_PARAMETER") sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        english: Boolean
+    ) {
+        val lines = ArrayList<String>()
+        lines.add("Gym Core Report")
+        lines.add("Type: ${payload.type.name}")
+        when (payload.type) {
+            ShareLinkCodec.PayloadType.ROUTINE -> {
+                lines.add("Routine: ${payload.title}")
+                for (i in payload.exercises.indices) {
+                    val ex = payload.exercises[i]
+                    lines.add(
+                        "${i + 1}. ${ex.name} - ${ex.suggestedSets}" +
+                            (if (english) " sets x " else " series x ") +
+                            "${ex.targetReps} - ${WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)}"
+                    )
+                }
+            }
+            ShareLinkCodec.PayloadType.PR -> {
+                lines.add("PR: ${payload.title} ${payload.weightKg} kg x ${payload.reps}")
+                lines.add("1RM: ${payload.estimated1RMKg} kg")
+            }
+            ShareLinkCodec.PayloadType.NUTRITION -> {
+                lines.add("Date: ${payload.dateLabel}")
+                lines.add(
+                    String.format(
+                        Locale.US, "Totals: %.0f kcal | P %.1fg | C %.1fg | F %.1fg",
+                        payload.totalCalories, payload.totalProtein, payload.totalCarbs, payload.totalFat
+                    )
+                )
+                for (m in payload.meals) {
+                    lines.add("- ${m.foodName} (${m.calories.roundToLong()} kcal)")
+                }
+            }
+            ShareLinkCodec.PayloadType.ANALYTICS -> {
+                lines.add("Period: ${payload.periodLabel} | Sessions: ${payload.sessionsCompleted}")
+                lines.add(String.format(Locale.US, "Total Volume: %.1f kg", payload.totalVolumeKg))
+                for (ex in payload.analyticsExercises) {
+                    lines.add("- ${ex.exerciseName}: max ${ex.maxWeightKg} kg")
+                }
+            }
+        }
+        writePureJavaPdfLines(outputFile, lines)
+    }
+
+    @Throws(IOException::class)
+    private fun writePureJavaPdfLines(outputFile: File, lines: List<String>) {
+        val linesPerPage = 36
+        val pageChunks = if (lines.isEmpty()) listOf(emptyList()) else lines.chunked(linesPerPage)
+        val pageCount = pageChunks.size
+
+        val pdf = ByteArrayOutputStream()
+        val offsets = ArrayList<Int>()
+        writeAscii(pdf, "%PDF-1.4\n")
+
+        // Obj 1: Catalog, Obj 2: Pages, Obj 3: Font, then pairs of (Page, Content) starting at 4
+        val pageObjIds = (0 until pageCount).map { 4 + it * 2 }
+        val kidsStr = pageObjIds.joinToString(" ") { "$it 0 R" }
+
+        offsets.add(pdf.size())
+        writeAscii(pdf, "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n")
+
+        offsets.add(pdf.size())
+        writeAscii(pdf, "2 0 obj << /Type /Pages /Kids [$kidsStr] /Count $pageCount >> endobj\n")
+
+        offsets.add(pdf.size())
+        writeAscii(pdf, "3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n")
+
+        for (pIdx in 0 until pageCount) {
+            val pageObjId = 4 + pIdx * 2
+            val contentObjId = pageObjId + 1
+            val stream = StringBuilder()
+            if (pIdx == 0) {
+                stream.append("0.04 0.04 0.05 rg 36 748 523 58 re f\n")
+                stream.append("1 1 1 rg BT /F1 16 Tf 52 772 Td (Gym Core) Tj ET\n")
+            }
+            stream.append("0.09 0.09 0.11 rg\n")
+            var ty = if (pIdx == 0) 716 else 780
+            for (line in pageChunks[pIdx]) {
+                stream.append("BT /F1 11 Tf 42 ").append(ty).append(" Td (")
+                    .append(escapePdfText(line)).append(") Tj ET\n")
+                ty -= 18
+            }
+            val contentBytes = stream.toString().toByteArray(StandardCharsets.ISO_8859_1)
+
+            offsets.add(pdf.size())
+            writeAscii(
+                pdf,
+                "$pageObjId 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] " +
+                    "/Resources << /Font << /F1 3 0 R >> >> /Contents $contentObjId 0 R >> endobj\n"
+            )
+
+            offsets.add(pdf.size())
+            writeAscii(pdf, "$contentObjId 0 obj << /Length ${contentBytes.size} >> stream\n")
+            pdf.write(contentBytes)
+            writeAscii(pdf, "endstream endobj\n")
+        }
+
+        val xrefPos = pdf.size()
+        writeAscii(pdf, "xref\n0 ${offsets.size + 1}\n")
+        writeAscii(pdf, "0000000000 65535 f \n")
+        for (off in offsets) {
+            writeAscii(pdf, String.format(Locale.US, "%010d 00000 n \n", off))
+        }
+        writeAscii(pdf, "trailer << /Size ${offsets.size + 1} /Root 1 0 R >>\n")
+        writeAscii(pdf, "startxref\n$xrefPos\n%%EOF\n")
+
+        val parent = outputFile.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
+        }
+        FileOutputStream(outputFile).use { fos ->
+            fos.write(pdf.toByteArray())
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun writeAscii(out: OutputStream, text: String) {
+        out.write(text.toByteArray(StandardCharsets.ISO_8859_1))
+    }
+
+    private fun escapePdfText(text: String): String {
+        val sb = StringBuilder()
+        for (c in text) {
+            when {
+                c == '(' || c == ')' || c == '\\' -> sb.append('\\').append(c)
+                c.code in 32..126 -> sb.append(c)
+                else -> sb.append(' ')
+            }
+        }
+        return sb.toString()
+    }
+
+    // =========================================================================
+    // 3. NATIVE MULTI-SHEET OPENXML EXCEL (.xlsx) GENERATOR (ZipOutputStream)
+    // =========================================================================
+
+    private fun buildSheetsForPayload(
+        p: ShareLinkCodec.SharePayload,
+        goals: NutritionGoals?,
+        sessionVolumes: List<AnalyticsData.SessionVolume>?,
+        en: Boolean
+    ): List<ExcelSheet> {
+        val sheets = ArrayList<ExcelSheet>()
+        when (p.type) {
+            ShareLinkCodec.PayloadType.ROUTINE -> {
+                val main = ExcelSheet(
+                    if (en) "Routine" else "Rutina",
+                    doubleArrayOf(8.0, 34.0, 12.0, 14.0, 16.0, 26.0)
+                )
+                main.addBannerRow(listOf("Gym Core · ${p.title}"))
+                main.addEmptyRow()
+                main.addHeaderRow(
+                    if (en) listOf("#", "Exercise", "Sets", "Reps", "Rest (mm:ss)", "Notes")
+                    else listOf("#", "Ejercicio", "Series", "Reps", "Descanso (mm:ss)", "Notas")
+                )
+                var maxSets = 4
+                for (i in p.exercises.indices) {
+                    val ex = p.exercises[i]
+                    maxSets = max(maxSets, min(10, ex.suggestedSets))
+                    main.addRow(
+                        listOf(
+                            ExcelCell.num((i + 1).toDouble()),
+                            ExcelCell.str(ex.name),
+                            ExcelCell.num(ex.suggestedSets.toDouble()),
+                            ExcelCell.str(ex.targetReps),
+                            ExcelCell.str(WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)),
+                            ExcelCell.str(if (i == 0) p.notes else "")
+                        ),
+                        if (i % 2 == 1) 3 else 0
+                    )
+                }
+                sheets.add(main)
+
+                val trackerWidths = DoubleArray(1 + maxSets) { idx -> if (idx == 0) 34.0 else 13.0 }
+                val tracker = ExcelSheet(if (en) "Training Log" else "Bitacora", trackerWidths)
+                tracker.addBannerRow(
+                    listOf((if (en) "Printable Workout Log - " else "Hoja de Registro - ") + p.title)
+                )
+                tracker.addEmptyRow()
+                val trackerHeaders = ArrayList<String>().apply {
+                    add(if (en) "Exercise" else "Ejercicio")
+                    for (s in 1..maxSets) {
+                        add((if (en) "Set " else "Serie ") + s)
+                    }
+                }
+                tracker.addHeaderRow(trackerHeaders)
+                for (i in p.exercises.indices) {
+                    val ex = p.exercises[i]
+                    val rowCells = ArrayList<ExcelCell>().apply {
+                        add(ExcelCell.str("${ex.name} (${ex.suggestedSets}x${ex.targetReps})"))
+                        repeat(maxSets) { add(ExcelCell.str("")) }
+                    }
+                    tracker.addRow(rowCells, if (i % 2 == 1) 3 else 0)
+                }
+                sheets.add(tracker)
+            }
+
+            ShareLinkCodec.PayloadType.PR -> {
+                val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+                val sheet = ExcelSheet(
+                    if (en) "Personal Record" else "Record Personal",
+                    doubleArrayOf(30.0, 18.0, 14.0, 18.0, 18.0)
+                )
+                sheet.addBannerRow(listOf("Gym Core · PR · ${p.title}"))
+                sheet.addEmptyRow()
+                sheet.addHeaderRow(
+                    if (en) listOf("Exercise", "Weight ($unit)", "Reps", "Est. 1RM ($unit)", "Date")
+                    else listOf("Ejercicio", "Peso ($unit)", "Reps", "1RM Est. ($unit)", "Fecha")
+                )
+                sheet.addRow(
+                    listOf(
+                        ExcelCell.str(p.title),
+                        ExcelCell.num(round1(convertWeight(p.weightKg, unit))),
+                        ExcelCell.num(p.reps.toDouble()),
+                        ExcelCell.num(round1(convertWeight(p.estimated1RMKg, unit))),
+                        ExcelCell.str(p.dateLabel)
+                    ),
+                    4
+                )
+                sheets.add(sheet)
+            }
+
+            ShareLinkCodec.PayloadType.NUTRITION -> {
+                val summary = ExcelSheet(
+                    if (en) "Daily Summary" else "Resumen Diario",
+                    doubleArrayOf(24.0, 16.0, 16.0, 16.0)
+                )
+                summary.addBannerRow(
+                    listOf(
+                        "Gym Core · " + (if (en) "Nutrition Summary" else "Resumen Nutricional") +
+                            if (p.dateLabel.isEmpty()) "" else " (${p.dateLabel})"
+                    )
+                )
+                summary.addEmptyRow()
+                summary.addHeaderRow(
+                    if (en) listOf("Metric", "Consumed", "Daily Goal", "Progress (%)")
+                    else listOf("Métrica", "Consumido", "Meta Diaria", "Avance (%)")
+                )
+
+                val calGoal = goals?.calories?.toDouble() ?: 0.0
+                val proGoal = goals?.proteinGrams?.toDouble() ?: 0.0
+                val carbGoal = goals?.carbsGrams?.toDouble() ?: 0.0
+                val fatGoal = goals?.fatGrams?.toDouble() ?: 0.0
+
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Calories (kcal)" else "Calorías (kcal)"),
+                        ExcelCell.num(round1(p.totalCalories)),
+                        ExcelCell.num(round1(calGoal)),
+                        ExcelCell.num(pct(p.totalCalories, calGoal))
+                    ),
+                    4
+                )
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Protein (g)" else "Proteína (g)"),
+                        ExcelCell.num(round1(p.totalProtein)),
+                        ExcelCell.num(round1(proGoal)),
+                        ExcelCell.num(pct(p.totalProtein, proGoal))
+                    ),
+                    0
+                )
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Carbohydrates (g)" else "Carbohidratos (g)"),
+                        ExcelCell.num(round1(p.totalCarbs)),
+                        ExcelCell.num(round1(carbGoal)),
+                        ExcelCell.num(pct(p.totalCarbs, carbGoal))
+                    ),
+                    3
+                )
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Fat (g)" else "Grasas (g)"),
+                        ExcelCell.num(round1(p.totalFat)),
+                        ExcelCell.num(round1(fatGoal)),
+                        ExcelCell.num(pct(p.totalFat, fatGoal))
+                    ),
+                    0
+                )
+                sheets.add(summary)
+
+                val mealsSheet = ExcelSheet(
+                    if (en) "Meals" else "Comidas",
+                    doubleArrayOf(16.0, 34.0, 14.0, 14.0, 14.0, 14.0)
+                )
+                mealsSheet.addBannerRow(
+                    listOf(if (en) "Logged Meals Detail" else "Detalle de Comidas Registradas")
+                )
+                mealsSheet.addEmptyRow()
+                mealsSheet.addHeaderRow(
+                    if (en) listOf("Meal type", "Food item", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)")
+                    else listOf("Tiempo", "Alimento", "Calorías", "Proteína (g)", "Carbs (g)", "Grasas (g)")
+                )
+                for (i in p.meals.indices) {
+                    val m = p.meals[i]
+                    mealsSheet.addRow(
+                        listOf(
+                            ExcelCell.str(formatMealTypeLabel(m.mealType, en)),
+                            ExcelCell.str(m.foodName),
+                            ExcelCell.num(round1(m.calories)),
+                            ExcelCell.num(round1(m.proteinGrams)),
+                            ExcelCell.num(round1(m.carbsGrams)),
+                            ExcelCell.num(round1(m.fatGrams))
+                        ),
+                        if (i % 2 == 1) 3 else 0
+                    )
+                }
+                sheets.add(mealsSheet)
+            }
+
+            ShareLinkCodec.PayloadType.ANALYTICS -> {
+                val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+                val prs = ExcelSheet(
+                    if (en) "Summary & PRs" else "Resumen y PRs",
+                    doubleArrayOf(32.0, 16.0, 16.0, 12.0, 16.0)
+                )
+                prs.addBannerRow(
+                    listOf(
+                        "Gym Core · " + (if (en) "Analytics Report" else "Reporte de Analítica") +
+                            " (${p.periodLabel})"
+                    )
+                )
+                prs.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Completed sessions" else "Sesiones completadas"),
+                        ExcelCell.num(p.sessionsCompleted.toDouble()),
+                        ExcelCell.str(if (en) "Total volume ($unit)" else "Volumen total ($unit)"),
+                        ExcelCell.num(round1(convertWeight(p.totalVolumeKg, unit))),
+                        ExcelCell.str("")
+                    ),
+                    4
+                )
+                prs.addEmptyRow()
+                prs.addHeaderRow(
+                    if (en) listOf("Exercise", "Max ($unit)", "Est. 1RM ($unit)", "Sets", "Last date")
+                    else listOf("Ejercicio", "Máx ($unit)", "1RM Est. ($unit)", "Series", "Fecha")
+                )
+                for (i in p.analyticsExercises.indices) {
+                    val ex = p.analyticsExercises[i]
+                    prs.addRow(
+                        listOf(
+                            ExcelCell.str(ex.exerciseName),
+                            ExcelCell.num(round1(convertWeight(ex.maxWeightKg, unit))),
+                            ExcelCell.num(round1(convertWeight(ex.estimated1RMKg, unit))),
+                            ExcelCell.num(ex.latestSetsCount.toDouble()),
+                            ExcelCell.str(ex.latestDate)
+                        ),
+                        if (i % 2 == 1) 3 else 0
+                    )
+                }
+                sheets.add(prs)
+
+                val volSheet = ExcelSheet(
+                    if (en) "Session Volume" else "Volumen Sesiones",
+                    doubleArrayOf(18.0, 22.0)
+                )
+                volSheet.addBannerRow(
+                    listOf(if (en) "Session Volume History" else "Historial de Volumen por Sesión")
+                )
+                volSheet.addEmptyRow()
+                volSheet.addHeaderRow(
+                    if (en) listOf("Date", "Volume ($unit)")
+                    else listOf("Fecha", "Volumen ($unit)")
+                )
+                if (sessionVolumes != null) {
+                    for (i in sessionVolumes.indices) {
+                        val v = sessionVolumes[i]
+                        volSheet.addRow(
+                            listOf(
+                                ExcelCell.str(v.date ?: ""),
+                                ExcelCell.num(round1(convertWeight(v.volumeKg, unit)))
+                            ),
+                            if (i % 2 == 1) 3 else 0
+                        )
+                    }
+                }
+                sheets.add(volSheet)
+            }
+        }
+        return sheets
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    internal fun writeXlsxWorkbook(outputFile: File, sheets: List<ExcelSheet>) {
+        val parent = outputFile.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
+        }
+        ZipOutputStream(FileOutputStream(outputFile)).use { zos ->
+            putZipEntry(zos, "[Content_Types].xml", buildContentTypesXml(sheets.size))
+            putZipEntry(zos, "_rels/.rels", buildRootRelsXml())
+            putZipEntry(zos, "xl/workbook.xml", buildWorkbookXml(sheets))
+            putZipEntry(zos, "xl/_rels/workbook.xml.rels", buildWorkbookRelsXml(sheets.size))
+            putZipEntry(zos, "xl/styles.xml", buildStylesXml())
+            for (i in sheets.indices) {
+                putZipEntry(zos, "xl/worksheets/sheet${i + 1}.xml", buildWorksheetXml(sheets[i]))
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun putZipEntry(zos: ZipOutputStream, path: String, content: String) {
+        zos.putNextEntry(ZipEntry(path))
+        zos.write(content.toByteArray(StandardCharsets.UTF_8))
+        zos.closeEntry()
+    }
+
+    private fun buildContentTypesXml(sheetCount: Int): String {
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+            .append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
+            .append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
+            .append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
+            .append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>")
+            .append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
+        for (i in 1..sheetCount) {
+            sb.append("<Override PartName=\"/xl/worksheets/sheet").append(i)
+                .append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+        }
+        sb.append("</Types>")
+        return sb.toString()
+    }
+
+    private fun buildRootRelsXml(): String =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>" +
+            "</Relationships>"
+
+    private fun buildWorkbookXml(sheets: List<ExcelSheet>): String {
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+            .append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" ")
+            .append("xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
+            .append("<sheets>")
+        for (i in sheets.indices) {
+            sb.append("<sheet name=\"").append(escapeXml(sanitizeSheetName(sheets[i].name)))
+                .append("\" sheetId=\"").append(i + 1)
+                .append("\" r:id=\"rId").append(i + 1).append("\"/>")
+        }
+        sb.append("</sheets></workbook>")
+        return sb.toString()
+    }
+
+    private fun buildWorkbookRelsXml(sheetCount: Int): String {
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+            .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+        for (i in 1..sheetCount) {
+            sb.append("<Relationship Id=\"rId").append(i)
+                .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet")
+                .append(i).append(".xml\"/>")
+        }
+        sb.append("<Relationship Id=\"rId").append(sheetCount + 1)
+            .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
+            .append("</Relationships>")
+        return sb.toString()
+    }
+
+    private fun buildStylesXml(): String =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+            "<fonts count=\"4\">" +
+            "<font><sz val=\"11\"/><color rgb=\"FF18181B\"/><name val=\"Calibri\"/></font>" +
+            "<font><b/><sz val=\"13\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
+            "<font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
+            "<font><b/><sz val=\"11\"/><color rgb=\"FF059669\"/><name val=\"Calibri\"/></font>" +
+            "</fonts>" +
+            "<fills count=\"6\">" +
+            "<fill><patternFill patternType=\"none\"/></fill>" +
+            "<fill><patternFill patternType=\"gray125\"/></fill>" +
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF09090B\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF27272A\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF4F4F5\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFECFDF5\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            "</fills>" +
+            "<borders count=\"2\">" +
+            "<border><left/><right/><top/><bottom/><diagonal/></border>" +
+            "<border>" +
+            "<left style=\"thin\"><color rgb=\"FFE4E4E7\"/></left>" +
+            "<right style=\"thin\"><color rgb=\"FFE4E4E7\"/></right>" +
+            "<top style=\"thin\"><color rgb=\"FFE4E4E7\"/></top>" +
+            "<bottom style=\"thin\"><color rgb=\"FFE4E4E7\"/></bottom>" +
+            "<diagonal/>" +
+            "</border>" +
+            "</borders>" +
+            "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
+            "<cellXfs count=\"5\">" +
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\"/>" +
+            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\"/>" +
+            "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\"/>" +
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\"/>" +
+            "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"5\" borderId=\"1\" xfId=\"0\"/>" +
+            "</cellXfs>" +
+            "</styleSheet>"
+
+    private fun buildWorksheetXml(sheet: ExcelSheet): String {
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+            .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+
+        if (sheet.columnWidths != null && sheet.columnWidths.isNotEmpty()) {
+            sb.append("<cols>")
+            for (i in sheet.columnWidths.indices) {
+                sb.append("<col min=\"").append(i + 1).append("\" max=\"").append(i + 1)
+                    .append("\" width=\"").append(String.format(Locale.US, "%.1f", sheet.columnWidths[i]))
+                    .append("\" customWidth=\"1\"/>")
+            }
+            sb.append("</cols>")
+        }
+
+        sb.append("<sheetData>")
+        for (r in sheet.rows.indices) {
+            val row = sheet.rows[r]
+            val rowNum = r + 1
+            sb.append("<row r=\"").append(rowNum).append("\">")
+            for (c in row.cells.indices) {
+                val cell = row.cells[c]
+                val ref = columnRef(c) + rowNum
+                if (cell.isNumeric) {
+                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(row.styleIndex)
+                        .append("\"><v>").append(formatExcelNumber(cell.numValue)).append("</v></c>")
+                } else {
+                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(row.styleIndex)
+                        .append("\" t=\"inlineStr\"><is><t>")
+                        .append(escapeXml(cell.strValue)).append("</t></is></c>")
+                }
+            }
+            sb.append("</row>")
+        }
+        sb.append("</sheetData></worksheet>")
+        return sb.toString()
+    }
+
+    private fun columnRef(zeroBasedCol: Int): String {
+        val sb = StringBuilder()
+        var col = zeroBasedCol
+        while (col >= 0) {
+            sb.insert(0, ('A'.code + (col % 26)).toChar())
+            col = (col / 26) - 1
+        }
+        return sb.toString()
+    }
+
+    private fun sanitizeSheetName(raw: String?): String {
+        var clean = (raw ?: "Sheet").replace(Regex("[:\\\\/?*\\[\\]]"), " ").trim()
+        if (clean.isEmpty()) clean = "Sheet"
+        return if (clean.length > 31) clean.substring(0, 31) else clean
+    }
+
+    private fun formatExcelNumber(value: Double): String {
+        if (!value.isFinite()) return "0"
+        return if (abs(value - Math.rint(value)) < 1e-6) {
+            value.roundToLong().toString()
+        } else {
+            String.format(Locale.US, "%.2f", value)
+        }
+    }
+
+    private fun escapeXml(input: String?): String {
+        if (input == null) return ""
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
+                '\'' -> sb.append("&apos;")
+                else -> if (ch.code >= 0x20 || ch == '\t' || ch == '\n' || ch == '\r') {
+                    sb.append(ch)
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun formatSetTypeLabel(rawType: String?, english: Boolean): String {
+        val type = SetType.fromValue(rawType)
+        return if (english) {
+            when (type) {
+                SetType.WARMUP -> "Warm-up"
+                SetType.FAILURE -> "Failure"
+                SetType.DROPSET -> "Drop set"
+                SetType.NORMAL -> "Effective"
+            }
+        } else {
+            type.displayName()
+        }
+    }
+
+    private fun formatMealTypeLabel(raw: String?, english: Boolean): String {
+        if (raw == null) return if (english) "Lunch" else "Comida"
+        return when (raw.uppercase(Locale.US)) {
+            "DESAYUNO" -> if (english) "Breakfast" else "Desayuno"
+            "COMIDA" -> if (english) "Lunch" else "Comida"
+            "CENA" -> if (english) "Dinner" else "Cena"
+            "SNACK" -> "Snack"
+            else -> raw
+        }
+    }
+
+    private fun convertWeight(kg: Double, unit: String): Double =
+        if ("lb".equals(unit, ignoreCase = true)) kg * 2.2046226218 else kg
+
+    private fun round1(v: Double): Double = Math.round(v * 10.0) / 10.0
+
+    private fun pct(consumed: Double, goal: Double): Double =
+        if (goal > 0) Math.round((consumed * 1000.0) / goal) / 10.0 else 0.0
+
+    internal class ExcelSheet(
+        val name: String,
+        val columnWidths: DoubleArray?
+    ) {
+        val rows = ArrayList<ExcelRow>()
+
+        fun addBannerRow(values: List<String>) {
+            rows.add(ExcelRow(values.map { ExcelCell.str(it) }, 1))
+        }
+
+        fun addHeaderRow(values: List<String>) {
+            rows.add(ExcelRow(values.map { ExcelCell.str(it) }, 2))
+        }
+
+        fun addRow(cells: List<ExcelCell>, styleIndex: Int) {
+            rows.add(ExcelRow(cells, styleIndex))
+        }
+
+        fun addEmptyRow() {
+            rows.add(ExcelRow(emptyList(), 0))
+        }
+    }
+
+    internal class ExcelRow(
+        val cells: List<ExcelCell>,
+        val styleIndex: Int
+    )
+
+    internal class ExcelCell private constructor(
+        val isNumeric: Boolean,
+        val strValue: String,
+        val numValue: Double
+    ) {
+        companion object {
+            fun str(value: String?): ExcelCell = ExcelCell(false, value ?: "", 0.0)
+            fun num(value: Double): ExcelCell = ExcelCell(true, "", value)
+        }
+    }
+
+    private fun formatRoutineExercisesSummary(r: RoutineEntity): String {
+        val configs = RoutineExerciseConfig.fromEntity(r.exerciseNames, r.exerciseConfigsJson)
+        if (configs.isEmpty()) {
+            val rawNames = r.exerciseNames
+            return if (rawNames.isNullOrEmpty()) "-" else rawNames
+        }
+        val sb = StringBuilder()
+        for (i in configs.indices) {
+            val c = configs[i]
+            if (i > 0) sb.append(", ")
+            sb.append(i + 1).append(". ").append(c.name).append(" (")
+            if (c.targetWeightKg > 0.0) {
+                sb.append(String.format(Locale.US, "%.1f kg · ", c.targetWeightKg))
+            }
+            sb.append(c.targetSets).append("x").append(c.targetReps)
+                .append(" · ").append(c.formattedRestMmSs).append(")")
+        }
+        return sb.toString()
+    }
+}

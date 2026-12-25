@@ -360,7 +360,7 @@ private fun WorkoutHeroCard(
             AppleGroupedRow(
                 title = stringResource(R.string.workout_import_link),
                 onClick = onImportRoutineLink,
-                titleColor = colorScheme.onSurfaceVariant,
+                titleColor = colorScheme.onSurface,
                 trailingText = "›",
                 trailingColor = accents.textMuted,
                 showDivider = false
@@ -475,10 +475,11 @@ private fun RoutineCard(
                             text = routine.dateTimeText,
                             style = GymCoreTextStyles.CaptionMuted.copy(
                                 fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
                                 fontFeatureSettings = "tnum"
                             ),
                             color = accents.textMuted,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -573,9 +574,9 @@ private fun RecentSessionCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = session.sessionName,
-                    style = GymCoreTextStyles.CardTitle.copy(fontSize = 14.sp),
+                    style = GymCoreTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
                     color = colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -590,10 +591,11 @@ private fun RecentSessionCard(
                         text = "${session.dateTimeText} · ${session.durationText}",
                         style = GymCoreTextStyles.CaptionMuted.copy(
                             fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -633,7 +635,7 @@ private fun WorkoutCategoryBadge(label: String) {
 
 private val PreviewWorkoutHomeState = WorkoutHomeUiState(
     languageShortLabel = "ES",
-    heroStatText = "Última sesión: 23 dic · 54m · 4 sesiones en 7d",
+    heroStatText = "Última: 23 diciembre 2026 · 00:54:00 · 4 en 7 días",
     categories = listOf(
         CategoryChipUi("NONE", "Todas", true),
         CategoryChipUi("STRENGTH", "Fuerza", false),
@@ -646,7 +648,7 @@ private val PreviewWorkoutHomeState = WorkoutHomeUiState(
             id = 1L,
             name = "Torso Fuerza A",
             categoryLabel = "Fuerza",
-            dateTimeText = "22 dic 2026 · 18:30",
+            dateTimeText = "22 diciembre 2026 · 18:30",
             previewExercises = listOf(
                 "Press de banca plano",
                 "Remo con barra",
@@ -659,7 +661,7 @@ private val PreviewWorkoutHomeState = WorkoutHomeUiState(
             id = 2L,
             name = "Pierna Hipertrofia",
             categoryLabel = "Hipertrofia",
-            dateTimeText = "20 dic 2026 · 08:15",
+            dateTimeText = "20 diciembre 2026 · 08:15",
             previewExercises = listOf(
                 "Sentadilla libre",
                 "Peso muerto rumano"
@@ -674,8 +676,8 @@ private val PreviewWorkoutHomeState = WorkoutHomeUiState(
             id = 10L,
             sessionName = "Torso Fuerza A",
             categoryLabel = "Fuerza",
-            dateTimeText = "23 dic 2026 · 19:00",
-            durationText = "54m"
+            dateTimeText = "23 diciembre 2026 · 19:00",
+            durationText = "54 minutos"
         )
     ),
     hasAnySessions = true

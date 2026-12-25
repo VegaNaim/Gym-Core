@@ -47,12 +47,14 @@ public final class ActiveSessionNotificationHelper {
 
     public static final int NOTIFICATION_ID_WORKOUT = 4100;
     public static final int NOTIFICATION_ID_REST_TIMER = 4101;
+    public static final int NOTIFICATION_ID_STOPWATCH = 4102;
 
     public static final String CHANNEL_WORKOUT_LIVE = "active_workout_live_updates";
     public static final String CHANNEL_REST_LIVE = "rest_timer_countdown";
 
     private static final int COLOR_ACCENT_WORKOUT = 0xFF00B4FF;
     private static final int COLOR_ACCENT_REST = 0xFFFF7A00;
+    private static final int COLOR_ACCENT_STOPWATCH = 0xFF00E5A0;
 
     private static final String EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing";
 
@@ -325,9 +327,109 @@ public final class ActiveSessionNotificationHelper {
         }
     }
 
+    public static void cancelStopwatchNotification(@NonNull Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.cancel(NOTIFICATION_ID_STOPWATCH);
+        }
+    }
+
     public static void cancelAll(@NonNull Context context) {
         cancelWorkoutNotification(context);
         cancelRestNotification(context);
+        cancelStopwatchNotification(context);
+    }
+
+    @NonNull
+    public static Notification buildStopwatchNotification(
+            @NonNull Context context,
+            long elapsedMillis,
+            boolean running,
+            boolean paused,
+            int lapCount
+    ) {
+        Context loc = LocaleHelper.localizedContext(context);
+        Intent openIntent = new Intent(context, WorkoutActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        ActiveWorkoutDraftStore.ActiveWorkoutDraft activeDraft = ActiveWorkoutDraftStore.load(context);
+        if (activeDraft != null) {
+            openIntent.putExtra(WorkoutActivity.EXTRA_SESSION_ID, activeDraft.sessionId);
+        }
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                context, 300, openIntent, pendingIntentFlags());
+
+        long safeElapsed = Math.max(0L, elapsedMillis);
+        String title = loc.getString(R.string.timer_tab_stopwatch);
+        String lapSuffix = lapCount > 0 ? " · " + loc.getString(R.string.stopwatch_lap_label, lapCount) : "";
+        String contentText = paused
+                ? formatStopwatchMmSs(safeElapsed) + " · " + loc.getString(R.string.minibar_paused_label) + lapSuffix
+                : loc.getString(R.string.workout_status_active) + lapSuffix;
+        String shortChipText = paused
+                ? loc.getString(R.string.minibar_paused_label)
+                : formatStopwatchMmSs(safeElapsed);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_WORKOUT_LIVE)
+                .setSmallIcon(R.drawable.ic_timer)
+                .setColor(COLOR_ACCENT_STOPWATCH)
+                .setSubText(loc.getString(R.string.app_name))
+                .setContentTitle(title)
+                .setContentText(contentText)
+                .setContentIntent(contentIntent)
+                .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW);
+
+        long nowWall = System.currentTimeMillis();
+        if (running) {
+            builder.setUsesChronometer(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                builder.setChronometerCountDown(false);
+            }
+            builder.setWhen(computeAscendingChronometerBaseWallMs(nowWall, safeElapsed));
+        } else {
+            builder.setUsesChronometer(false);
+            builder.setWhen(nowWall);
+        }
+
+        PendingIntent pauseOrResume = serviceAction(
+                context,
+                running ? RestTimerService.ACTION_SW_PAUSE : RestTimerService.ACTION_SW_RESUME,
+                0L,
+                301
+        );
+        builder.addAction(
+                running ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                loc.getString(running ? R.string.minibar_pause : R.string.minibar_resume),
+                pauseOrResume
+        );
+        builder.addAction(
+                android.R.drawable.ic_input_add,
+                loc.getString(R.string.stopwatch_lap),
+                serviceAction(context, RestTimerService.ACTION_SW_LAP, 0L, 302)
+        );
+        builder.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                loc.getString(R.string.stopwatch_reset),
+                serviceAction(context, RestTimerService.ACTION_SW_RESET, 0L, 303)
+        );
+
+        applyLiveUpdatePromotion(builder, shortChipText);
+        return builder.build();
+    }
+
+    @NonNull
+    public static String formatStopwatchMmSs(long millis) {
+        long totalSeconds = Math.max(0L, millis / 1000L);
+        long hours = totalSeconds / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        if (hours > 0L) {
+            return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format(Locale.US, "%02d:%02d", minutes, seconds);
     }
 
     /**

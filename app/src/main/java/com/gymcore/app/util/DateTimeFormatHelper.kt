@@ -18,14 +18,14 @@ object DateTimeFormatHelper {
     @JvmOverloads
     fun formatDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
         val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
-        return SimpleDateFormat("dd MMM yyyy · HH:mm", locale).format(Date(safe))
+        return SimpleDateFormat("d MMMM yyyy · HH:mm", locale).format(Date(safe))
     }
 
     @JvmStatic
     @JvmOverloads
     fun formatDateOnly(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
         val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
-        return SimpleDateFormat("dd MMM yyyy", locale).format(Date(safe))
+        return SimpleDateFormat("d MMMM yyyy", locale).format(Date(safe))
     }
 
     @JvmStatic

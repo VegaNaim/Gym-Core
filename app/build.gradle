@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.google.services)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 def localProperties = new Properties()
@@ -101,7 +102,7 @@ dependencies {
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("com.google.guava:guava:33.3.1-android")
-    annotationProcessor libs.room.compiler
+    ksp libs.room.compiler
     testImplementation libs.junit
     testImplementation 'org.json:json:20240303'
     testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
