@@ -983,6 +983,7 @@
     <string name="ai_model_optional_note">The app and scanner work completely without downloading it.</string>
     <string name="ai_model_wifi_notice">%1$s (%2$s) · Wi-Fi only · The app works completely without downloading it.</string>
     <string name="ai_model_download_wifi_btn">Download model (Wi-Fi)</string>
+    <string name="ai_model_import_local_btn">Import local file (.litertlm)</string>
     <string name="ai_model_downloading_label">Downloading over Wi-Fi…</string>
     <string name="ai_model_verifying_label">Verifying integrity (SHA-256)…</string>
     <string name="ai_model_installed_status">Installed locally</string>

@@ -56,6 +56,7 @@ class ProFragment : Fragment() {
 
     private lateinit var createBackupDocument: ActivityResultLauncher<String>
     private lateinit var openBackupDocument: ActivityResultLauncher<Array<String>>
+    private lateinit var openLocalModelDocument: ActivityResultLauncher<Array<String>>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +69,13 @@ class ProFragment : Fragment() {
             ActivityResultContracts.OpenDocument()
         ) { uri ->
             if (uri != null) backupManager.importJson(uri, this::showBackupResult)
+        }
+        openLocalModelDocument = registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null && isAdded) {
+                aiModelManager.importFromUri(requireContext(), uri)
+            }
         }
     }
 
@@ -290,6 +298,11 @@ class ProFragment : Fragment() {
         override fun onDownloadAiModel() {
             if (!isAdded) return
             aiModelManager.startDownload()
+        }
+
+        override fun onImportLocalAiModel() {
+            if (!isAdded) return
+            openLocalModelDocument.launch(arrayOf("*/*"))
         }
 
         override fun onCancelAiModelDownload() {

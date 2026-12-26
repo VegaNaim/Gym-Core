@@ -136,4 +136,72 @@ class OnDeviceModelManagerTest {
         assertFalse("Corrupt model must never be promoted to final file", manager.modelFile.exists())
         assertFalse("Temp file must be deleted on SHA-256 mismatch", File(dir, "gemma3_1b.litertlm.tmp").exists())
     }
+
+    @Test
+    fun reportsClearMessageOnHttp404And401() {
+        val dir = tempFolder.newFolder("ai_models_404")
+        val manager404 = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(downloadUrl = "https://example.invalid/missing.litertlm"),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            streamOpener = ModelStreamOpener { throw java.io.IOException("HTTP 404") },
+            ioExecutor = directExecutor,
+            english = false
+        )
+        manager404.startDownload()
+        val state404 = manager404.state.value
+        assertTrue(state404 is ModelDownloadState.Error)
+        val msg404 = (state404 as ModelDownloadState.Error).message
+        assertTrue("Expected 404 explanation, got: $msg404", msg404.contains("404") && msg404.contains(".litertlm"))
+        assertFalse(manager404.modelFile.exists())
+
+        val manager401 = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(downloadUrl = "https://example.invalid/gated.task"),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            streamOpener = ModelStreamOpener { throw java.io.IOException("HTTP 401") },
+            ioExecutor = directExecutor,
+            english = true
+        )
+        manager401.startDownload()
+        val state401 = manager401.state.value
+        assertTrue(state401 is ModelDownloadState.Error)
+        val msg401 = (state401 as ModelDownloadState.Error).message
+        assertTrue("Expected 401 explanation, got: $msg401", msg401.contains("401") && msg401.contains(".litertlm"))
+    }
+
+    @Test
+    fun importsLocalModelAtomicallyAndRejectsEmptyFile() {
+        val dir = tempFolder.newFolder("ai_models_local_import")
+        val payload = "local-gemma3-1b-litertlm-bytes".repeat(128).toByteArray()
+        val validSha = sha256Hex(payload)
+
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(
+                fileName = "gemma3_1b.litertlm",
+                estimatedSizeBytes = payload.size.toLong(),
+                expectedSha256 = validSha
+            ),
+            wifiChecker = WifiConnectivityChecker { false }, // Local import must work offline
+            capabilityProvider = { supportedCapability },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        // Empty file rejected
+        manager.importFromStream(ByteArrayInputStream(ByteArray(0)), 0L)
+        assertTrue(manager.state.value is ModelDownloadState.Error)
+        assertFalse(manager.modelFile.exists())
+
+        // Valid local file imported atomically
+        manager.importFromStream(ByteArrayInputStream(payload), payload.size.toLong())
+        val ready = manager.state.value
+        assertTrue("Expected Ready state after local import, got $ready", ready is ModelDownloadState.Ready)
+        assertEquals(payload.size.toLong(), (ready as ModelDownloadState.Ready).sizeBytes)
+        assertTrue(manager.modelFile.exists())
+        assertFalse(File(dir, "gemma3_1b.litertlm.tmp").exists())
+    }
 }

@@ -98,6 +98,7 @@ interface ProActions {
     fun onToggleDebugPro(enabled: Boolean)
     fun onOpenDebugNanoDiag()
     fun onDownloadAiModel()
+    fun onImportLocalAiModel()
     fun onCancelAiModelDownload()
     fun onDeleteAiModel()
     fun onOpenAiBenchmarks()
@@ -511,6 +512,7 @@ fun ProScreen(
             onDownloadClick = actions::onDownloadAiModel,
             onCancelClick = actions::onCancelAiModelDownload,
             onDeleteClick = actions::onDeleteAiModel,
+            onImportLocalClick = actions::onImportLocalAiModel,
             onOpenBenchmarksClick = if (state.showDebugSection) actions::onOpenAiBenchmarks else null
         )
 
@@ -719,6 +721,7 @@ private val NoOpProActions = object : ProActions {
     override fun onToggleDebugPro(enabled: Boolean) {}
     override fun onOpenDebugNanoDiag() {}
     override fun onDownloadAiModel() {}
+    override fun onImportLocalAiModel() {}
     override fun onCancelAiModelDownload() {}
     override fun onDeleteAiModel() {}
     override fun onOpenAiBenchmarks() {}

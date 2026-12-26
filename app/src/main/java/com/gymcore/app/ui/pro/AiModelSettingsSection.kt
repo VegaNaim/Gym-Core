@@ -65,6 +65,7 @@ fun AiModelSettingsSection(
     onDownloadClick: () -> Unit,
     onCancelClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    onImportLocalClick: (() -> Unit)? = null,
     onOpenBenchmarksClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -234,6 +235,24 @@ fun AiModelSettingsSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (onImportLocalClick != null) {
+                        OutlinedButton(
+                            onClick = onImportLocalClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.outlineVariant)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_model_import_local_btn),
+                                style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -418,6 +437,24 @@ fun AiModelSettingsSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (onImportLocalClick != null) {
+                        OutlinedButton(
+                            onClick = onImportLocalClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.outlineVariant)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_model_import_local_btn),
+                                style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

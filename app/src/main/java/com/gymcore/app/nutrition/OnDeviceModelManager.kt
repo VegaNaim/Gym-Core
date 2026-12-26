@@ -3,6 +3,7 @@ package com.gymcore.app.nutrition
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -198,6 +199,166 @@ class OnDeviceModelManager(
         }
     }
 
+    /**
+     * Atomically imports a user-selected local `.litertlm` file (via SAF `OpenDocument`)
+     * into `filesDir/ai_models/gemma3_1b.litertlm`, validating size > 0 and SHA-256 if configured.
+     */
+    fun importFromUri(context: Context, uri: Uri) {
+        val appCtx = context.applicationContext
+        if (!downloadActive.compareAndSet(false, true)) {
+            return
+        }
+        cancelRequested.set(false)
+        _state.value = ModelDownloadState.Downloading(
+            bytesRead = 0L,
+            totalBytes = spec.estimatedSizeBytes,
+            percent = 0
+        )
+        ioExecutor.execute {
+            val stream = try {
+                appCtx.contentResolver.openInputStream(uri)
+            } catch (e: Exception) {
+                downloadActive.set(false)
+                _state.value = ModelDownloadState.Error(
+                    message = e.message?.takeIf { it.isNotBlank() }
+                        ?: if (english) "Could not open the selected file."
+                        else "No se pudo abrir el archivo seleccionado."
+                )
+                return@execute
+            }
+            if (stream == null) {
+                downloadActive.set(false)
+                _state.value = ModelDownloadState.Error(
+                    message = if (english) "Could not read the selected file."
+                    else "No se pudo leer el archivo seleccionado."
+                )
+                return@execute
+            }
+            val estimatedSize = try {
+                appCtx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+            } catch (_: Exception) {
+                -1L
+            }
+            importFromStreamBlocking(stream, estimatedSize)
+        }
+    }
+
+    /**
+     * Pure JVM-testable atomic import from an [InputStream] into [modelFile].
+     */
+    fun importFromStream(inputStream: InputStream, expectedSizeBytes: Long = -1L) {
+        if (!downloadActive.compareAndSet(false, true)) {
+            try {
+                inputStream.close()
+            } catch (_: Exception) {
+            }
+            return
+        }
+        cancelRequested.set(false)
+        _state.value = ModelDownloadState.Downloading(
+            bytesRead = 0L,
+            totalBytes = if (expectedSizeBytes > 0L) expectedSizeBytes else spec.estimatedSizeBytes,
+            percent = 0
+        )
+        ioExecutor.execute {
+            importFromStreamBlocking(inputStream, expectedSizeBytes)
+        }
+    }
+
+    private fun importFromStreamBlocking(inputStream: InputStream, expectedSizeBytes: Long) {
+        try {
+            if (!modelsDir.exists() && !modelsDir.mkdirs()) {
+                throw IOException("Could not create models directory: ${modelsDir.absolutePath}")
+            }
+            deleteFileQuietly(tempFile)
+
+            val totalBytes = if (expectedSizeBytes > 0L) expectedSizeBytes else spec.estimatedSizeBytes
+            val expectedSha = spec.expectedSha256?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
+            val digest = if (expectedSha != null) MessageDigest.getInstance("SHA-256") else null
+
+            var bytesReadTotal = 0L
+            var lastEmittedPercent = -1
+            val buffer = ByteArray(BUFFER_SIZE)
+
+            BufferedInputStream(inputStream, BUFFER_SIZE).use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    while (true) {
+                        if (cancelRequested.get()) {
+                            deleteFileQuietly(tempFile)
+                            _state.value = ModelDownloadState.NotDownloaded
+                            return
+                        }
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        digest?.update(buffer, 0, read)
+                        bytesReadTotal += read
+
+                        val pct = if (totalBytes > 0L) {
+                            ((bytesReadTotal * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                        } else {
+                            0
+                        }
+                        if (pct != lastEmittedPercent || bytesReadTotal == read.toLong()) {
+                            lastEmittedPercent = pct
+                            _state.value = ModelDownloadState.Downloading(
+                                bytesRead = bytesReadTotal,
+                                totalBytes = totalBytes,
+                                percent = pct
+                            )
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+
+            if (bytesReadTotal <= 0L) {
+                deleteFileQuietly(tempFile)
+                _state.value = ModelDownloadState.Error(
+                    message = if (english) "The selected file is empty."
+                    else "El archivo seleccionado está vacío."
+                )
+                return
+            }
+
+            _state.value = ModelDownloadState.Verifying
+            if (expectedSha != null && digest != null) {
+                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                    deleteFileQuietly(tempFile)
+                    _state.value = ModelDownloadState.Error(
+                        message = if (english) {
+                            "Model integrity check (SHA-256) failed."
+                        } else {
+                            "Falló la verificación de integridad (SHA-256)."
+                        }
+                    )
+                    return
+                }
+            }
+
+            moveAtomically(tempFile, modelFile)
+            cleanupOrphanedTempFiles()
+            _state.value = ModelDownloadState.Ready(
+                sizeBytes = modelFile.length(),
+                filePath = modelFile.absolutePath
+            )
+        } catch (e: Exception) {
+            deleteFileQuietly(tempFile)
+            _state.value = ModelDownloadState.Error(
+                message = e.message?.takeIf { it.isNotBlank() }
+                    ?: if (english) "Could not import local model."
+                    else "No se pudo importar el modelo local."
+            )
+        } finally {
+            try {
+                inputStream.close()
+            } catch (_: Exception) {
+            }
+            downloadActive.set(false)
+        }
+    }
+
     private fun runDownloadBlocking() {
         var opened: OpenedModelStream? = null
         try {
@@ -312,8 +473,7 @@ class OnDeviceModelManager(
                 _state.value = ModelDownloadState.NotDownloaded
             } else {
                 _state.value = ModelDownloadState.Error(
-                    message = e.message?.takeIf { it.isNotBlank() }
-                        ?: if (english) "Download error." else "Error al descargar el modelo."
+                    message = formatDownloadErrorMessage(e, english)
                 )
             }
         } finally {
@@ -417,23 +577,67 @@ class OnDeviceModelManager(
             "Se perdió la conexión Wi-Fi. La descarga se detuvo para no usar datos móviles."
         }
 
+        @JvmStatic
+        fun formatDownloadErrorMessage(error: Exception, english: Boolean): String {
+            val raw = error.message?.trim().orEmpty()
+            return when {
+                raw.contains("404") -> if (english) {
+                    "HTTP 404: The model file was not found at the server URL. You can import a local .litertlm file instead."
+                } else {
+                    "HTTP 404: El archivo del modelo no existe en la URL configurada. Puedes importar un archivo .litertlm local."
+                }
+                raw.contains("401") || raw.contains("403") -> if (english) {
+                    "HTTP ${if (raw.contains("403")) "403" else "401"}: The server requires authentication or license acceptance. You can import a local .litertlm file instead."
+                } else {
+                    "HTTP ${if (raw.contains("403")) "403" else "401"}: El servidor requiere autenticación o aceptar la licencia. Puedes importar un archivo .litertlm local."
+                }
+                raw.isNotEmpty() -> raw
+                else -> if (english) "Download error." else "Error al descargar el modelo."
+            }
+        }
+
+        private const val MAX_REDIRECTS = 6
+
         private val DEFAULT_HTTP_OPENER = ModelStreamOpener { rawUrl ->
-            val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                requestMethod = "GET"
+            var currentUrl = URL(rawUrl)
+            var redirects = 0
+            while (redirects <= MAX_REDIRECTS) {
+                val connection = (currentUrl.openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    requestMethod = "GET"
+                }
+                val code = connection.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM ||
+                    code == HttpURLConnection.HTTP_MOVED_TEMP ||
+                    code == HttpURLConnection.HTTP_SEE_OTHER ||
+                    code == 307 ||
+                    code == 308
+                ) {
+                    val location = connection.getHeaderField("Location")
+                    connection.disconnect()
+                    if (location.isNullOrBlank()) {
+                        throw IOException("HTTP $code redirect without Location header")
+                    }
+                    redirects++
+                    if (redirects > MAX_REDIRECTS) {
+                        throw IOException("Too many redirects (>$MAX_REDIRECTS)")
+                    }
+                    currentUrl = URL(currentUrl, location)
+                    continue
+                }
+                if (code !in 200..299) {
+                    connection.disconnect()
+                    throw IOException("HTTP $code")
+                }
+                return@ModelStreamOpener OpenedModelStream(
+                    inputStream = connection.inputStream,
+                    contentLength = connection.contentLengthLong,
+                    closeConnection = { connection.disconnect() }
+                )
             }
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                connection.disconnect()
-                throw IOException("HTTP $code")
-            }
-            OpenedModelStream(
-                inputStream = connection.inputStream,
-                contentLength = connection.contentLengthLong,
-                closeConnection = { connection.disconnect() }
-            )
+            throw IOException("Too many redirects (>$MAX_REDIRECTS)")
         }
     }
 }
