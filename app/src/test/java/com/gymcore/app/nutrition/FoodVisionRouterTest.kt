@@ -75,7 +75,8 @@ class FoodVisionRouterTest {
             scriptedOutcomes.add(error)
         }
 
-        override fun getEngineType(): FoodVisionEngine.EngineType = type
+        override val engineType: FoodVisionEngine.EngineType
+            get() = type
 
         override fun checkAvailability(): FoodVisionEngine.Availability = availability
 
@@ -350,7 +351,8 @@ class FoodVisionRouterTest {
         val releasePrimary = CountDownLatch(1)
 
         val blockingPrimary = object : FoodVisionEngine {
-            override fun getEngineType() = FoodVisionEngine.EngineType.GEMINI_NANO
+            override val engineType: FoodVisionEngine.EngineType
+                get() = FoodVisionEngine.EngineType.GEMINI_NANO
             override fun checkAvailability() = FoodVisionEngine.Availability.AVAILABLE
             @Throws(FoodVisionEngine.EngineFailureException::class)
             override fun analyze(
