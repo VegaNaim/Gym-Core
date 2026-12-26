@@ -100,6 +100,11 @@ object HapticFeedbackHelper {
     }
 
     @JvmStatic
+    fun markTouchHaptic() {
+        lastTouchHapticUptimeMs = SystemClock.uptimeMillis()
+    }
+
+    @JvmStatic
     fun wasRecentTouchHaptic(windowMs: Long): Boolean =
         SystemClock.uptimeMillis() - lastTouchHapticUptimeMs < windowMs
 

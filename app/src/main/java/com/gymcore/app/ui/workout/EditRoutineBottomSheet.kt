@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -78,6 +79,9 @@ class EditRoutineBottomSheet : BottomSheetDialogFragment() {
     override fun onStart() {
         super.onStart()
         GymBottomSheetHelper.configure(dialog, null)
+        // Prevent double IME shift between BottomSheetDialog window and Compose imePadding()
+        // which causes Android's text cursor teardrop handle to float above TextFields.
+        dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

@@ -85,6 +85,7 @@ import com.gymcore.app.ui.components.GymDigitalArrowButton
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
@@ -193,7 +194,8 @@ object ActiveWorkoutComposeHost {
             setContent {
                 GymCoreTheme {
                     val state by stateLiveData.observeAsState(ActiveWorkoutUiState())
-                    ActiveWorkoutScreen(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    ActiveWorkoutScreen(state = state, actions = hapticActions)
                 }
             }
         }

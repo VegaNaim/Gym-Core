@@ -52,13 +52,14 @@ class BillingManager private constructor(context: Context) : PurchasesUpdatedLis
 
     init {
         updateProState()
-        billingClient = BillingClient.newBuilder(context)
+        billingClient = BillingClient.newBuilder(appContext)
             .setListener(this)
             .enablePendingPurchases(
                 PendingPurchasesParams.newBuilder()
                     .enableOneTimeProducts()
                     .build()
             )
+            .enableAutoServiceReconnection()
             .build()
         connect()
     }
@@ -189,11 +190,16 @@ class BillingManager private constructor(context: Context) : PurchasesUpdatedLis
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(products)
             .build()
-        billingClient.queryProductDetailsAsync(params) { billingResult, productsResult ->
+        billingClient.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
+            val productsResult = queryProductDetailsResult.productDetailsList
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 subscriptionProducts.clear()
                 for (product in productsResult) {
                     subscriptionProducts[product.productId] = product
+                }
+                val unfetched = queryProductDetailsResult.unfetchedProductList
+                if (unfetched.isNotEmpty()) {
+                    Log.w(TAG, "Unfetched subscription products: ${unfetched.size}")
                 }
             } else {
                 Log.w(TAG, "Product query failed: ${billingResult.debugMessage}")

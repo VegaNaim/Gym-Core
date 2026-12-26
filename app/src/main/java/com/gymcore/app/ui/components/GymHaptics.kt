@@ -16,18 +16,26 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.gymcore.app.R
+import com.gymcore.app.utils.HapticFeedbackHelper
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 
 /**
  * Lightweight Compose haptic feedback wrapper that respects the user's system
- * haptic/vibration settings via Android's [View.performHapticFeedback].
+ * haptic/vibration settings via Android's [View.performHapticFeedback] with
+ * unified 45ms deduplication against [HapticFeedbackHelper].
  */
 @Immutable
 class GymHaptics(private val view: View) {
     fun click() {
+        if (HapticFeedbackHelper.wasRecentTouchHaptic(45L)) return
+        HapticFeedbackHelper.markTouchHaptic()
         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
     fun tick() {
+        if (HapticFeedbackHelper.wasRecentTouchHaptic(45L)) return
+        HapticFeedbackHelper.markTouchHaptic()
         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
@@ -41,6 +49,34 @@ class GymHaptics(private val view: View) {
 fun rememberGymHaptics(): GymHaptics {
     val view = LocalView.current
     return remember(view) { GymHaptics(view) }
+}
+
+/**
+ * Wraps any `*Actions` interface so every interactive tap fires a single deduplicated
+ * haptic pulse while skipping text-input change and scroll callbacks.
+ */
+@Composable
+inline fun <reified T : Any> rememberHapticActions(actions: T): T {
+    val haptics = rememberGymHaptics()
+    return remember(actions, haptics) {
+        val iface = T::class.java
+        Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
+            val name = method.name
+            val isSilent = name.endsWith("Change") ||
+                name == "onScrollAtTopChanged" ||
+                name == "equals" ||
+                name == "hashCode" ||
+                name == "toString"
+            if (!isSilent) {
+                haptics.click()
+            }
+            try {
+                if (args == null) method.invoke(actions) else method.invoke(actions, *args)
+            } catch (e: InvocationTargetException) {
+                throw (e.targetException ?: e)
+            }
+        } as T
+    }
 }
 
 /**

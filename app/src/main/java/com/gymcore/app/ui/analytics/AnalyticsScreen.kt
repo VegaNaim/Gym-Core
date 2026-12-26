@@ -78,6 +78,7 @@ import com.gymcore.app.R
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -214,6 +215,7 @@ interface AnalyticsActions {
     fun onShareExercisePr(exerciseName: String)
     fun onDeleteExerciseLogs(exerciseName: String)
     fun onEditSet(exerciseName: String, setLogId: Long, setNumber: Int)
+    fun onOpenSessionDetail(sessionId: Long)
     fun onEditPastSession(sessionId: Long)
     fun onToggleAllSessions()
     fun onToggleLengthUnit()
@@ -241,7 +243,8 @@ object AnalyticsComposeHost {
             setContent {
                 GymCoreTheme {
                     val state by stateLiveData.observeAsState(AnalyticsUiState())
-                    AnalyticsScreen(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    AnalyticsScreen(state = state, actions = hapticActions)
                 }
             }
         }
@@ -399,6 +402,7 @@ fun AnalyticsScreen(
                     sessions = state.sessions,
                     showToggle = state.showToggleSessions,
                     toggleLabel = state.toggleSessionsLabel,
+                    onOpenSessionDetail = actions::onOpenSessionDetail,
                     onEditSession = actions::onEditPastSession,
                     onToggleAll = actions::onToggleAllSessions
                 )
@@ -1589,11 +1593,13 @@ private fun AnalyticsSessionHistoryCard(
     sessions: List<AnalyticsSessionRowUi>,
     showToggle: Boolean,
     toggleLabel: String,
+    onOpenSessionDetail: (Long) -> Unit,
     onEditSession: (Long) -> Unit,
     onToggleAll: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val haptics = rememberGymHaptics()
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -1623,7 +1629,10 @@ private fun AnalyticsSessionHistoryCard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sessions.forEach { session ->
                     Surface(
-                        onClick = { onEditSession(session.id) },
+                        onClick = {
+                            haptics.click()
+                            onOpenSessionDetail(session.id)
+                        },
                         shape = RoundedCornerShape(12.dp),
                         color = colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -2135,6 +2144,7 @@ private val NoOpAnalyticsActions = object : AnalyticsActions {
     override fun onShareExercisePr(exerciseName: String) = Unit
     override fun onDeleteExerciseLogs(exerciseName: String) = Unit
     override fun onEditSet(exerciseName: String, setLogId: Long, setNumber: Int) = Unit
+    override fun onOpenSessionDetail(sessionId: Long) = Unit
     override fun onEditPastSession(sessionId: Long) = Unit
     override fun onToggleAllSessions() = Unit
     override fun onToggleLengthUnit() = Unit

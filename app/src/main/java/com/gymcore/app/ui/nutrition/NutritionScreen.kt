@@ -56,6 +56,7 @@ import com.gymcore.app.ui.components.GymDigitalArrowButton
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -134,7 +135,8 @@ object NutritionComposeHost {
                     val state by stateLiveData.observeAsState(
                         initial = stateLiveData.value ?: NutritionUiState()
                     )
-                    NutritionScreen(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    NutritionScreen(state = state, actions = hapticActions)
                 }
             }
         }

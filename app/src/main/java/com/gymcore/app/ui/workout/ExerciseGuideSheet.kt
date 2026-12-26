@@ -51,6 +51,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LiveData
 import com.gymcore.app.R
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -93,9 +94,10 @@ object ExerciseGuideComposeHost {
                     val state by stateLiveData.observeAsState(
                         initial = stateLiveData.value ?: ExerciseGuideUiState()
                     )
+                    val hapticActions = rememberHapticActions(actions)
                     ExerciseGuideSheet(
                         state = state,
-                        actions = actions,
+                        actions = hapticActions,
                         mediaContent = {
                             AndroidView(
                                 factory = { ctx -> mediaFactory.create(ctx) },

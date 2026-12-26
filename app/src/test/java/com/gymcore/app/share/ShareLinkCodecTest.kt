@@ -22,12 +22,17 @@ class ShareLinkCodecTest {
 
         val webUrl = ShareLinkCodec.buildWebUrl(routine)
         val appUrl = ShareLinkCodec.buildAppUrl(routine)
+        val primaryUrl = ShareLinkCodec.buildPrimaryShareLink(routine)
+        val legacyWebUrl = "https://gymcore.app/s?d=" + ShareLinkCodec.encodeToToken(routine)
 
+        assertEquals("https://gymcore-links.gymcore-app.workers.dev/s?d=", ShareLinkCodec.WEB_LINK_PREFIX)
         assertTrue(webUrl.startsWith(ShareLinkCodec.WEB_LINK_PREFIX))
+        assertEquals(webUrl, primaryUrl)
         assertTrue(appUrl.startsWith(ShareLinkCodec.APP_LINK_PREFIX))
 
         val fromWeb = ShareLinkCodec.decodeFromTextOrUrl(webUrl)
         val fromApp = ShareLinkCodec.decodeFromTextOrUrl(appUrl)
+        val fromLegacy = ShareLinkCodec.decodeFromTextOrUrl(legacyWebUrl)
 
         assertEquals(ShareLinkCodec.PayloadType.ROUTINE, fromWeb.type)
         assertEquals("Empuje Hipertrofia (Pecho y Tríceps)", fromWeb.title)
@@ -39,6 +44,7 @@ class ShareLinkCodecTest {
 
         assertEquals(fromWeb.title, fromApp.title)
         assertEquals(fromWeb.exercises.size, fromApp.exercises.size)
+        assertEquals(fromWeb.title, fromLegacy.title)
     }
 
     @Test
@@ -48,9 +54,8 @@ class ShareLinkCodecTest {
         )
 
         val message = ShareLinkCodec.buildReadableShareMessage(pr, false)
-        assertTrue(message.contains("Sentadilla libre"))
-        assertTrue(message.contains("https://gymcore.app/s?d="))
-        assertTrue(message.contains("gymcore://share?d="))
+        assertTrue(message.startsWith(ShareLinkCodec.WEB_LINK_PREFIX))
+        assertTrue(!message.contains("\n"))
 
         val decoded = ShareLinkCodec.decodeFromTextOrUrl(message)
         assertEquals(ShareLinkCodec.PayloadType.PR, decoded.type)
@@ -72,7 +77,8 @@ class ShareLinkCodecTest {
         )
 
         val message = ShareLinkCodec.buildReadableShareMessage(nutrition, true)
-        assertTrue(message.contains("Gym Core Nutrition Plan"))
+        assertTrue(message.startsWith(ShareLinkCodec.WEB_LINK_PREFIX))
+        assertTrue(!message.contains("\n"))
 
         val decoded = ShareLinkCodec.decodeFromTextOrUrl(message)
         assertEquals(ShareLinkCodec.PayloadType.NUTRITION, decoded.type)
@@ -112,6 +118,7 @@ class ShareLinkCodecTest {
             "",
             "   ",
             "https://example.com/not-gymcore",
+            "https://gymcore-links.gymcore-app.workers.dev/s?d=NOT_GZIP_VALID_DATA_123456",
             "https://gymcore.app/s?d=NOT_GZIP_VALID_DATA_123456"
         )
         for (bad in invalidInputs) {

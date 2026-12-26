@@ -32,6 +32,8 @@ import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore
 import com.gymcore.app.ui.workout.CategoryChipUi
 import com.gymcore.app.ui.workout.EditPastSessionBottomSheet
 import com.gymcore.app.ui.workout.EditRoutineBottomSheet
+import com.gymcore.app.ui.workout.PastSessionDetailBottomSheet
+import com.gymcore.app.ui.workout.RoutineDetailBottomSheet
 import com.gymcore.app.ui.workout.RecentSessionUi
 import com.gymcore.app.ui.workout.RoutineCardUi
 import com.gymcore.app.ui.workout.WorkoutHomeActions
@@ -163,6 +165,12 @@ class WorkoutFragment : Fragment() {
             openShareRoutineSheet(routine)
         }
 
+        override fun onOpenRoutineDetail(routineId: Long) {
+            if (!isAdded) return
+            RoutineDetailBottomSheet.newInstance(routineId)
+                .show(childFragmentManager, "routine_detail")
+        }
+
         override fun onStartRoutine(routineId: Long) {
             if (!isAdded) return
             val routine = routinesById[routineId] ?: return
@@ -198,6 +206,12 @@ class WorkoutFragment : Fragment() {
                 }
                 .setNegativeButton(R.string.common_cancel) { _, _ -> UiHelper.vibrateClick(context) }
                 .show()
+        }
+
+        override fun onOpenSessionDetail(sessionId: Long) {
+            if (!isAdded) return
+            PastSessionDetailBottomSheet.newInstance(sessionId)
+                .show(childFragmentManager, "past_session_detail")
         }
 
         override fun onEditSession(sessionId: Long) {

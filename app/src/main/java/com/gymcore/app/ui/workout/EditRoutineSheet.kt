@@ -2,6 +2,7 @@ package com.gymcore.app.ui.workout
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +25,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,13 +44,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -59,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -66,10 +75,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LiveData
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.gymcore.app.R
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -142,7 +154,8 @@ object EditRoutineComposeHost {
             setContent {
                 GymCoreTheme {
                     val state by stateLiveData.observeAsState(EditRoutineUiState())
-                    EditRoutineSheet(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    EditRoutineSheet(state = state, actions = hapticActions)
                 }
             }
         }
@@ -161,6 +174,20 @@ fun EditRoutineSheet(
     val toggleUnitCd = stringResource(R.string.cd_toggle_weight_unit)
     val listState = rememberLazyListState()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
+    var previousExerciseCount by remember { mutableIntStateOf(state.exercises.size) }
+
+    LaunchedEffect(state.exercises.size) {
+        if (state.exercises.size > previousExerciseCount) {
+            val headerItemCount = 2 +
+                (if (state.categories.isNotEmpty()) 1 else 0) +
+                (if (state.isEdit) 1 else 0)
+            val addExerciseRowIndex = headerItemCount + state.exercises.size
+            // Allow LazyColumn to lay out the newly added card + bottom input above IME
+            delay(60)
+            listState.animateScrollToItem(index = addExerciseRowIndex)
+        }
+        previousExerciseCount = state.exercises.size
+    }
 
     val isDarkSheet = colorScheme.background.luminance() < 0.5f
     val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
@@ -169,7 +196,6 @@ fun EditRoutineSheet(
         color = sheetBg,
         modifier = modifier
             .fillMaxWidth()
-            .nestedScroll(nestedScrollInterop)
             .imePadding()
             .navigationBarsPadding()
     ) {
@@ -233,7 +259,10 @@ fun EditRoutineSheet(
             ) {
                 // Routine name
                 item(key = "routine_name") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.bringIntoViewOnFocus()
+                    ) {
                         Text(
                             text = stringResource(R.string.label_routine_name),
                             fontSize = 12.sp,
@@ -413,7 +442,9 @@ fun EditRoutineSheet(
                 // Add new exercise row
                 item(key = "add_exercise_input") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocus(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -430,7 +461,11 @@ fun EditRoutineSheet(
                             isError = state.newExerciseError != null,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { actions.onAddNewExercise() }
                             ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -584,6 +619,7 @@ private fun RoutineExerciseBlockCard(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 40.dp)
+                        .bringIntoViewOnFocus()
                 ) {
                     Box(
                         contentAlignment = Alignment.CenterStart,
@@ -644,7 +680,11 @@ private fun RoutineExerciseBlockCard(
                         keyboardType = KeyboardType.Text,
                         modifier = Modifier.weight(0.95f)
                     )
-                    Column(modifier = Modifier.weight(1.25f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .bringIntoViewOnFocus()
+                    ) {
                         Text(
                             text = stringResource(R.string.routine_field_rest),
                             fontSize = 10.5.sp,
@@ -696,7 +736,7 @@ private fun RoutineCompactField(
     modifier: Modifier = Modifier
 ) {
     val accents = LocalGymCoreAccents.current
-    Column(modifier = modifier) {
+    Column(modifier = modifier.bringIntoViewOnFocus()) {
         Text(
             text = label,
             fontSize = 10.5.sp,
@@ -749,4 +789,20 @@ private fun RoutineCompactInputBox(
             )
         }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.bringIntoViewOnFocus(): Modifier = composed {
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val coroutineScope = rememberCoroutineScope()
+    this
+        .bringIntoViewRequester(bringIntoViewRequester)
+        .onFocusEvent { focusState ->
+            if (focusState.hasFocus) {
+                coroutineScope.launch {
+                    delay(180)
+                    bringIntoViewRequester.bringIntoView()
+                }
+            }
+        }
 }

@@ -54,6 +54,7 @@ import androidx.lifecycle.LiveData
 import com.gymcore.app.R
 import com.gymcore.app.ui.components.GymDigitalArrowButton
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -110,7 +111,8 @@ object ExploreRoutinesComposeHost {
             setContent {
                 GymCoreTheme {
                     val state by stateLiveData.observeAsState(ExploreRoutinesUiState())
-                    ExploreRoutinesScreen(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    ExploreRoutinesScreen(state = state, actions = hapticActions)
                 }
             }
         }

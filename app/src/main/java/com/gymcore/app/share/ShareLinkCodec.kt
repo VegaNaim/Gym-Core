@@ -27,12 +27,12 @@ import kotlin.math.roundToLong
 object ShareLinkCodec {
 
     const val SCHEMA_VERSION = 1
-    const val WEB_LINK_PREFIX = "https://gymcore.app/s?d="
+    const val WEB_LINK_PREFIX = "https://gymcore-links.gymcore-app.workers.dev/s?d="
     const val APP_LINK_PREFIX = "gymcore://share?d="
     private const val MAX_DECOMPRESSED_BYTES = 256 * 1024
 
     private val LINK_PARAM_PATTERN = Pattern.compile(
-        "(?:https?://(?:www\\.)?gymcore\\.app/s|gymcore://share)\\?(?:[^\\s]*&)?d=([A-Za-z0-9_-]+)",
+        "(?:https?://(?:gymcore-links\\.gymcore-app\\.workers\\.dev|(?:www\\.)?gymcore\\.app)/s|gymcore://share)\\?(?:[^\\s]*&)?d=([A-Za-z0-9_-]+)",
         Pattern.CASE_INSENSITIVE
     )
 
@@ -121,80 +121,31 @@ object ShareLinkCodec {
     }
 
     @JvmStatic
-    fun buildReadableShareMessage(payload: SharePayload, english: Boolean): String {
-        val webUrl = buildWebUrl(payload)
-        val appUrl = buildAppUrl(payload)
-        val sb = StringBuilder()
+    fun buildPrimaryShareLink(payload: SharePayload?): String = buildWebUrl(payload)
 
-        when (payload.type) {
-            PayloadType.ROUTINE -> {
-                sb.append(if (english) "🏋️ Gym Core Routine: " else "🏋️ Rutina Gym Core: ")
-                    .append(payload.title).append("\n")
-                for (i in payload.exercises.indices) {
-                    val ex = payload.exercises[i]
-                    sb.append(i + 1).append(". ").append(ex.name)
-                        .append(" (").append(ex.suggestedSets)
-                        .append(" × ").append(ex.targetReps)
-                        .append(" · ").append(WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds))
-                        .append(")\n")
-                }
-            }
-            PayloadType.PR -> {
-                val unitLabel = if ("LB".equals(payload.unit, ignoreCase = true)) "lb" else "kg"
-                val displayW = convertForUnit(payload.weightKg, unitLabel)
-                val display1RM = convertForUnit(payload.estimated1RMKg, unitLabel)
-                sb.append(if (english) "🏆 New Gym Core Personal Record!\n" else "🏆 ¡Nuevo Récord Personal en Gym Core!\n")
-                sb.append(payload.title).append(": ")
-                    .append(formatNum(displayW)).append(" ").append(unitLabel)
-                    .append(" × ").append(payload.reps).append(" reps\n")
-                sb.append(if (english) "Estimated 1RM: " else "1RM estimado: ")
-                    .append(formatNum(display1RM)).append(" ").append(unitLabel)
-                if (payload.dateLabel.isNotEmpty()) sb.append(" · ").append(payload.dateLabel)
-                sb.append("\n")
-            }
-            PayloadType.NUTRITION -> {
-                sb.append(if (english) "🥗 Gym Core Nutrition Plan" else "🥗 Plan de alimentación Gym Core")
-                if (payload.dateLabel.isNotEmpty()) sb.append(" (").append(payload.dateLabel).append(")")
-                sb.append("\n")
-                sb.append(
-                    String.format(
-                        Locale.US, "%.0f kcal · P: %.1fg · C: %.1fg · %s: %.1fg\n",
-                        payload.totalCalories, payload.totalProtein, payload.totalCarbs,
-                        if (english) "F" else "G", payload.totalFat
-                    )
-                )
-                val maxMeals = min(payload.meals.size, 6)
-                for (i in 0 until maxMeals) {
-                    val meal = payload.meals[i]
-                    sb.append("• ").append(meal.foodName)
-                        .append(" (").append(meal.calories.roundToLong()).append(" kcal)\n")
-                }
-            }
-            PayloadType.ANALYTICS -> {
-                val volUnit = if ("LB".equals(payload.unit, ignoreCase = true)) "lb" else "kg"
-                val displayVol = convertForUnit(payload.totalVolumeKg, volUnit)
-                sb.append(if (english) "📊 Gym Core Progress Summary (" else "📊 Resumen de Analítica Gym Core (")
-                    .append(payload.periodLabel).append(")\n")
-                sb.append(if (english) "Sessions: " else "Sesiones: ").append(payload.sessionsCompleted)
-                    .append(" · ").append(if (english) "Total volume: " else "Volumen total: ")
-                    .append(String.format(Locale.US, "%.0f %s\n", displayVol, volUnit))
-                val topN = min(payload.analyticsExercises.size, 5)
-                for (i in 0 until topN) {
-                    val ex = payload.analyticsExercises[i]
-                    val maxW = convertForUnit(ex.maxWeightKg, volUnit)
-                    sb.append("• ").append(ex.exerciseName)
-                        .append(" — ").append(formatNum(maxW)).append(" ").append(volUnit).append("\n")
-                }
-            }
+    @JvmStatic
+    fun buildSharePreviewTitle(payload: SharePayload, english: Boolean): String = when (payload.type) {
+        PayloadType.ROUTINE -> payload.title.ifBlank { if (english) "Gym Core Routine" else "Rutina Gym Core" }
+        PayloadType.PR -> "PR · ${payload.title}"
+        PayloadType.NUTRITION -> if (english) {
+            if (payload.dateLabel.isNotEmpty()) "Nutrition · ${payload.dateLabel}" else "Gym Core Nutrition"
+        } else {
+            if (payload.dateLabel.isNotEmpty()) "Nutrición · ${payload.dateLabel}" else "Nutrición Gym Core"
         }
-
-        sb.append("\n")
-            .append(if (english) "Open in Gym Core:\n" else "Abrir en Gym Core:\n")
-            .append(webUrl).append("\n")
-            .append(if (english) "Direct app link: " else "Enlace directo: ")
-            .append(appUrl)
-        return sb.toString()
+        PayloadType.ANALYTICS -> if (english) {
+            "Analytics · ${payload.periodLabel}"
+        } else {
+            "Análisis · ${payload.periodLabel}"
+        }
     }
+
+    /**
+     * Returns the pure HTTPS App Link (`https://gymcore-links.gymcore-app.workers.dev/s?d=...`)
+     * without verbose text blocks.
+     */
+    @JvmStatic
+    fun buildReadableShareMessage(payload: SharePayload, @Suppress("UNUSED_PARAMETER") english: Boolean): String =
+        buildWebUrl(payload)
 
     @Throws(JSONException::class)
     private fun serializePayload(p: SharePayload): JSONObject {

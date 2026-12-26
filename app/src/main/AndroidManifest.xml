@@ -83,12 +83,12 @@
                     android:host="share"
                     android:scheme="gymcore" />
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:host="gymcore.app"
+                    android:host="gymcore-links.gymcore-app.workers.dev"
                     android:pathPrefix="/s"
                     android:scheme="https" />
             </intent-filter>

@@ -72,6 +72,7 @@ import com.gymcore.app.R
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
@@ -161,7 +162,8 @@ object EditPastSessionComposeHost {
             setContent {
                 GymCoreTheme {
                     val state by stateLiveData.observeAsState(EditPastSessionUiState())
-                    EditPastSessionSheet(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    EditPastSessionSheet(state = state, actions = hapticActions)
                 }
             }
         }

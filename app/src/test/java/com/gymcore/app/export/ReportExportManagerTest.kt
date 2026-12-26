@@ -46,8 +46,9 @@ class ReportExportManagerTest {
         val entries = readAndValidateXlsx(xlsx, 2)
 
         assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Push &amp; Pull &lt;Pro&gt;"))
-        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Press banca &amp; mancuernas"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Press banca &amp; mancuernas"))
         assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Remo con barra"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("state=\"frozen\""))
 
         val pdf = tempFolder.newFile("routine.pdf")
         ReportExportManager.writePayloadPdf(pdf, routine, null, null, false)
@@ -79,10 +80,11 @@ class ReportExportManagerTest {
         ReportExportManager.writePayloadXlsx(xlsx, freshPayload, null, null, false)
         val entries = readAndValidateXlsx(xlsx, 2)
         val sheet1 = entries["xl/worksheets/sheet1.xml"]!!
+        val sheet2 = entries["xl/worksheets/sheet2.xml"]!!
         assertTrue(sheet1.contains("Torso Actualizado"))
-        assertTrue(sheet1.contains("6-8"))
-        assertTrue(sheet1.contains("2:00"))
-        assertTrue(sheet1.contains("2:30"))
+        assertTrue(sheet2.contains("6-8"))
+        assertTrue(sheet2.contains("2:00"))
+        assertTrue(sheet2.contains("2:30"))
     }
 
     @Test
@@ -131,10 +133,11 @@ class ReportExportManagerTest {
 
         val xlsx = tempFolder.newFile("analytics.xlsx")
         ReportExportManager.writePayloadXlsx(xlsx, analytics, null, listOf(v1, v2), false)
-        val entries = readAndValidateXlsx(xlsx, 2)
+        val entries = readAndValidateXlsx(xlsx, 3)
 
-        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Press de banca"))
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Semana"))
         assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("10450"))
+        assertTrue(entries["xl/worksheets/sheet3.xml"]!!.contains("Press de banca"))
 
         val pdf = tempFolder.newFile("analytics.pdf")
         ReportExportManager.writePayloadPdf(pdf, analytics, null, listOf(v1, v2), false)
@@ -202,10 +205,13 @@ class ReportExportManagerTest {
 
         val xlsx = tempFolder.newFile("account_report.xlsx")
         ReportExportManager.writeAccountReportXlsx(xlsx, snapshot, false)
-        val entries = readAndValidateXlsx(xlsx, 3)
-        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Push/Pull Fuerza"))
-        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Press banca"))
-        assertTrue(entries["xl/worksheets/sheet3.xml"]!!.contains("Enchiladas rojas de pollo"))
+        val entries = readAndValidateXlsx(xlsx, 4)
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Resumen") || entries["xl/worksheets/sheet1.xml"]!!.contains("Volumen total"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Push/Pull Fuerza"))
+        assertTrue(entries["xl/worksheets/sheet3.xml"]!!.contains("Press banca"))
+        assertTrue(entries["xl/worksheets/sheet3.xml"]!!.contains("Efectiva"))
+        assertTrue(entries["xl/worksheets/sheet4.xml"]!!.contains("Enchiladas rojas de pollo"))
+        assertTrue(entries["xl/styles.xml"]!!.contains("wrapText=\"1\""))
 
         val pdf = tempFolder.newFile("account_report.pdf")
         ReportExportManager.writeAccountReportPdf(pdf, snapshot, false)

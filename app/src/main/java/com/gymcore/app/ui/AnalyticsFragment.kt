@@ -71,6 +71,7 @@ import com.gymcore.app.ui.analytics.WeeklySummaryDetailBottomSheet
 import com.gymcore.app.ui.view.BodyMuscleMapView
 import com.gymcore.app.ui.workout.CustomExerciseMusclePickerDialog
 import com.gymcore.app.ui.workout.EditPastSessionBottomSheet
+import com.gymcore.app.ui.workout.PastSessionDetailBottomSheet
 import com.gymcore.app.util.AnalyticsPeriodRange
 import com.gymcore.app.util.BodyMapSilhouetteStore
 import com.gymcore.app.util.BodyMeasurementAnalytics
@@ -355,6 +356,12 @@ class AnalyticsFragment : Fragment() {
                 UiHelper.vibrateClick(requireContext())
                 showEditOrDeleteSetDialog(setLog, exerciseName, setNumber)
             }
+        }
+
+        override fun onOpenSessionDetail(sessionId: Long) {
+            if (!isAdded) return
+            PastSessionDetailBottomSheet.newInstance(sessionId)
+                .show(childFragmentManager, "past_session_detail")
         }
 
         override fun onEditPastSession(sessionId: Long) {

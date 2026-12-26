@@ -62,14 +62,14 @@
     <string name="workout_start">Iniciar</string>
     <string name="dialog_new_routine_title">Nueva rutina</string>
     <string name="dialog_routine_name_hint">Nombre de la rutina</string>
-    <string name="dialog_routine_exercises_hint">Ejercicios (ej. Press banca, Remo)</string>
+    <string name="dialog_routine_exercises_hint">Ejercicios</string>
     <string name="error_routine_name_empty">Escribe un nombre para la rutina</string>
     <string name="toast_routine_saved">Rutina guardada</string>
     <string name="toast_routine_updated">Rutina actualizada</string>
     <string name="toast_routine_deleted">Rutina eliminada</string>
     <string name="dialog_edit_routine_title">Editar rutina</string>
     <string name="label_routine_name">Nombre de la rutina</string>
-    <string name="label_routine_exercises_reorder">Ejercicios (usa ↑ ↓ para reordenar)</string>
+    <string name="label_routine_exercises_reorder">Ejercicios</string>
     <string name="hint_exercise_name">Nombre del ejercicio</string>
     <string name="hint_new_exercise">Nuevo ejercicio…</string>
     <string name="btn_add_exercise_short">Añadir</string>
@@ -129,8 +129,8 @@
     <string name="dialog_edit_routine_name_title">Editar nombre de rutina</string>
     <string name="dialog_edit_exercise_title">Editar ejercicio</string>
     <string name="dialog_new_exercise_title">Nuevo ejercicio</string>
-    <string name="hint_example_exercise">Ej.: Press inclinado con mancuerna</string>
-    <string name="hint_rest_seconds">Descanso (ej. 1:30)</string>
+    <string name="hint_example_exercise">Nombre del ejercicio</string>
+    <string name="hint_rest_seconds">Descanso (mm:ss)</string>
     <string name="btn_remove_short">Quitar</string>
     <string name="btn_add_set">Agregar</string>
     <string name="dialog_remove_exercise_title">Quitar ejercicio</string>
@@ -369,7 +369,7 @@
     <string name="analytics_export_report_btn">Exportar reporte</string>
     <string name="pro_import_shared_link_btn">Importar enlace compartido</string>
     <string name="share_sheet_title">Compartir y exportar</string>
-    <string name="share_action_link">Copiar / Enviar enlace interactivo</string>
+    <string name="share_action_link">Compartir enlace</string>
     <string name="share_action_copy">Copiar</string>
     <string name="share_action_pdf">Exportar PDF</string>
     <string name="share_action_excel">Exportar Excel (.xlsx)</string>
@@ -377,7 +377,7 @@
     <string name="share_chooser_link">Compartir enlace de Gym Core</string>
     <string name="share_chooser_pdf">Compartir reporte PDF</string>
     <string name="share_chooser_excel">Compartir reporte Excel</string>
-    <string name="share_link_copied_toast">Enlace interactivo copiado al portapapeles</string>
+    <string name="share_link_copied_toast">Enlace copiado al portapapeles</string>
     <string name="share_saved_downloads_toast">Guardado en Descargas: %1$s</string>
     <string name="share_error_export">No se pudo generar el archivo. Inténtalo de nuevo.</string>
     <string name="share_subtitle_routine">%1$s · %2$d ejercicios</string>
@@ -425,7 +425,7 @@
     <string name="meal_group_edit_title">Renombrar grupo</string>
     <string name="meal_group_rename_btn">Editar grupo</string>
     <string name="meal_group_delete_btn">Eliminar grupo</string>
-    <string name="meal_group_name_hint">Nombre del grupo (ej. Pre-entreno, Colación)</string>
+    <string name="meal_group_name_hint">Nombre del grupo</string>
     <string name="meal_group_suggestion_snack2">Colación</string>
     <string name="meal_group_created_toast">Grupo "%1$s" creado</string>
     <string name="meal_group_updated_toast">Grupo actualizado</string>
@@ -471,7 +471,7 @@
     <string name="weekly_plan_applied_week_toast">%1$d comidas programadas para la semana desde %2$s</string>
     <string name="weekly_plan_no_meals_to_save">Registra al menos una comida en este día para guardarlo como plantilla.</string>
     <string name="weekly_plan_save_template_title">Guardar plantilla de día</string>
-    <string name="weekly_plan_template_name_hint">Ej. Día de pierna alto en carbos</string>
+    <string name="weekly_plan_template_name_hint">Nombre del plan</string>
     <string name="weekly_plan_template_saved_toast">Plantilla "%1$s" guardada</string>
     <string name="weekly_plan_templates_empty">Aún no tienes plantillas guardadas.\nGuarda el menú de cualquier día para reutilizarlo con un toque.</string>
     <string name="weekly_plan_template_meta">%1$d comidas · %2$d kcal · P %3$.1fg</string>
@@ -707,7 +707,7 @@
     <string name="cd_toggle_session_timer">Iniciar o pausar el cronómetro</string>
     <string name="custom_exercise_equipment_header">Tipo / Equipo</string>
     <string name="custom_exercise_notes_header">Notas o descripción (opcional)</string>
-    <string name="custom_exercise_notes_hint">Ej. Agarre prono, codos pegados al banco…</string>
+    <string name="custom_exercise_notes_hint">Notas del ejercicio</string>
     <string name="custom_equip_barbell">Barra</string>
     <string name="custom_equip_dumbbell">Mancuernas</string>
     <string name="custom_equip_cable">Polea</string>

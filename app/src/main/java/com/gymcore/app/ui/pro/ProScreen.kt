@@ -56,6 +56,7 @@ import com.gymcore.app.ui.components.AppleGroupedSurface
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -111,7 +112,8 @@ object ProComposeHost {
                     val state by stateLiveData.observeAsState(
                         initial = stateLiveData.value ?: ProUiState()
                     )
-                    ProScreen(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    ProScreen(state = state, actions = hapticActions)
                 }
             }
         }

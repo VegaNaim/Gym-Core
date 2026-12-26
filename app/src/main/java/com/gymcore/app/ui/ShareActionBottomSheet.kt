@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +16,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.content.FileProvider
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
 import com.gymcore.app.R
@@ -26,6 +32,8 @@ import com.gymcore.app.utils.ThemePreferences
 import com.gymcore.app.utils.UiHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 class ShareActionBottomSheet : BottomSheetDialogFragment() {
@@ -134,16 +142,27 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         setBusy(true)
         EXPORT_EXECUTOR.execute {
             val freshPayload = resolveFreshPayload(appContext)
-            val message = ShareLinkCodec.buildReadableShareMessage(freshPayload, english)
+            val pureLink = ShareLinkCodec.buildPrimaryShareLink(freshPayload)
+            val previewTitle = ShareLinkCodec.buildSharePreviewTitle(freshPayload, english)
+            val thumbUri = createShareThumbnailUri(appContext)
             mainHandler.post {
                 if (!isAdded) return@post
                 setBusy(false)
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_sheet_title))
-                    putExtra(Intent.EXTRA_TEXT, message)
+                    putExtra(Intent.EXTRA_TITLE, previewTitle)
+                    putExtra(Intent.EXTRA_TEXT, pureLink)
+                    if (thumbUri != null) {
+                        clipData = ClipData.newRawUri(previewTitle, thumbUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
                 }
-                startActivity(Intent.createChooser(sendIntent, getString(R.string.share_chooser_link)))
+                val chooser = Intent.createChooser(sendIntent, getString(R.string.share_chooser_link)).apply {
+                    if (thumbUri != null) {
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                startActivity(chooser)
                 dismiss()
             }
         }
@@ -154,18 +173,49 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         setBusy(true)
         EXPORT_EXECUTOR.execute {
             val freshPayload = resolveFreshPayload(appContext)
-            val webUrl = ShareLinkCodec.buildWebUrl(freshPayload)
+            val pureLink = ShareLinkCodec.buildPrimaryShareLink(freshPayload)
             mainHandler.post {
                 if (!isAdded) return@post
                 setBusy(false)
                 val context = requireContext()
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Gym Core Share Link", webUrl))
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Gym Core", pureLink))
                 UiHelper.vibrateSuccess(context)
                 UiHelper.showToast(context, getString(R.string.share_link_copied_toast))
                 dismiss()
             }
         }
+    }
+
+    private fun createShareThumbnailUri(appContext: Context): Uri? = try {
+        val dir = ReportExportManager.getExportsDir(appContext)
+        val thumbFile = File(dir, "gymcore_share_preview_thumb.png")
+        if (!thumbFile.exists() || thumbFile.length() == 0L) {
+            val size = 256
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF09090B.toInt() }
+            canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 48f, 48f, bgPaint)
+            val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+            val pad = 52f
+            val s = size - pad * 2f
+            val cy = pad + s * 0.5f
+            canvas.drawRoundRect(RectF(pad + s * 0.24f, cy - s * 0.08f, pad + s * 0.76f, cy + s * 0.08f), 6f, 6f, fgPaint)
+            canvas.drawRoundRect(RectF(pad + s * 0.05f, cy - s * 0.34f, pad + s * 0.19f, cy + s * 0.34f), 8f, 8f, fgPaint)
+            canvas.drawRoundRect(RectF(pad + s * 0.81f, cy - s * 0.34f, pad + s * 0.95f, cy + s * 0.34f), 8f, 8f, fgPaint)
+            canvas.drawRoundRect(RectF(pad + s * 0.21f, cy - s * 0.24f, pad + s * 0.31f, cy + s * 0.24f), 6f, 6f, fgPaint)
+            canvas.drawRoundRect(RectF(pad + s * 0.69f, cy - s * 0.24f, pad + s * 0.79f, cy + s * 0.24f), 6f, 6f, fgPaint)
+            try {
+                FileOutputStream(thumbFile).use { fos ->
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                }
+            } finally {
+                bmp.recycle()
+            }
+        }
+        FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", thumbFile)
+    } catch (_: Exception) {
+        null
     }
 
     private fun runExport(isPdf: Boolean, saveToDownloadsOnly: Boolean) {

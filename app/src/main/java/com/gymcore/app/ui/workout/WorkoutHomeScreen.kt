@@ -63,6 +63,7 @@ import com.gymcore.app.ui.components.AppleGroupedRow
 import com.gymcore.app.ui.components.AppleGroupedSurface
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
+import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -117,9 +118,11 @@ interface WorkoutHomeActions {
     fun onSelectCategory(categoryKey: String)
     fun onRenameRoutine(routineId: Long)
     fun onShareRoutine(routineId: Long)
+    fun onOpenRoutineDetail(routineId: Long)
     fun onStartRoutine(routineId: Long)
     fun onEditRoutine(routineId: Long)
     fun onDeleteRoutine(routineId: Long)
+    fun onOpenSessionDetail(sessionId: Long)
     fun onEditSession(sessionId: Long)
 }
 
@@ -135,7 +138,8 @@ object WorkoutHomeComposeHost {
             setContent {
                 GymCoreTheme {
                     val state by stateLiveData.observeAsState(WorkoutHomeUiState())
-                    WorkoutHomeScreen(state = state, actions = actions)
+                    val hapticActions = rememberHapticActions(actions)
+                    WorkoutHomeScreen(state = state, actions = hapticActions)
                 }
             }
         }
@@ -237,6 +241,7 @@ fun WorkoutHomeScreen(
                     routine = routine,
                     onRename = { haptics.click(); actions.onRenameRoutine(routine.id) },
                     onShare = { actions.onShareRoutine(routine.id) },
+                    onOpenDetail = { haptics.click(); actions.onOpenRoutineDetail(routine.id) },
                     onStart = { haptics.click(); actions.onStartRoutine(routine.id) },
                     onEdit = { actions.onEditRoutine(routine.id) },
                     onDelete = { actions.onDeleteRoutine(routine.id) }
@@ -276,6 +281,7 @@ fun WorkoutHomeScreen(
                 items(items = state.recentSessions, key = { "session_${it.id}" }) { session ->
                     RecentSessionCard(
                         session = session,
+                        onOpenDetail = { haptics.click(); actions.onOpenSessionDetail(session.id) },
                         onEdit = { haptics.click(); actions.onEditSession(session.id) }
                     )
                 }
@@ -405,6 +411,7 @@ private fun RoutineCard(
     routine: RoutineCardUi,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    onOpenDetail: () -> Unit,
     onStart: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -429,6 +436,7 @@ private fun RoutineCard(
     )
 
     Surface(
+        onClick = onOpenDetail,
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.surface,
         border = BorderStroke(1.dp, accents.borderSubtle),
@@ -553,13 +561,14 @@ private fun RoutineCard(
 @Composable
 private fun RecentSessionCard(
     session: RecentSessionUi,
+    onOpenDetail: () -> Unit,
     onEdit: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
 
     Surface(
-        onClick = onEdit,
+        onClick = onOpenDetail,
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.surface,
         border = BorderStroke(1.dp, accents.borderSubtle),
@@ -695,9 +704,11 @@ private val NoOpWorkoutHomeActions = object : WorkoutHomeActions {
     override fun onSelectCategory(categoryKey: String) = Unit
     override fun onRenameRoutine(routineId: Long) = Unit
     override fun onShareRoutine(routineId: Long) = Unit
+    override fun onOpenRoutineDetail(routineId: Long) = Unit
     override fun onStartRoutine(routineId: Long) = Unit
     override fun onEditRoutine(routineId: Long) = Unit
     override fun onDeleteRoutine(routineId: Long) = Unit
+    override fun onOpenSessionDetail(sessionId: Long) = Unit
     override fun onEditSession(sessionId: Long) = Unit
 }
 

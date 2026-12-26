@@ -451,83 +451,154 @@ object ReportExportManager {
         en: Boolean
     ): List<ExcelSheet> {
         val sheets = ArrayList<ExcelSheet>()
+        val activeRoutines = snapshot.routines.filterNot { it.isDeleted }
+        val activeSessions = snapshot.sessions
+            .filter { !it.isDeleted && it.isFinished }
+            .sortedByDescending { it.startTimestamp ?: it.updatedAt }
+        val activeMeals = snapshot.meals.filterNot { it.isDeleted }
+        val totalVolKg = snapshot.sets
+            .filter { !it.isDeleted && it.isCompleted }
+            .sumOf { max(0.0, it.weightKg) * max(0, it.reps) }
 
-        // Sheet 1: Routines
+        // Sheet 1: Summary / Resumen
+        val summarySheet = ExcelSheet(
+            if (en) "Summary" else "Resumen",
+            doubleArrayOf(30.0, 22.0)
+        )
+        summarySheet.addBannerRow(
+            listOf("Gym Core · " + if (en) "Training & Nutrition Report" else "Reporte de Entrenamiento y Nutrición")
+        )
+        summarySheet.addEmptyRow()
+        summarySheet.addHeaderRow(
+            if (en) listOf("Metric", "Value") else listOf("Métrica", "Valor")
+        )
+        summarySheet.addRow(
+            listOf(ExcelCell.str(if (en) "Generated" else "Generado"), ExcelCell.str(generatedTimestamp(en))), 0
+        )
+        summarySheet.addRow(
+            listOf(ExcelCell.str(if (en) "Active routines" else "Rutinas activas"), ExcelCell.num(activeRoutines.size.toDouble())), 3
+        )
+        summarySheet.addRow(
+            listOf(ExcelCell.str(if (en) "Completed sessions" else "Sesiones completadas"), ExcelCell.num(activeSessions.size.toDouble())), 0
+        )
+        summarySheet.addRow(
+            listOf(ExcelCell.str(if (en) "Logged meals" else "Comidas registradas"), ExcelCell.num(activeMeals.size.toDouble())), 3
+        )
+        summarySheet.addRow(
+            listOf(ExcelCell.str(if (en) "Total volume (kg)" else "Volumen total (kg)"), ExcelCell.num(round1(totalVolKg))), 4
+        )
+        sheets.add(summarySheet)
+
+        // Sheet 2: Routines (one row per exercise, blank separator between routines)
         val routinesSheet = ExcelSheet(
             if (en) "Routines" else "Rutinas",
-            doubleArrayOf(28.0, 18.0, 22.0, 46.0)
+            doubleArrayOf(26.0, 16.0, 8.0, 32.0, 12.0, 16.0, 16.0)
         )
         routinesSheet.addBannerRow(
             listOf("Gym Core · " + if (en) "Training Routines" else "Rutinas de Entrenamiento")
         )
         routinesSheet.addEmptyRow()
         routinesSheet.addHeaderRow(
-            if (en) listOf("Routine", "Category", "Date & time", "Exercises")
-            else listOf("Rutina", "Categoría", "Fecha y hora", "Ejercicios")
+            if (en) listOf("Routine", "Category", "#", "Exercise", "Sets", "Reps", "Rest (mm:ss)")
+            else listOf("Rutina", "Categoría", "#", "Ejercicio", "Series", "Repeticiones", "Descanso (mm:ss)")
         )
         var rRow = 0
-        for (r in snapshot.routines) {
-            if (r.isDeleted) continue
-            val ts = if (r.scheduledOrCreatedAt > 0) r.scheduledOrCreatedAt else r.updatedAt
-            routinesSheet.addRow(
-                listOf(
-                    ExcelCell.str(r.name),
-                    ExcelCell.str(r.category ?: ""),
-                    ExcelCell.str(if (ts > 0) DateTimeFormatHelper.formatDateTime(ts) else ""),
-                    ExcelCell.str(formatRoutineExercisesSummary(r))
-                ),
-                if (rRow % 2 == 1) 3 else 0
-            )
-            rRow++
+        for (rIdx in activeRoutines.indices) {
+            val r = activeRoutines[rIdx]
+            if (rIdx > 0) routinesSheet.addEmptyRow()
+            val configs = RoutineExerciseConfig.fromEntity(r.exerciseNames, r.exerciseConfigsJson)
+            if (configs.isEmpty()) {
+                routinesSheet.addRow(
+                    listOf(
+                        ExcelCell.str(r.name),
+                        ExcelCell.str(r.category ?: ""),
+                        ExcelCell.str("—"),
+                        ExcelCell.str(if (en) "No exercises" else "Sin ejercicios"),
+                        ExcelCell.num(0.0),
+                        ExcelCell.str("—"),
+                        ExcelCell.str("—")
+                    ),
+                    if (rRow % 2 == 1) 3 else 0
+                )
+                rRow++
+            } else {
+                for (i in configs.indices) {
+                    val ex = configs[i]
+                    routinesSheet.addRow(
+                        listOf(
+                            ExcelCell.str(r.name),
+                            ExcelCell.str(r.category ?: ""),
+                            ExcelCell.num((i + 1).toDouble()),
+                            ExcelCell.str(ex.name),
+                            ExcelCell.num(ex.targetSets.toDouble()),
+                            ExcelCell.str(ex.targetReps),
+                            ExcelCell.str(ex.formattedRestMmSs)
+                        ),
+                        if (rRow % 2 == 1) 3 else 0
+                    )
+                    rRow++
+                }
+            }
         }
         sheets.add(routinesSheet)
 
-        // Sheet 2: Workout Sessions & Sets
+        // Sheet 3: Workout Sessions & Individual Sets (exact execution order, blank row between sessions)
         val workoutsSheet = ExcelSheet(
             if (en) "Workouts" else "Entrenamientos",
-            doubleArrayOf(22.0, 24.0, 16.0, 26.0, 10.0, 12.0, 10.0, 14.0)
+            doubleArrayOf(24.0, 24.0, 16.0, 32.0, 10.0, 16.0, 14.0, 10.0, 16.0, 28.0)
         )
         workoutsSheet.addBannerRow(
-            listOf("Gym Core · " + if (en) "Workout History" else "Historial de Entrenamientos")
+            listOf("Gym Core · " + if (en) "Workout History (Set Detail)" else "Historial de Entrenamientos (Detalle por Serie)")
         )
         workoutsSheet.addEmptyRow()
         workoutsSheet.addHeaderRow(
-            if (en) listOf("Date & time", "Session", "Category", "Exercise", "Set", "Weight (kg)", "Reps", "Volume (kg)")
-            else listOf("Fecha y hora", "Sesión", "Categoría", "Ejercicio", "Serie", "Peso (kg)", "Reps", "Volumen (kg)")
+            if (en) listOf("Date & time", "Session", "Category", "Exercise", "Set", "Type", "Weight (kg)", "Reps", "Volume (kg)", "Notes")
+            else listOf("Fecha y hora", "Sesión", "Categoría", "Ejercicio", "Serie", "Tipo", "Peso (kg)", "Reps", "Volumen (kg)", "Notas")
         )
-        val sessionByUuid = HashMap<String, WorkoutSessionEntity>()
-        for (s in snapshot.sessions) {
-            if (!s.isDeleted) {
-                sessionByUuid[s.uuid] = s
+        val setsBySessionUuid = HashMap<String, MutableList<SetLogEntity>>()
+        for (set in snapshot.sets) {
+            if (!set.isDeleted) {
+                setsBySessionUuid.getOrPut(set.sessionUuid) { ArrayList() }.add(set)
             }
         }
         var sRow = 0
-        for (set in snapshot.sets) {
-            if (set.isDeleted) continue
-            val session = sessionByUuid[set.sessionUuid] ?: continue
-            val startTs = session.startTimestamp
-            val ts = if (startTs != null && startTs > 0) startTs else session.updatedAt
-            workoutsSheet.addRow(
-                listOf(
-                    ExcelCell.str(DateTimeFormatHelper.formatDateTime(ts)),
-                    ExcelCell.str(session.sessionName ?: ""),
-                    ExcelCell.str(session.category ?: ""),
-                    ExcelCell.str(set.exerciseName),
-                    ExcelCell.num(set.setNumber.toDouble()),
-                    ExcelCell.num(round1(set.weightKg)),
-                    ExcelCell.num(set.reps.toDouble()),
-                    ExcelCell.num(round1(set.weightKg * set.reps))
-                ),
-                if (sRow % 2 == 1) 3 else 0
-            )
-            sRow++
+        var writtenSessions = 0
+        for (session in activeSessions) {
+            val sessionSets = setsBySessionUuid[session.uuid] ?: continue
+            val grouped = groupSetsByExerciseInExecutionOrder(sessionSets)
+            if (grouped.isEmpty()) continue
+            if (writtenSessions > 0) workoutsSheet.addEmptyRow()
+            writtenSessions++
+            val ts = session.startTimestamp?.takeIf { it > 0L } ?: session.updatedAt
+            val dateStr = DateTimeFormatHelper.formatDateTime(ts)
+            for ((exName, exSets) in grouped) {
+                for (idx in exSets.indices) {
+                    val set = exSets[idx]
+                    workoutsSheet.addRow(
+                        listOf(
+                            ExcelCell.str(dateStr),
+                            ExcelCell.str(session.sessionName ?: ""),
+                            ExcelCell.str(session.category ?: ""),
+                            ExcelCell.str(exName),
+                            ExcelCell.num((idx + 1).toDouble()),
+                            ExcelCell.str(formatSetTypeLabel(set.setType, en)),
+                            ExcelCell.num(round1(set.weightKg)),
+                            ExcelCell.num(set.reps.toDouble()),
+                            ExcelCell.num(round1(set.weightKg * set.reps)),
+                            ExcelCell.str(set.notes)
+                        ),
+                        if (sRow % 2 == 1) 3 else 0
+                    )
+                    sRow++
+                }
+            }
         }
         sheets.add(workoutsSheet)
 
-        // Sheet 3: Nutrition / Meals
+        // Sheet 4: Nutrition / Meals
         val mealsSheet = ExcelSheet(
             if (en) "Nutrition" else "Nutricion",
-            doubleArrayOf(22.0, 16.0, 30.0, 16.0, 12.0, 12.0, 12.0, 12.0)
+            doubleArrayOf(24.0, 16.0, 32.0, 18.0, 14.0, 14.0, 14.0, 14.0)
         )
         mealsSheet.addBannerRow(
             listOf("Gym Core · " + if (en) "Meal Logs" else "Registro de Comidas")
@@ -538,8 +609,7 @@ object ReportExportManager {
             else listOf("Fecha y hora", "Grupo", "Alimento", "Etiqueta", "Calorías", "Proteína (g)", "Carbs (g)", "Grasas (g)")
         )
         var mRow = 0
-        for (m in snapshot.meals) {
-            if (m.isDeleted) continue
+        for (m in activeMeals) {
             mealsSheet.addRow(
                 listOf(
                     ExcelCell.str(DateTimeFormatHelper.formatDateTime(m.dateEpochMillis)),
@@ -1907,56 +1977,46 @@ object ReportExportManager {
         val sheets = ArrayList<ExcelSheet>()
         when (p.type) {
             ShareLinkCodec.PayloadType.ROUTINE -> {
-                val main = ExcelSheet(
-                    if (en) "Routine" else "Rutina",
-                    doubleArrayOf(8.0, 34.0, 12.0, 14.0, 16.0, 26.0)
+                val totalSets = p.exercises.sumOf { it.suggestedSets }
+                val summary = ExcelSheet(
+                    if (en) "Summary" else "Resumen",
+                    doubleArrayOf(28.0, 36.0)
                 )
-                main.addBannerRow(listOf("Gym Core · ${p.title}"))
-                main.addEmptyRow()
-                main.addHeaderRow(
-                    if (en) listOf("#", "Exercise", "Sets", "Reps", "Rest (mm:ss)", "Notes")
-                    else listOf("#", "Ejercicio", "Series", "Reps", "Descanso (mm:ss)", "Notas")
+                summary.addBannerRow(listOf("Gym Core · ${p.title}"))
+                summary.addEmptyRow()
+                summary.addHeaderRow(if (en) listOf("Field", "Value") else listOf("Campo", "Valor"))
+                summary.addRow(listOf(ExcelCell.str(if (en) "Routine" else "Rutina"), ExcelCell.str(p.title)), 0)
+                summary.addRow(listOf(ExcelCell.str(if (en) "Exercises" else "Ejercicios"), ExcelCell.num(p.exercises.size.toDouble())), 3)
+                summary.addRow(listOf(ExcelCell.str(if (en) "Total sets" else "Series totales"), ExcelCell.num(totalSets.toDouble())), 0)
+                if (p.notes.isNotBlank()) {
+                    summary.addRow(listOf(ExcelCell.str(if (en) "Notes" else "Notas"), ExcelCell.str(p.notes)), 3)
+                }
+                sheets.add(summary)
+
+                val exercisesSheet = ExcelSheet(
+                    if (en) "Exercises" else "Ejercicios",
+                    doubleArrayOf(8.0, 34.0, 14.0, 16.0, 18.0)
                 )
-                var maxSets = 4
+                exercisesSheet.addBannerRow(listOf("Gym Core · ${p.title}"))
+                exercisesSheet.addEmptyRow()
+                exercisesSheet.addHeaderRow(
+                    if (en) listOf("#", "Exercise", "Sets", "Reps", "Rest (mm:ss)")
+                    else listOf("#", "Ejercicio", "Series", "Repeticiones", "Descanso (mm:ss)")
+                )
                 for (i in p.exercises.indices) {
                     val ex = p.exercises[i]
-                    maxSets = max(maxSets, min(10, ex.suggestedSets))
-                    main.addRow(
+                    exercisesSheet.addRow(
                         listOf(
                             ExcelCell.num((i + 1).toDouble()),
                             ExcelCell.str(ex.name),
                             ExcelCell.num(ex.suggestedSets.toDouble()),
                             ExcelCell.str(ex.targetReps),
-                            ExcelCell.str(WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)),
-                            ExcelCell.str(if (i == 0) p.notes else "")
+                            ExcelCell.str(WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds))
                         ),
                         if (i % 2 == 1) 3 else 0
                     )
                 }
-                sheets.add(main)
-
-                val trackerWidths = DoubleArray(1 + maxSets) { idx -> if (idx == 0) 34.0 else 13.0 }
-                val tracker = ExcelSheet(if (en) "Training Log" else "Bitacora", trackerWidths)
-                tracker.addBannerRow(
-                    listOf((if (en) "Printable Workout Log - " else "Hoja de Registro - ") + p.title)
-                )
-                tracker.addEmptyRow()
-                val trackerHeaders = ArrayList<String>().apply {
-                    add(if (en) "Exercise" else "Ejercicio")
-                    for (s in 1..maxSets) {
-                        add((if (en) "Set " else "Serie ") + s)
-                    }
-                }
-                tracker.addHeaderRow(trackerHeaders)
-                for (i in p.exercises.indices) {
-                    val ex = p.exercises[i]
-                    val rowCells = ArrayList<ExcelCell>().apply {
-                        add(ExcelCell.str("${ex.name} (${ex.suggestedSets}x${ex.targetReps})"))
-                        repeat(maxSets) { add(ExcelCell.str("")) }
-                    }
-                    tracker.addRow(rowCells, if (i % 2 == 1) 3 else 0)
-                }
-                sheets.add(tracker)
+                sheets.add(exercisesSheet)
             }
 
             ShareLinkCodec.PayloadType.PR -> {
@@ -2075,25 +2135,57 @@ object ReportExportManager {
 
             ShareLinkCodec.PayloadType.ANALYTICS -> {
                 val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+
+                // Sheet 1: Summary / Resumen
+                val summary = ExcelSheet(
+                    if (en) "Summary" else "Resumen",
+                    doubleArrayOf(28.0, 22.0)
+                )
+                summary.addBannerRow(
+                    listOf("Gym Core · " + (if (en) "Analytics Report" else "Reporte de Análisis") + " (${p.periodLabel})")
+                )
+                summary.addEmptyRow()
+                summary.addHeaderRow(if (en) listOf("Metric", "Value") else listOf("Métrica", "Valor"))
+                summary.addRow(listOf(ExcelCell.str(if (en) "Period" else "Periodo"), ExcelCell.str(p.periodLabel)), 0)
+                summary.addRow(listOf(ExcelCell.str(if (en) "Completed sessions" else "Sesiones completadas"), ExcelCell.num(p.sessionsCompleted.toDouble())), 3)
+                summary.addRow(listOf(ExcelCell.str(if (en) "Total volume ($unit)" else "Volumen total ($unit)"), ExcelCell.num(round1(convertWeight(p.totalVolumeKg, unit)))), 0)
+                summary.addRow(listOf(ExcelCell.str(if (en) "Tracked exercises" else "Ejercicios registrados"), ExcelCell.num(p.analyticsExercises.size.toDouble())), 3)
+                sheets.add(summary)
+
+                // Sheet 2: Sessions / Sesiones
+                val volSheet = ExcelSheet(
+                    if (en) "Sessions" else "Sesiones",
+                    doubleArrayOf(22.0, 22.0)
+                )
+                volSheet.addBannerRow(
+                    listOf(if (en) "Session Volume History" else "Historial de Volumen por Sesión")
+                )
+                volSheet.addEmptyRow()
+                volSheet.addHeaderRow(
+                    if (en) listOf("Date", "Volume ($unit)")
+                    else listOf("Fecha", "Volumen ($unit)")
+                )
+                if (sessionVolumes != null) {
+                    for (i in sessionVolumes.indices) {
+                        val v = sessionVolumes[i]
+                        volSheet.addRow(
+                            listOf(
+                                ExcelCell.str(v.date),
+                                ExcelCell.num(round1(convertWeight(v.volumeKg, unit)))
+                            ),
+                            if (i % 2 == 1) 3 else 0
+                        )
+                    }
+                }
+                sheets.add(volSheet)
+
+                // Sheet 3: Personal Records / Récords PR
                 val prs = ExcelSheet(
-                    if (en) "Summary & PRs" else "Resumen y PRs",
-                    doubleArrayOf(32.0, 16.0, 16.0, 12.0, 16.0)
+                    if (en) "Personal Records" else "Records PR",
+                    doubleArrayOf(34.0, 16.0, 18.0, 14.0, 20.0)
                 )
                 prs.addBannerRow(
-                    listOf(
-                        "Gym Core · " + (if (en) "Analytics Report" else "Reporte de Analítica") +
-                            " (${p.periodLabel})"
-                    )
-                )
-                prs.addRow(
-                    listOf(
-                        ExcelCell.str(if (en) "Completed sessions" else "Sesiones completadas"),
-                        ExcelCell.num(p.sessionsCompleted.toDouble()),
-                        ExcelCell.str(if (en) "Total volume ($unit)" else "Volumen total ($unit)"),
-                        ExcelCell.num(round1(convertWeight(p.totalVolumeKg, unit))),
-                        ExcelCell.str("")
-                    ),
-                    4
+                    listOf("Gym Core · " + (if (en) "Personal Records" else "Récords Personales"))
                 )
                 prs.addEmptyRow()
                 prs.addHeaderRow(
@@ -2114,32 +2206,6 @@ object ReportExportManager {
                     )
                 }
                 sheets.add(prs)
-
-                val volSheet = ExcelSheet(
-                    if (en) "Session Volume" else "Volumen Sesiones",
-                    doubleArrayOf(18.0, 22.0)
-                )
-                volSheet.addBannerRow(
-                    listOf(if (en) "Session Volume History" else "Historial de Volumen por Sesión")
-                )
-                volSheet.addEmptyRow()
-                volSheet.addHeaderRow(
-                    if (en) listOf("Date", "Volume ($unit)")
-                    else listOf("Fecha", "Volumen ($unit)")
-                )
-                if (sessionVolumes != null) {
-                    for (i in sessionVolumes.indices) {
-                        val v = sessionVolumes[i]
-                        volSheet.addRow(
-                            listOf(
-                                ExcelCell.str(v.date ?: ""),
-                                ExcelCell.num(round1(convertWeight(v.volumeKg, unit)))
-                            ),
-                            if (i % 2 == 1) 3 else 0
-                        )
-                    }
-                }
-                sheets.add(volSheet)
             }
         }
         return sheets
@@ -2228,7 +2294,7 @@ object ReportExportManager {
             "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
             "<fonts count=\"4\">" +
             "<font><sz val=\"11\"/><color rgb=\"FF18181B\"/><name val=\"Calibri\"/></font>" +
-            "<font><b/><sz val=\"13\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
+            "<font><b/><sz val=\"14\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
             "<font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
             "<font><b/><sz val=\"11\"/><color rgb=\"FF059669\"/><name val=\"Calibri\"/></font>" +
             "</fonts>" +
@@ -2236,8 +2302,8 @@ object ReportExportManager {
             "<fill><patternFill patternType=\"none\"/></fill>" +
             "<fill><patternFill patternType=\"gray125\"/></fill>" +
             "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF09090B\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF27272A\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF4F4F5\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF18181B\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF5F5F7\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
             "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFECFDF5\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
             "</fills>" +
             "<borders count=\"2\">" +
@@ -2251,12 +2317,14 @@ object ReportExportManager {
             "</border>" +
             "</borders>" +
             "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-            "<cellXfs count=\"5\">" +
-            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\"/>" +
-            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\"/>" +
-            "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\"/>" +
-            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\"/>" +
-            "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"5\" borderId=\"1\" xfId=\"0\"/>" +
+            "<cellXfs count=\"7\">" +
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\"/></xf>" +
+            "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"5\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\"/></xf>" +
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\"/></xf>" +
             "</cellXfs>" +
             "</styleSheet>"
 
@@ -2265,11 +2333,33 @@ object ReportExportManager {
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
             .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
 
-        if (sheet.columnWidths != null && sheet.columnWidths.isNotEmpty()) {
+        if (sheet.freezeRow > 0) {
+            sb.append("<sheetViews><sheetView workbookViewId=\"0\">")
+                .append("<pane ySplit=\"").append(sheet.freezeRow)
+                .append("\" topLeftCell=\"A").append(sheet.freezeRow + 1)
+                .append("\" activePane=\"bottomLeft\" state=\"frozen\"/>")
+                .append("</sheetView></sheetViews>")
+        }
+
+        // Auto-compute generous column widths from actual content + padding so nothing truncates or shows ###
+        val maxCols = max(
+            sheet.columnWidths?.size ?: 0,
+            sheet.rows.maxOfOrNull { it.cells.size } ?: 0
+        )
+        if (maxCols > 0) {
             sb.append("<cols>")
-            for (i in sheet.columnWidths.indices) {
-                sb.append("<col min=\"").append(i + 1).append("\" max=\"").append(i + 1)
-                    .append("\" width=\"").append(String.format(Locale.US, "%.1f", sheet.columnWidths[i]))
+            for (c in 0 until maxCols) {
+                val baseW = sheet.columnWidths?.getOrNull(c) ?: 16.0
+                var maxLen = 0
+                for (r in sheet.rows) {
+                    if (r.styleIndex == 1) continue // Banner spans row 1, don't bloat col A
+                    val cell = r.cells.getOrNull(c) ?: continue
+                    val len = if (cell.isNumeric) formatExcelNumber(cell.numValue).length else cell.strValue.length
+                    if (len > maxLen) maxLen = len
+                }
+                val computed = min(48.0, max(baseW, maxLen + 5.0))
+                sb.append("<col min=\"").append(c + 1).append("\" max=\"").append(c + 1)
+                    .append("\" width=\"").append(String.format(Locale.US, "%.1f", computed))
                     .append("\" customWidth=\"1\"/>")
             }
             sb.append("</cols>")
@@ -2279,15 +2369,24 @@ object ReportExportManager {
         for (r in sheet.rows.indices) {
             val row = sheet.rows[r]
             val rowNum = r + 1
-            sb.append("<row r=\"").append(rowNum).append("\">")
+            sb.append("<row r=\"").append(rowNum)
+                .append("\" ht=\"").append(String.format(Locale.US, "%.1f", row.heightPt))
+                .append("\" customHeight=\"1\">")
             for (c in row.cells.indices) {
                 val cell = row.cells[c]
                 val ref = columnRef(c) + rowNum
+                val cellStyle = if (cell.isNumeric && row.styleIndex == 0) {
+                    5
+                } else if (cell.isNumeric && row.styleIndex == 3) {
+                    6
+                } else {
+                    row.styleIndex
+                }
                 if (cell.isNumeric) {
-                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(row.styleIndex)
+                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(cellStyle)
                         .append("\"><v>").append(formatExcelNumber(cell.numValue)).append("</v></c>")
                 } else {
-                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(row.styleIndex)
+                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(cellStyle)
                         .append("\" t=\"inlineStr\"><is><t>")
                         .append(escapeXml(cell.strValue)).append("</t></is></c>")
                 }
@@ -2379,27 +2478,32 @@ object ReportExportManager {
         val columnWidths: DoubleArray?
     ) {
         val rows = ArrayList<ExcelRow>()
+        var freezeRow: Int = 0
 
         fun addBannerRow(values: List<String>) {
-            rows.add(ExcelRow(values.map { ExcelCell.str(it) }, 1))
+            rows.add(ExcelRow(values.map { ExcelCell.str(it) }, 1, 28.0))
         }
 
         fun addHeaderRow(values: List<String>) {
-            rows.add(ExcelRow(values.map { ExcelCell.str(it) }, 2))
+            rows.add(ExcelRow(values.map { ExcelCell.str(it) }, 2, 24.0))
+            if (freezeRow == 0) {
+                freezeRow = rows.size
+            }
         }
 
         fun addRow(cells: List<ExcelCell>, styleIndex: Int) {
-            rows.add(ExcelRow(cells, styleIndex))
+            rows.add(ExcelRow(cells, styleIndex, 20.0))
         }
 
         fun addEmptyRow() {
-            rows.add(ExcelRow(emptyList(), 0))
+            rows.add(ExcelRow(emptyList(), 0, 12.0))
         }
     }
 
     internal class ExcelRow(
         val cells: List<ExcelCell>,
-        val styleIndex: Int
+        val styleIndex: Int,
+        val heightPt: Double = 20.0
     )
 
     internal class ExcelCell private constructor(
