@@ -31,6 +31,7 @@ import com.gymcore.app.data.local.MealLogEntity
 import com.gymcore.app.data.local.MealTag
 import com.gymcore.app.data.local.MealType
 import com.gymcore.app.models.NutritionGoals
+import com.gymcore.app.nutrition.OnDeviceModelManager
 import com.gymcore.app.share.ShareLinkCodec
 import com.gymcore.app.ui.nutrition.MealEntryUi
 import com.gymcore.app.ui.nutrition.MealGroupUi
@@ -40,6 +41,7 @@ import com.gymcore.app.ui.nutrition.NutritionUiState
 import com.gymcore.app.ui.nutrition.TagFilterUi
 import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.util.NutritionCalculator
+import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.UiHelper
 import java.io.File
 import java.io.IOException
@@ -122,6 +124,13 @@ class NutritionFragment : Fragment() {
         publishUiState()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (isAdded && ::viewModel.isInitialized) {
+            publishUiState()
+        }
+    }
+
     private fun buildActions(): NutritionActions = object : NutritionActions {
         override fun onPreviousDay() = changeSelectedDate(-1)
         override fun onNextDay() = changeSelectedDate(1)
@@ -154,6 +163,10 @@ class NutritionFragment : Fragment() {
         override fun onScanMeal() {
             UiHelper.vibrateClick(requireContext())
             showPhotoSourcePicker()
+        }
+        override fun onQuickTextAiMeal() {
+            QuickTextMealBottomSheet.newInstance(selectedDate)
+                .show(childFragmentManager, "quick_text_meal_sheet")
         }
         override fun onCreateGroup() {
             UiHelper.vibrateClick(requireContext())
@@ -262,6 +275,16 @@ class NutritionFragment : Fragment() {
             MealGroupUi(g.uuid, g.id, g.getLocalizedDisplayName(context), g.id > 0, entries)
         }
 
+        val showQuickTextAi = try {
+            val mgr = OnDeviceModelManager.getInstance(
+                context.applicationContext,
+                LocaleHelper.isEnglish(context)
+            )
+            mgr.isModelReadyOnDisk() && mgr.getCapability().supported
+        } catch (_: Exception) {
+            false
+        }
+
         uiStateLiveData.value = NutritionUiState(
             dateLabel,
             calHeadline,
@@ -276,7 +299,8 @@ class NutritionFragment : Fragment() {
             meals.isEmpty(),
             activeTagFilter != MealTag.NONE,
             tagFilters,
-            groupUis
+            groupUis,
+            showQuickTextAi
         )
     }
 

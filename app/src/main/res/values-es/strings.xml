@@ -985,4 +985,5 @@
     <string name="ai_model_delete_confirm_title">Eliminar modelo local</string>
     <string name="ai_model_delete_confirm_msg">¿Deseas eliminar el modelo de IA local para liberar espacio? Podrás volver a descargarlo por Wi-Fi cuando quieras.</string>
     <string name="ai_model_deleted_toast">Modelo local eliminado y espacio liberado.</string>
+    <string name="nutrition_quick_text_ai_btn">Registrar por texto (IA)</string>
 </resources>

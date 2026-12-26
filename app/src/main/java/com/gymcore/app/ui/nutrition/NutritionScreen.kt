@@ -98,7 +98,8 @@ data class NutritionUiState(
     val isDayEmpty: Boolean = true,
     val isTagFiltered: Boolean = false,
     val tagFilters: List<TagFilterUi> = emptyList(),
-    val groups: List<MealGroupUi> = emptyList()
+    val groups: List<MealGroupUi> = emptyList(),
+    val showQuickTextAiButton: Boolean = false
 )
 
 interface NutritionActions {
@@ -112,6 +113,7 @@ interface NutritionActions {
     fun onShareDay()
     fun onQuickAddMeal()
     fun onScanMeal()
+    fun onQuickTextAiMeal()
     fun onCreateGroup()
     fun onSelectTagFilter(tagKey: String)
     fun onAddMealToGroup(groupUuid: String)
@@ -326,6 +328,15 @@ fun NutritionScreen(
                 }
 
                 AppleGroupedSurface {
+                    if (state.showQuickTextAiButton) {
+                        AppleGroupedRow(
+                            title = stringResource(R.string.nutrition_quick_text_ai_btn),
+                            onClick = actions::onQuickTextAiMeal,
+                            titleColor = accents.nutrition,
+                            trailingText = "›",
+                            trailingColor = accents.nutrition
+                        )
+                    }
                     AppleGroupedRow(
                         title = stringResource(R.string.nutrition_add_meal_quick),
                         onClick = actions::onQuickAddMeal,
@@ -622,6 +633,7 @@ private val NoOpNutritionActions = object : NutritionActions {
     override fun onShareDay() {}
     override fun onQuickAddMeal() {}
     override fun onScanMeal() {}
+    override fun onQuickTextAiMeal() {}
     override fun onCreateGroup() {}
     override fun onSelectTagFilter(tagKey: String) {}
     override fun onAddMealToGroup(groupUuid: String) {}
