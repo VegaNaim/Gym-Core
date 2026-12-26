@@ -19,10 +19,14 @@ import androidx.core.content.ContextCompat
 import com.gymcore.app.R
 
 object HapticFeedbackHelper {
-    private const val TOUCH_HAPTIC_DEBOUNCE_MS = 40L
-    private const val TOUCH_HAPTIC_DURATION_MS = 12L
-    private const val TOUCH_HAPTIC_AMPLITUDE = 80
+    private const val TOUCH_HAPTIC_DEBOUNCE_MS = 55L
+    private const val STANDARD_HAPTIC_DURATION_MS = 10L
+    private const val STANDARD_HAPTIC_AMPLITUDE = 75
+    private const val TAB_HAPTIC_DURATION_MS = 22L
+    private const val TAB_HAPTIC_AMPLITUDE = 195
+    private const val TAB_HAPTIC_DEBOUNCE_MS = 150L
     private var lastTouchHapticUptimeMs = 0L
+    private var lastTabHapticUptimeMs = 0L
 
     @JvmStatic
     fun enableGlobalTouchHaptics(rootView: View?) {
@@ -69,34 +73,43 @@ object HapticFeedbackHelper {
     @JvmStatic
     fun triggerTouchFeedback(view: View?) {
         if (view == null || !view.isEnabled) return
+        standardClick(view.context, view)
+    }
+
+    /**
+     * Profile 1: Uniform standard haptic used across EVERY interactive control in the app.
+     */
+    @Suppress("DEPRECATION")
+    @JvmStatic
+    @JvmOverloads
+    fun standardClick(context: Context?, fallbackView: View? = null) {
         val now = SystemClock.uptimeMillis()
         if (now - lastTouchHapticUptimeMs < TOUCH_HAPTIC_DEBOUNCE_MS) return
+        if (now - lastTabHapticUptimeMs < TAB_HAPTIC_DEBOUNCE_MS) return
         lastTouchHapticUptimeMs = now
 
-        val context = view.context
         if (context != null) {
             try {
                 val vibrator = getVibrator(context)
                 if (vibrator != null && vibrator.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val safeAmplitude = if (vibrator.hasAmplitudeControl()) {
-                            TOUCH_HAPTIC_AMPLITUDE
+                            STANDARD_HAPTIC_AMPLITUDE
                         } else {
                             VibrationEffect.DEFAULT_AMPLITUDE
                         }
                         vibrator.vibrate(
-                            VibrationEffect.createOneShot(TOUCH_HAPTIC_DURATION_MS, safeAmplitude)
+                            VibrationEffect.createOneShot(STANDARD_HAPTIC_DURATION_MS, safeAmplitude)
                         )
                     } else {
-                        vibrator.vibrate(TOUCH_HAPTIC_DURATION_MS)
+                        vibrator.vibrate(STANDARD_HAPTIC_DURATION_MS)
                     }
                     return
                 }
             } catch (_: Exception) {
-                // Fall back to View haptic feedback below
             }
         }
-        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        fallbackView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
     @JvmStatic
@@ -105,32 +118,61 @@ object HapticFeedbackHelper {
     }
 
     @JvmStatic
-    fun wasRecentTouchHaptic(windowMs: Long): Boolean =
-        SystemClock.uptimeMillis() - lastTouchHapticUptimeMs < windowMs
+    fun wasRecentTouchHaptic(windowMs: Long): Boolean {
+        val now = SystemClock.uptimeMillis()
+        return (now - lastTouchHapticUptimeMs < windowMs) || (now - lastTabHapticUptimeMs < TAB_HAPTIC_DEBOUNCE_MS)
+    }
 
     @JvmStatic
-    fun setCompleted(context: Context) = pulse(context, 35)
+    fun setCompleted(context: Context) = standardClick(context)
 
     @JvmStatic
-    fun primaryAction(context: Context) = pulse(context, 28)
+    fun primaryAction(context: Context) = standardClick(context)
 
     @JvmStatic
-    fun cardTap(context: Context) = pulse(context, 14)
+    fun cardTap(context: Context) = standardClick(context)
 
     @JvmStatic
-    fun chipSelected(context: Context) = pulse(context, 12)
+    fun chipSelected(context: Context) = standardClick(context)
 
     @JvmStatic
-    fun personalRecord(context: Context) = vibrate(context, longArrayOf(0, 45, 70, 45))
+    fun personalRecord(context: Context) = standardClick(context)
 
     @JvmStatic
-    fun timerAdjusted(context: Context) = pulse(context, 20)
+    fun timerAdjusted(context: Context) = standardClick(context)
+
+    /**
+     * Profile 2: Stronger distinct haptic reserved EXCLUSIVELY for bottom navigation tab switches.
+     */
+    @Suppress("DEPRECATION")
+    @JvmStatic
+    fun tabChanged(context: Context) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastTabHapticUptimeMs < TAB_HAPTIC_DEBOUNCE_MS) return
+        lastTabHapticUptimeMs = now
+        lastTouchHapticUptimeMs = now
+        try {
+            val vibrator = getVibrator(context)
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val safeAmplitude = if (vibrator.hasAmplitudeControl()) {
+                        TAB_HAPTIC_AMPLITUDE
+                    } else {
+                        VibrationEffect.DEFAULT_AMPLITUDE
+                    }
+                    vibrator.vibrate(
+                        VibrationEffect.createOneShot(TAB_HAPTIC_DURATION_MS, safeAmplitude)
+                    )
+                } else {
+                    vibrator.vibrate(TAB_HAPTIC_DURATION_MS)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     @JvmStatic
-    fun tabChanged(context: Context) = pulse(context, 18)
-
-    @JvmStatic
-    fun dragStarted(context: Context) = pulse(context, 45)
+    fun dragStarted(context: Context) = standardClick(context)
 
     private fun pulse(context: Context, durationMillis: Long) {
         vibrate(context, longArrayOf(0, durationMillis))

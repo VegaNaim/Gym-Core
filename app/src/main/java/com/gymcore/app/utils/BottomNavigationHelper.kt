@@ -56,7 +56,7 @@ object BottomNavigationHelper {
     private const val LIGHT_INACTIVE_COLOR = 0xFF52525B.toInt()
     private const val DARK_INACTIVE_COLOR = 0xFF8E8E9E.toInt()
     private const val PILL_ALPHA_14_PERCENT = 36
-    private const val TAB_HAPTIC_DEBOUNCE_MS = 80L
+    private const val TAB_HAPTIC_DEBOUNCE_MS = 150L
 
     @Volatile
     private var lastTabHapticUptimeMs = 0L
@@ -75,7 +75,6 @@ object BottomNavigationHelper {
         val now = SystemClock.uptimeMillis()
         if (now - lastTabHapticUptimeMs < TAB_HAPTIC_DEBOUNCE_MS) return
         lastTabHapticUptimeMs = now
-        HapticFeedbackHelper.markTouchHaptic()
         HapticFeedbackHelper.tabChanged(context)
     }
 

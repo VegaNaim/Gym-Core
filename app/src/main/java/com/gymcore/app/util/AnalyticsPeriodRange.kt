@@ -12,6 +12,7 @@ import com.gymcore.app.billing.EntitlementsManager
 enum class AnalyticsPeriodRange(
     @JvmField val key: String,
     @JvmField @StringRes val labelRes: Int,
+    @JvmField @StringRes val fullLabelRes: Int,
     @JvmField val trainingPeriodKey: String,
     @JvmField val muscleRange: MuscleVolumeCalculator.TimeRange,
     @JvmField val bodyRange: BodyMeasurementAnalytics.TimeRange,
@@ -20,6 +21,7 @@ enum class AnalyticsPeriodRange(
     DAYS_7(
         "DAYS_7",
         R.string.body_measurements_range_7d,
+        R.string.analytics_period_full_7d,
         "WEEK",
         MuscleVolumeCalculator.TimeRange.DAYS_7,
         BodyMeasurementAnalytics.TimeRange.DAYS_7,
@@ -28,6 +30,7 @@ enum class AnalyticsPeriodRange(
     DAYS_30(
         "DAYS_30",
         R.string.body_measurements_range_30d,
+        R.string.analytics_period_full_30d,
         "MONTH",
         MuscleVolumeCalculator.TimeRange.DAYS_30,
         BodyMeasurementAnalytics.TimeRange.DAYS_30,
@@ -36,6 +39,7 @@ enum class AnalyticsPeriodRange(
     MONTHS_3(
         "MONTHS_3",
         R.string.body_measurements_range_3m,
+        R.string.analytics_period_full_3m,
         "MONTHS_3",
         MuscleVolumeCalculator.TimeRange.MONTHS_3,
         BodyMeasurementAnalytics.TimeRange.MONTHS_3,
@@ -44,6 +48,7 @@ enum class AnalyticsPeriodRange(
     YEAR_1(
         "YEAR_1",
         R.string.body_measurements_range_1y,
+        R.string.analytics_period_full_1y,
         "YEAR",
         MuscleVolumeCalculator.TimeRange.YEAR_1,
         BodyMeasurementAnalytics.TimeRange.YEAR_1,
@@ -52,6 +57,7 @@ enum class AnalyticsPeriodRange(
     ALL(
         "ALL",
         R.string.body_measurements_range_all,
+        R.string.analytics_period_full_all,
         "ALL",
         MuscleVolumeCalculator.TimeRange.ALL,
         BodyMeasurementAnalytics.TimeRange.ALL,

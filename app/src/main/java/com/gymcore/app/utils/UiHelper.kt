@@ -175,14 +175,14 @@ object UiHelper {
 
     @JvmStatic
     fun vibrateClick(context: Context?) {
-        if (context == null || HapticFeedbackHelper.wasRecentTouchHaptic(220L)) return
-        triggerVibration(context, 22L, 130)
+        if (context == null) return
+        HapticFeedbackHelper.standardClick(context)
     }
 
     @JvmStatic
     fun vibrateSuccess(context: Context?) {
         if (context == null) return
-        triggerVibration(context, 40L, 190)
+        HapticFeedbackHelper.standardClick(context)
     }
 
     @JvmStatic

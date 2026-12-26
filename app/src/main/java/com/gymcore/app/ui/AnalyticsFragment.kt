@@ -1049,7 +1049,7 @@ class AnalyticsFragment : Fragment() {
 
     private fun openMuscleDetail(group: MuscleGroup) {
         val breakdown = currentMuscleReport?.breakdowns?.get(group)
-        val rangeLabel = getString(selectedPeriodRange.labelRes)
+        val rangeLabel = getString(selectedPeriodRange.fullLabelRes)
         MuscleDetailBottomSheet.newInstance(group, rangeLabel, currentUnit, breakdown)
             .show(childFragmentManager, "muscle_detail_sheet")
     }

@@ -54,7 +54,8 @@ class MuscleDetailBottomSheet : BottomSheetDialogFragment() {
         val context = requireContext()
         val args = arguments
         val group = MuscleGroup.fromKey(args?.getString(ARG_MUSCLE_KEY)) ?: MuscleGroup.CHEST
-        val rangeLabel = args?.getString(ARG_RANGE_LABEL, "") ?: ""
+        val rawRangeLabel = args?.getString(ARG_RANGE_LABEL, "") ?: ""
+        val rangeLabel = expandRangeLabel(rawRangeLabel)
         val weightUnit = args?.getString(ARG_WEIGHT_UNIT, UnitConverter.UNIT_KG) ?: UnitConverter.UNIT_KG
         val breakdown = deserializeBreakdown(group, args?.getString(ARG_BREAKDOWN_JSON))
 
@@ -105,6 +106,17 @@ class MuscleDetailBottomSheet : BottomSheetDialogFragment() {
     override fun onStart() {
         super.onStart()
         GymBottomSheetHelper.configure(dialog, null)
+    }
+
+    private fun expandRangeLabel(raw: String): String {
+        return when (raw.trim().uppercase(Locale.US)) {
+            "7D" -> getString(R.string.analytics_period_full_7d)
+            "30D" -> getString(R.string.analytics_period_full_30d)
+            "3M" -> getString(R.string.analytics_period_full_3m)
+            "1A", "1Y" -> getString(R.string.analytics_period_full_1y)
+            "TODO", "ALL" -> getString(R.string.analytics_period_full_all)
+            else -> raw
+        }
     }
 
     private fun createConfiguredEvolutionChart(

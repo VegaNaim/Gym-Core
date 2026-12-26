@@ -28,15 +28,11 @@ import java.lang.reflect.Proxy
 @Immutable
 class GymHaptics(private val view: View) {
     fun click() {
-        if (HapticFeedbackHelper.wasRecentTouchHaptic(45L)) return
-        HapticFeedbackHelper.markTouchHaptic()
-        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        HapticFeedbackHelper.standardClick(view.context, view)
     }
 
     fun tick() {
-        if (HapticFeedbackHelper.wasRecentTouchHaptic(45L)) return
-        HapticFeedbackHelper.markTouchHaptic()
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        HapticFeedbackHelper.standardClick(view.context, view)
     }
 
     fun wrap(action: () -> Unit): () -> Unit = {
@@ -62,8 +58,9 @@ inline fun <reified T : Any> rememberHapticActions(actions: T): T {
         val iface = T::class.java
         Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
             val name = method.name
-            val isSilent = name.endsWith("Change") ||
-                name == "onScrollAtTopChanged" ||
+            val isSilent = name.startsWith("bind") ||
+                name.endsWith("Change") ||
+                name.startsWith("onScroll") ||
                 name == "equals" ||
                 name == "hashCode" ||
                 name == "toString"

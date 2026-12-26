@@ -270,7 +270,7 @@ object WorkoutDialogsHelper {
         initialSeconds: Int,
         onPicked: IntConsumer
     ) {
-        showRestDurationPickerDialog(activity, initialSeconds, null, false, onPicked)
+        showRestDurationPickerDialog(activity, initialSeconds, null, false, false, onPicked)
     }
 
     @JvmStatic
@@ -280,6 +280,7 @@ object WorkoutDialogsHelper {
         initialSeconds: Int,
         timerController: WorkoutTimerController?,
         initialTabStopwatch: Boolean = false,
+        showStopwatchTab: Boolean = (timerController != null),
         onPicked: IntConsumer
     ) {
         val isLiveTimerInitially = timerController?.isRestTimerActiveOrPaused() == true
@@ -348,6 +349,7 @@ object WorkoutDialogsHelper {
 
         segmentedTrack.addView(btnTabTimer)
         segmentedTrack.addView(btnTabStopwatch)
+        segmentedTrack.visibility = if (showStopwatchTab) View.VISIBLE else View.GONE
         root.addView(segmentedTrack)
 
         // --- TAB 1: Temporizador ---
@@ -868,7 +870,7 @@ object WorkoutDialogsHelper {
             }
             .create()
 
-        var showingStopwatch = initialTabStopwatch
+        var showingStopwatch = showStopwatchTab && initialTabStopwatch
         fun styleModeTabs() {
             val activeBg = ContextCompat.getColorStateList(activity, R.color.pastel_blue)
             val activeFg = ContextCompat.getColor(activity, R.color.bg_dark)

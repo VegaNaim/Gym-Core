@@ -1,11 +1,8 @@
 package com.gymcore.app.util
 
 import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.Context
-import android.view.ContextThemeWrapper
-import androidx.core.content.ContextCompat
-import com.gymcore.app.R
+import com.gymcore.app.ui.components.GymTimePickerDialog
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -85,31 +82,38 @@ object DateTimeFormatHelper {
     }
 
     @JvmStatic
-    fun showTimePicker(context: Context, currentEpochMillis: Long, onTimePicked: LongConsumer) {
+    fun showTimePicker(
+        context: Context,
+        currentEpochMillis: Long,
+        onTimePicked: LongConsumer
+    ) {
+        showTimePicker(context, currentEpochMillis, false, onTimePicked)
+    }
+
+    @JvmStatic
+    fun showTimePicker(
+        context: Context,
+        currentEpochMillis: Long,
+        useAnalyticsAccent: Boolean,
+        onTimePicked: LongConsumer
+    ) {
         val cal = Calendar.getInstance().apply {
             timeInMillis = if (currentEpochMillis > 0) currentEpochMillis else System.currentTimeMillis()
         }
-        val themedContext = ContextThemeWrapper(context, R.style.ThemeOverlay_GymCore_DarkDialog)
-        val dialog = TimePickerDialog(
-            themedContext,
-            { _, hourOfDay, minute ->
-                val updated = Calendar.getInstance().apply {
-                    timeInMillis = cal.timeInMillis
-                    set(Calendar.HOUR_OF_DAY, hourOfDay)
-                    set(Calendar.MINUTE, minute)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                onTimePicked.accept(updated.timeInMillis)
-            },
-            cal.get(Calendar.HOUR_OF_DAY),
-            cal.get(Calendar.MINUTE),
-            true
-        )
-        dialog.show()
-        dialog.getButton(TimePickerDialog.BUTTON_POSITIVE)
-            .setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-        dialog.getButton(TimePickerDialog.BUTTON_NEGATIVE)
-            .setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+        GymTimePickerDialog.show(
+            context = context,
+            initialHour = cal.get(Calendar.HOUR_OF_DAY),
+            initialMinute = cal.get(Calendar.MINUTE),
+            useAnalyticsAccent = useAnalyticsAccent
+        ) { hourOfDay, minute ->
+            val updated = Calendar.getInstance().apply {
+                timeInMillis = cal.timeInMillis
+                set(Calendar.HOUR_OF_DAY, hourOfDay)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            onTimePicked.accept(updated.timeInMillis)
+        }
     }
 }
