@@ -1,0 +1,139 @@
+package com.gymcore.app.nutrition
+
+import com.gymcore.app.nutrition.DeviceAiCapabilityDetector.GIB
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.Executor
+
+class OnDeviceModelManagerTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private val directExecutor = Executor { runnable -> runnable.run() }
+
+    private val supportedCapability = DeviceAiCapabilityDetector.evaluateCapability(
+        HardwareSpec(
+            isArm64 = true,
+            totalRamBytes = 8L * GIB,
+            availableRamBytes = 3L * GIB,
+            freeStorageBytes = 5L * GIB,
+            socModel = "Snapdragon 8 Gen 3"
+        )
+    )
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun blocksDownloadWhenNotOnWifi() {
+        val dir = tempFolder.newFolder("ai_models_no_wifi")
+        var openerCalled = false
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(downloadUrl = "https://example.invalid/model.litertlm"),
+            wifiChecker = WifiConnectivityChecker { false },
+            capabilityProvider = { supportedCapability },
+            streamOpener = ModelStreamOpener {
+                openerCalled = true
+                OpenedModelStream(ByteArrayInputStream(ByteArray(0)), 0L)
+            },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        manager.startDownload()
+
+        assertFalse("Stream opener must never be called off Wi-Fi", openerCalled)
+        val state = manager.state.value
+        assertTrue("Expected Error state when off Wi-Fi, got $state", state is ModelDownloadState.Error)
+        val err = state as ModelDownloadState.Error
+        assertTrue(err.isWifiRequired)
+        assertTrue(err.message.contains("Wi-Fi", ignoreCase = true))
+        assertFalse(manager.modelFile.exists())
+    }
+
+    @Test
+    fun downloadsAtomicallyVerifiesValidSha256AndDeletesCleanly() {
+        val dir = tempFolder.newFolder("ai_models_valid")
+        val payload = "simulated-gemma-3-1b-weights-payload-1234567890".repeat(256).toByteArray()
+        val validSha = sha256Hex(payload)
+
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(
+                fileName = "gemma3_1b.litertlm",
+                estimatedSizeBytes = payload.size.toLong(),
+                downloadUrl = "https://example.invalid/gemma3.litertlm",
+                expectedSha256 = validSha
+            ),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            streamOpener = ModelStreamOpener {
+                OpenedModelStream(ByteArrayInputStream(payload), payload.size.toLong())
+            },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        manager.startDownload()
+
+        val readyState = manager.state.value
+        assertTrue("Expected Ready state, got $readyState", readyState is ModelDownloadState.Ready)
+        val ready = readyState as ModelDownloadState.Ready
+        assertEquals(payload.size.toLong(), ready.sizeBytes)
+        assertTrue(manager.modelFile.exists())
+        assertEquals(payload.size.toLong(), manager.modelFile.length())
+        assertFalse("Temp file must not remain after atomic move", File(dir, "gemma3_1b.litertlm.tmp").exists())
+
+        // Create an orphan temp file and verify deleteModel removes both model and temp files
+        val orphan = File(dir, "orphan.tmp")
+        orphan.writeText("junk")
+        manager.deleteModel()
+
+        assertFalse(manager.modelFile.exists())
+        assertFalse(orphan.exists())
+        assertEquals(ModelDownloadState.NotDownloaded, manager.state.value)
+    }
+
+    @Test
+    fun rejectsCorruptPayloadWhenSha256MismatchesAndCleansTempFile() {
+        val dir = tempFolder.newFolder("ai_models_corrupt")
+        val payload = "corrupted-bytes-payload".toByteArray()
+        val wrongSha = "0".repeat(64)
+
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(
+                fileName = "gemma3_1b.litertlm",
+                estimatedSizeBytes = payload.size.toLong(),
+                downloadUrl = "https://example.invalid/gemma3.litertlm",
+                expectedSha256 = wrongSha
+            ),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            streamOpener = ModelStreamOpener {
+                OpenedModelStream(ByteArrayInputStream(payload), payload.size.toLong())
+            },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        manager.startDownload()
+
+        val state = manager.state.value
+        assertTrue("Expected Error state on SHA-256 mismatch, got $state", state is ModelDownloadState.Error)
+        assertTrue((state as ModelDownloadState.Error).message.contains("SHA-256"))
+        assertFalse("Corrupt model must never be promoted to final file", manager.modelFile.exists())
+        assertFalse("Temp file must be deleted on SHA-256 mismatch", File(dir, "gemma3_1b.litertlm.tmp").exists())
+    }
+}

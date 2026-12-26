@@ -1,0 +1,439 @@
+package com.gymcore.app.nutrition
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class OnDeviceModelSpec(
+    val id: String = "gemma3_1b_it",
+    val displayName: String = "Gemma 3 1B (INT4)",
+    val fileName: String = "gemma3_1b.litertlm",
+    val estimatedSizeBytes: Long = 555L * 1024L * 1024L,
+    val downloadUrl: String = DEFAULT_GEMMA3_1B_URL,
+    val expectedSha256: String? = null,
+    val isNpuCompiledArtifact: Boolean = false
+) {
+    companion object {
+        // Configurable Hugging Face / mirror URL for the quantized Gemma 3 1B LiteRT-LM artifact
+        const val DEFAULT_GEMMA3_1B_URL =
+            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task"
+    }
+}
+
+sealed interface ModelDownloadState {
+    data object NotDownloaded : ModelDownloadState
+    data class Downloading(
+        val bytesRead: Long,
+        val totalBytes: Long,
+        val percent: Int
+    ) : ModelDownloadState
+    data object Verifying : ModelDownloadState
+    data class Ready(
+        val sizeBytes: Long,
+        val filePath: String
+    ) : ModelDownloadState
+    data class Error(
+        val message: String,
+        val isWifiRequired: Boolean = false
+    ) : ModelDownloadState
+    data class Unsupported(
+        val reason: UnsupportedReason,
+        val message: String
+    ) : ModelDownloadState
+}
+
+fun interface WifiConnectivityChecker {
+    fun isWifiConnected(): Boolean
+}
+
+data class OpenedModelStream(
+    val inputStream: InputStream,
+    val contentLength: Long,
+    val closeConnection: () -> Unit = {}
+)
+
+fun interface ModelStreamOpener {
+    @Throws(IOException::class)
+    fun open(url: String): OpenedModelStream
+}
+
+/**
+ * Manages optional on-device LLM artifact downloads (`filesDir/ai_models/gemma3_1b.litertlm`):
+ * - Enforces Wi-Fi before starting AND periodically during transfer (never uses cellular data).
+ * - Downloads atomically via `.tmp`, optionally verifies SHA-256, and renames atomically.
+ * - Supports safe cancellation, full deletion, and orphaned `.tmp` cleanup.
+ */
+class OnDeviceModelManager(
+    private val modelsDir: File,
+    private val spec: OnDeviceModelSpec = OnDeviceModelSpec(),
+    private val wifiChecker: WifiConnectivityChecker,
+    private val capabilityProvider: () -> DeviceAiCapability,
+    private val streamOpener: ModelStreamOpener = DEFAULT_HTTP_OPENER,
+    private val ioExecutor: Executor = Executors.newSingleThreadExecutor(),
+    private val english: Boolean = false
+) {
+
+    private val _state = MutableStateFlow<ModelDownloadState>(ModelDownloadState.NotDownloaded)
+    val state: StateFlow<ModelDownloadState> = _state.asStateFlow()
+
+    private val downloadActive = AtomicBoolean(false)
+    private val cancelRequested = AtomicBoolean(false)
+
+    val modelSpec: OnDeviceModelSpec
+        get() = spec
+
+    val modelFile: File
+        get() = File(modelsDir, spec.fileName)
+
+    private val tempFile: File
+        get() = File(modelsDir, "${spec.fileName}.tmp")
+
+    init {
+        refreshState()
+    }
+
+    fun getCapability(): DeviceAiCapability = capabilityProvider()
+
+    fun refreshState() {
+        if (downloadActive.get()) return
+        cleanupOrphanedTempFiles()
+        val capability = capabilityProvider()
+        if (!capability.supported && !isModelReadyOnDisk()) {
+            val reason = capability.unsupportedReason ?: UnsupportedReason.LOW_TOTAL_RAM
+            _state.value = ModelDownloadState.Unsupported(
+                reason = reason,
+                message = capability.formatUnsupportedMessage(english)
+            )
+            return
+        }
+        val file = modelFile
+        if (file.exists() && file.isFile && file.length() > 0L) {
+            _state.value = ModelDownloadState.Ready(
+                sizeBytes = file.length(),
+                filePath = file.absolutePath
+            )
+        } else {
+            _state.value = ModelDownloadState.NotDownloaded
+        }
+    }
+
+    fun isModelReadyOnDisk(): Boolean {
+        val f = modelFile
+        return f.exists() && f.isFile && f.length() > 0L
+    }
+
+    fun startDownload() {
+        val capability = capabilityProvider()
+        if (!capability.supported) {
+            val reason = capability.unsupportedReason ?: UnsupportedReason.LOW_TOTAL_RAM
+            _state.value = ModelDownloadState.Unsupported(
+                reason = reason,
+                message = capability.formatUnsupportedMessage(english)
+            )
+            return
+        }
+        if (isModelReadyOnDisk()) {
+            _state.value = ModelDownloadState.Ready(
+                sizeBytes = modelFile.length(),
+                filePath = modelFile.absolutePath
+            )
+            return
+        }
+        if (!wifiChecker.isWifiConnected()) {
+            _state.value = ModelDownloadState.Error(
+                message = wifiRequiredMessage(english),
+                isWifiRequired = true
+            )
+            return
+        }
+        if (!downloadActive.compareAndSet(false, true)) {
+            return
+        }
+        cancelRequested.set(false)
+        _state.value = ModelDownloadState.Downloading(
+            bytesRead = 0L,
+            totalBytes = spec.estimatedSizeBytes,
+            percent = 0
+        )
+
+        ioExecutor.execute {
+            runDownloadBlocking()
+        }
+    }
+
+    fun cancelDownload() {
+        cancelRequested.set(true)
+        if (!downloadActive.get()) {
+            cleanupOrphanedTempFiles()
+            refreshState()
+        }
+    }
+
+    fun deleteModel() {
+        cancelRequested.set(true)
+        ioExecutor.execute {
+            deleteFileQuietly(tempFile)
+            deleteFileQuietly(modelFile)
+            cleanupOrphanedTempFiles()
+            downloadActive.set(false)
+            refreshState()
+        }
+    }
+
+    private fun runDownloadBlocking() {
+        var opened: OpenedModelStream? = null
+        try {
+            if (!modelsDir.exists() && !modelsDir.mkdirs()) {
+                throw IOException("Could not create models directory: ${modelsDir.absolutePath}")
+            }
+            deleteFileQuietly(tempFile)
+
+            if (!wifiChecker.isWifiConnected()) {
+                _state.value = ModelDownloadState.Error(
+                    message = wifiRequiredMessage(english),
+                    isWifiRequired = true
+                )
+                return
+            }
+
+            opened = streamOpener.open(spec.downloadUrl)
+            val totalBytes = if (opened.contentLength > 0L) opened.contentLength else spec.estimatedSizeBytes
+            val expectedSha = spec.expectedSha256?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
+            val digest = if (expectedSha != null) MessageDigest.getInstance("SHA-256") else null
+
+            var bytesReadTotal = 0L
+            var bytesSinceWifiCheck = 0L
+            var lastEmittedPercent = -1
+            val buffer = ByteArray(BUFFER_SIZE)
+
+            BufferedInputStream(opened.inputStream, BUFFER_SIZE).use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    while (true) {
+                        if (cancelRequested.get()) {
+                            deleteFileQuietly(tempFile)
+                            _state.value = ModelDownloadState.NotDownloaded
+                            return
+                        }
+                        val read = input.read(buffer)
+                        if (read == -1) break
+
+                        output.write(buffer, 0, read)
+                        digest?.update(buffer, 0, read)
+                        bytesReadTotal += read
+                        bytesSinceWifiCheck += read
+
+                        if (bytesSinceWifiCheck >= WIFI_RECHECK_INTERVAL_BYTES) {
+                            bytesSinceWifiCheck = 0L
+                            if (!wifiChecker.isWifiConnected()) {
+                                deleteFileQuietly(tempFile)
+                                _state.value = ModelDownloadState.Error(
+                                    message = wifiLostMessage(english),
+                                    isWifiRequired = true
+                                )
+                                return
+                            }
+                        }
+
+                        val pct = if (totalBytes > 0L) {
+                            ((bytesReadTotal * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                        } else {
+                            0
+                        }
+                        if (pct != lastEmittedPercent || bytesReadTotal == read.toLong()) {
+                            lastEmittedPercent = pct
+                            _state.value = ModelDownloadState.Downloading(
+                                bytesRead = bytesReadTotal,
+                                totalBytes = totalBytes,
+                                percent = pct
+                            )
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+
+            if (cancelRequested.get()) {
+                deleteFileQuietly(tempFile)
+                _state.value = ModelDownloadState.NotDownloaded
+                return
+            }
+
+            if (bytesReadTotal <= 0L) {
+                deleteFileQuietly(tempFile)
+                _state.value = ModelDownloadState.Error(
+                    message = if (english) "Downloaded file is empty." else "El archivo descargado está vacío."
+                )
+                return
+            }
+
+            _state.value = ModelDownloadState.Verifying
+            if (expectedSha != null && digest != null) {
+                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                    deleteFileQuietly(tempFile)
+                    _state.value = ModelDownloadState.Error(
+                        message = if (english) {
+                            "Model integrity check (SHA-256) failed. Please retry."
+                        } else {
+                            "Falló la verificación de integridad (SHA-256). Intenta de nuevo."
+                        }
+                    )
+                    return
+                }
+            }
+
+            moveAtomically(tempFile, modelFile)
+            cleanupOrphanedTempFiles()
+            _state.value = ModelDownloadState.Ready(
+                sizeBytes = modelFile.length(),
+                filePath = modelFile.absolutePath
+            )
+        } catch (e: Exception) {
+            deleteFileQuietly(tempFile)
+            if (cancelRequested.get()) {
+                _state.value = ModelDownloadState.NotDownloaded
+            } else {
+                _state.value = ModelDownloadState.Error(
+                    message = e.message?.takeIf { it.isNotBlank() }
+                        ?: if (english) "Download error." else "Error al descargar el modelo."
+                )
+            }
+        } finally {
+            try {
+                opened?.inputStream?.close()
+            } catch (_: Exception) {
+            }
+            try {
+                opened?.closeConnection?.invoke()
+            } catch (_: Exception) {
+            }
+            downloadActive.set(false)
+        }
+    }
+
+    private fun moveAtomically(source: File, target: File) {
+        if (target.exists()) {
+            deleteFileQuietly(target)
+        }
+        if (source.renameTo(target)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Files.move(
+                source.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } else {
+            source.copyTo(target, overwrite = true)
+            deleteFileQuietly(source)
+        }
+    }
+
+    private fun cleanupOrphanedTempFiles() {
+        if (!modelsDir.exists() || !modelsDir.isDirectory) return
+        val files = modelsDir.listFiles() ?: return
+        for (f in files) {
+            if (f.isFile && f.name.endsWith(".tmp")) {
+                deleteFileQuietly(f)
+            }
+        }
+    }
+
+    private fun deleteFileQuietly(file: File) {
+        try {
+            if (file.exists()) {
+                file.delete()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    companion object {
+        const val MODELS_SUBDIR = "ai_models"
+        private const val BUFFER_SIZE = 32 * 1024
+        private const val WIFI_RECHECK_INTERVAL_BYTES = 256L * 1024L
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 30_000
+
+        @Volatile
+        private var sharedInstance: OnDeviceModelManager? = null
+
+        @JvmStatic
+        fun getInstance(context: Context, english: Boolean): OnDeviceModelManager {
+            val appCtx = context.applicationContext
+            val existing = sharedInstance
+            if (existing != null) return existing
+            return synchronized(this) {
+                sharedInstance ?: OnDeviceModelManager(
+                    modelsDir = File(appCtx.filesDir, MODELS_SUBDIR),
+                    spec = OnDeviceModelSpec(),
+                    wifiChecker = createAndroidWifiChecker(appCtx),
+                    capabilityProvider = { DeviceAiCapabilityDetector.detect(appCtx, hasNpuCompiledArtifact = false) },
+                    english = english
+                ).also { sharedInstance = it }
+            }
+        }
+
+        @JvmStatic
+        fun createAndroidWifiChecker(context: Context): WifiConnectivityChecker =
+            WifiConnectivityChecker {
+                val cm = context.applicationContext
+                    .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    ?: return@WifiConnectivityChecker false
+                val activeNetwork = cm.activeNetwork ?: return@WifiConnectivityChecker false
+                val caps = cm.getNetworkCapabilities(activeNetwork) ?: return@WifiConnectivityChecker false
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+
+        @JvmStatic
+        fun wifiRequiredMessage(english: Boolean): String = if (english) {
+            "Connect to Wi-Fi to download the model."
+        } else {
+            "Conéctate a Wi-Fi para descargar el modelo."
+        }
+
+        @JvmStatic
+        fun wifiLostMessage(english: Boolean): String = if (english) {
+            "Wi-Fi connection lost. Download paused so mobile data is not used."
+        } else {
+            "Se perdió la conexión Wi-Fi. La descarga se detuvo para no usar datos móviles."
+        }
+
+        private val DEFAULT_HTTP_OPENER = ModelStreamOpener { rawUrl ->
+            val connection = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                requestMethod = "GET"
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                connection.disconnect()
+                throw IOException("HTTP $code")
+            }
+            OpenedModelStream(
+                inputStream = connection.inputStream,
+                contentLength = connection.contentLengthLong,
+                closeConnection = { connection.disconnect() }
+            )
+        }
+    }
+}

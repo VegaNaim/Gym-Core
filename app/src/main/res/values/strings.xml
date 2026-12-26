@@ -972,4 +972,17 @@
     <string name="sync_error_unauthenticated">Inicia sesión nuevamente para sincronizar.</string>
     <string name="sync_error_pro_required">Tu respaldo inicial ya está guardado. Activa Gym Core Pro para sincronización continua.</string>
     <string name="sync_status_last_synced">Última sincronización: %1$s</string>
+    <!-- Asistente IA local opcional (Fase 5) -->
+    <string name="ai_model_section_title">Asistente IA local (Opcional)</string>
+    <string name="ai_model_hw_ram_label">RAM (disponible)</string>
+    <string name="ai_model_hw_storage_label">Espacio libre</string>
+    <string name="ai_model_wifi_notice">%1$s (%2$s) · Solo por Wi-Fi · La app funciona completa sin descargarlo.</string>
+    <string name="ai_model_download_wifi_btn">Descargar modelo (Wi-Fi)</string>
+    <string name="ai_model_downloading_label">Descargando por Wi-Fi…</string>
+    <string name="ai_model_verifying_label">Verificando integridad (SHA-256)…</string>
+    <string name="ai_model_installed_status">Instalado localmente</string>
+    <string name="ai_model_delete_btn">Eliminar modelo</string>
+    <string name="ai_model_delete_confirm_title">Eliminar modelo local</string>
+    <string name="ai_model_delete_confirm_msg">¿Deseas eliminar el modelo de IA local para liberar espacio? Podrás volver a descargarlo por Wi-Fi cuando quieras.</string>
+    <string name="ai_model_deleted_toast">Modelo local eliminado y espacio liberado.</string>
 </resources>

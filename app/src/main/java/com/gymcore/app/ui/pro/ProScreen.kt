@@ -77,7 +77,8 @@ data class ProUiState(
     val selectedThemeMode: String = "SYSTEM",
     val languageButtonText: String = "",
     val showDebugSection: Boolean = false,
-    val debugProEnabled: Boolean = false
+    val debugProEnabled: Boolean = false,
+    val aiModelSection: AiModelSectionUiState = AiModelSectionUiState()
 )
 
 interface ProActions {
@@ -96,6 +97,9 @@ interface ProActions {
     fun onRequestDeleteAccount()
     fun onToggleDebugPro(enabled: Boolean)
     fun onOpenDebugNanoDiag()
+    fun onDownloadAiModel()
+    fun onCancelAiModelDownload()
+    fun onDeleteAiModel()
 }
 
 object ProComposeHost {
@@ -500,6 +504,14 @@ fun ProScreen(
             }
         }
 
+        // Asistente IA local opcional (Gemma 3 1B · Wi-Fi)
+        AiModelSettingsSection(
+            state = state.aiModelSection,
+            onDownloadClick = actions::onDownloadAiModel,
+            onCancelClick = actions::onCancelAiModelDownload,
+            onDeleteClick = actions::onDeleteAiModel
+        )
+
         // Controles de depuración (solo DEBUG)
         if (state.showDebugSection) {
             ProSectionCard(title = stringResource(R.string.pro_debug_section_title)) {
@@ -704,6 +716,9 @@ private val NoOpProActions = object : ProActions {
     override fun onRequestDeleteAccount() {}
     override fun onToggleDebugPro(enabled: Boolean) {}
     override fun onOpenDebugNanoDiag() {}
+    override fun onDownloadAiModel() {}
+    override fun onCancelAiModelDownload() {}
+    override fun onDeleteAiModel() {}
 }
 
 @Preview(name = "Account Screen Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)

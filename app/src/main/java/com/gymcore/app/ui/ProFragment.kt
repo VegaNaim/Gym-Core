@@ -11,7 +11,10 @@ import android.view.ViewGroup
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.ProductDetails
@@ -24,6 +27,10 @@ import com.gymcore.app.billing.EntitlementsManager
 import com.gymcore.app.data.repository.FirebaseSyncManager
 import com.gymcore.app.data.repository.GymRepository
 import com.gymcore.app.export.ReportExportManager
+import com.gymcore.app.nutrition.DeviceAiCapabilityDetector
+import com.gymcore.app.nutrition.ModelDownloadState
+import com.gymcore.app.nutrition.OnDeviceModelManager
+import com.gymcore.app.ui.pro.AiModelSectionUiState
 import com.gymcore.app.ui.pro.PrivacyPolicyBottomSheet
 import com.gymcore.app.ui.pro.ProActions
 import com.gymcore.app.ui.pro.ProComposeHost
@@ -34,6 +41,7 @@ import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.ThemePreferences
 import com.gymcore.app.utils.UiHelper
+import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
 class ProFragment : Fragment() {
@@ -41,6 +49,7 @@ class ProFragment : Fragment() {
 
     private lateinit var billingManager: BillingManager
     private lateinit var backupManager: BackupManager
+    private lateinit var aiModelManager: OnDeviceModelManager
     private val products = HashMap<String, ProductDetails>()
     private val uiStateLiveData = MutableLiveData<ProUiState>()
 
@@ -69,6 +78,11 @@ class ProFragment : Fragment() {
         val context = requireContext()
         backupManager = BackupManager(requireActivity().application)
         billingManager = BillingManager.getInstance(context.applicationContext)
+        aiModelManager = OnDeviceModelManager.getInstance(
+            context.applicationContext,
+            LocaleHelper.isEnglish(context)
+        )
+        aiModelManager.refreshState()
 
         val user = FirebaseAuth.getInstance().currentUser
         val displayName = user?.displayName ?: ""
@@ -110,7 +124,8 @@ class ProFragment : Fragment() {
                 LocaleHelper.getDisplayLanguage(context)
             ),
             showDebugSection = BuildConfig.DEBUG,
-            debugProEnabled = BuildConfig.DEBUG && billingManager.isDebugProOverrideEnabled
+            debugProEnabled = BuildConfig.DEBUG && billingManager.isDebugProOverrideEnabled,
+            aiModelSection = buildAiModelSectionState(aiModelManager.state.value)
         )
 
         return ProComposeHost.createComposeView(context, uiStateLiveData, buildActions())
@@ -141,6 +156,16 @@ class ProFragment : Fragment() {
         }
 
         billingManager.querySubscriptionProducts(this::renderSubscriptionProducts)
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                aiModelManager.state.collect { dlState ->
+                    if (isAdded) {
+                        updateState { it.copy(aiModelSection = buildAiModelSectionState(dlState)) }
+                    }
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -260,6 +285,47 @@ class ProFragment : Fragment() {
             UiHelper.vibrateClick(requireContext())
             GeminiNanoDiagnosticDialog.show(requireContext())
         }
+
+        override fun onDownloadAiModel() {
+            if (!isAdded) return
+            aiModelManager.startDownload()
+        }
+
+        override fun onCancelAiModelDownload() {
+            if (!isAdded) return
+            aiModelManager.cancelDownload()
+        }
+
+        override fun onDeleteAiModel() {
+            if (!isAdded) return
+            val context = requireContext()
+            AlertDialog.Builder(context)
+                .setTitle(R.string.ai_model_delete_confirm_title)
+                .setMessage(R.string.ai_model_delete_confirm_msg)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.ai_model_delete_btn) { _, _ ->
+                    aiModelManager.deleteModel()
+                    UiHelper.showToast(context, getString(R.string.ai_model_deleted_toast))
+                }
+                .show()
+        }
+    }
+
+    private fun buildAiModelSectionState(downloadState: ModelDownloadState): AiModelSectionUiState {
+        val english = isAdded && LocaleHelper.isEnglish(requireContext())
+        val capability = aiModelManager.getCapability()
+        val spec = aiModelManager.modelSpec
+        val hw = capability.hardwareSpec
+        return AiModelSectionUiState(
+            modelName = spec.displayName,
+            estimatedSizeLabel = "~${DeviceAiCapabilityDetector.formatMegabytes(spec.estimatedSizeBytes)}",
+            totalRamLabel = DeviceAiCapabilityDetector.formatGigabytes(hw.totalRamBytes),
+            availableRamLabel = DeviceAiCapabilityDetector.formatGigabytes(hw.availableRamBytes),
+            freeStorageLabel = DeviceAiCapabilityDetector.formatGigabytes(hw.freeStorageBytes),
+            backendBadgeLabel = capability.formatBackendBadge(english),
+            isSupported = capability.supported,
+            downloadState = downloadState
+        )
     }
 
     private fun triggerManualSync() {
