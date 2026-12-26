@@ -3,6 +3,7 @@ package com.gymcore.app.util
 import android.app.DatePickerDialog
 import android.content.Context
 import com.gymcore.app.ui.components.GymTimePickerDialog
+import com.gymcore.app.utils.HapticFeedbackHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -65,6 +66,7 @@ object DateTimeFormatHelper {
         DatePickerDialog(
             context,
             { _, year, month, dayOfMonth ->
+                HapticFeedbackHelper.timeControlPulse(context)
                 val updated = Calendar.getInstance().apply {
                     timeInMillis = cal.timeInMillis
                     set(Calendar.YEAR, year)

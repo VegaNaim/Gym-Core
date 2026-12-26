@@ -177,10 +177,10 @@ object WorkoutDialogsHelper {
         val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.workout_timer_picker_title)
             .setView(root)
-            .setNegativeButton(R.string.common_cancel) { _, _ -> UiHelper.vibrateClick(activity) }
+            .setNegativeButton(R.string.common_cancel) { _, _ -> HapticFeedbackHelper.timeControlPulse(activity) }
             .setPositiveButton(R.string.common_save) { _, _ ->
                 val total = npHours.value * 3600L + npMins.value * 60L + npSecs.value
-                UiHelper.vibrateSuccess(activity)
+                HapticFeedbackHelper.timeControlPulse(activity)
                 onPicked.accept(total)
             }
             .create()
@@ -202,10 +202,7 @@ object WorkoutDialogsHelper {
     }
 
     private fun playWheelTickFeedback(activity: Activity, view: View?, toneGenerator: ToneGenerator?) {
-        val performed = view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) == true
-        if (!performed) {
-            HapticFeedbackHelper.chipSelected(activity)
-        }
+        HapticFeedbackHelper.timeControlPulse(activity, view)
         if (toneGenerator != null && isTimerSoundEnabled(activity)) {
             try {
                 toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 18)
@@ -862,10 +859,10 @@ object WorkoutDialogsHelper {
         }
         val dialog = AlertDialog.Builder(activity)
             .setView(root)
-            .setNegativeButton(R.string.common_cancel) { _, _ -> UiHelper.vibrateClick(activity) }
+            .setNegativeButton(R.string.common_cancel) { _, _ -> HapticFeedbackHelper.timeControlPulse(activity) }
             .setPositiveButton(positiveLabelRes) { _, _ ->
                 val total = max(5, min(600, npMin.value * 60 + npSec.value))
-                UiHelper.vibrateSuccess(activity)
+                HapticFeedbackHelper.timeControlPulse(activity)
                 onPicked.accept(total)
             }
             .create()

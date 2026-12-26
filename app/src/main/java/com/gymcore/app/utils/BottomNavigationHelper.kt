@@ -144,7 +144,6 @@ object BottomNavigationHelper {
                 applyTabStyling(context, navigation, navId)
                 if (position != lastSelectedPosition) {
                     lastSelectedPosition = position
-                    triggerSingleTabHaptic(context)
                 }
             }
         })
@@ -171,7 +170,6 @@ object BottomNavigationHelper {
                 R.id.nav_pro -> ProUpgradeActivity::class.java
                 else -> return@setOnItemSelectedListener false
             }
-            triggerSingleTabHaptic(activity)
             val intent = Intent(activity, destination).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }

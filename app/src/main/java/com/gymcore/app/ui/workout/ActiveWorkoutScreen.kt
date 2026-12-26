@@ -210,6 +210,7 @@ fun ActiveWorkoutScreen(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val haptics = rememberGymHaptics()
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -292,11 +293,25 @@ fun ActiveWorkoutScreen(
                 item(key = "rest_timer_card") {
                     TopRestTimerCard(
                         restTimer = state.restTimer,
-                        onPickDuration = actions::onPickRestTimerDuration,
-                        onToggle = actions::onToggleRestTimer,
+                        onPickDuration = haptics.wrapTimeControl(actions::onPickRestTimerDuration),
+                        onToggle = haptics.wrapTimeControl(actions::onToggleRestTimer),
                         onSoundOptions = actions::onOpenTimerSoundOptions,
-                        onAdjust = actions::onAdjustRestTimer
+                        onAdjust = { delta ->
+                            haptics.timeControl()
+                            actions.onAdjustRestTimer(delta)
+                        }
                     )
+                }
+
+                if (state.stopwatch.isActive) {
+                    item(key = "top_stopwatch_card") {
+                        TopStopwatchCard(
+                            stopwatch = state.stopwatch,
+                            onOpenStopwatch = haptics.wrapTimeControl(actions::onOpenStopwatch),
+                            onTogglePause = haptics.wrapTimeControl(actions::onToggleStopwatchPause),
+                            onReset = haptics.wrapTimeControl(actions::onResetStopwatch)
+                        )
+                    }
                 }
 
                 item(key = "session_actions_row") {
@@ -791,6 +806,93 @@ private fun TopRestTimerCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopStopwatchCard(
+    stopwatch: StopwatchUiState,
+    onOpenStopwatch: () -> Unit,
+    onTogglePause: () -> Unit,
+    onReset: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val pauseResumeText = stringResource(
+        if (stopwatch.isRunning) R.string.stopwatch_pause else R.string.stopwatch_resume
+    )
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surface,
+        border = BorderStroke(1.dp, accents.nutrition.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenStopwatch)
+                    .padding(end = 8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.timer_tab_stopwatch),
+                    fontSize = 11.sp,
+                    color = accents.textMuted,
+                    maxLines = 1
+                )
+                Text(
+                    text = stopwatch.formattedTime,
+                    style = GymCoreTextStyles.DisplayMetric.copy(fontSize = 20.sp),
+                    color = if (stopwatch.isRunning) accents.nutrition else colorScheme.onSurface,
+                    maxLines = 1
+                )
+            }
+
+            Button(
+                onClick = onTogglePause,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accents.nutrition,
+                    contentColor = Color(0xFF09090B)
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Text(
+                    text = pauseResumeText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            OutlinedButton(
+                onClick = onReset,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = colorScheme.surfaceVariant,
+                    contentColor = colorScheme.onSurface
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.stopwatch_reset),
+                    fontSize = 12.sp,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -1298,11 +1400,128 @@ private fun WorkoutBottomQuickBar(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val haptics = rememberGymHaptics()
     val timerCd = stringResource(R.string.timer_label)
     val stopwatchCd = stringResource(R.string.timer_tab_stopwatch)
     val pauseLabel = stringResource(if (stopwatch.isRunning) R.string.stopwatch_pause else R.string.stopwatch_resume)
     val resetLabel = stringResource(R.string.stopwatch_reset)
     val bothActive = restTimer.isBottomActive && stopwatch.isActive
+
+    val stopwatchPill: @Composable (Modifier) -> Unit = { pillModifier ->
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, accents.nutrition.copy(alpha = 0.55f)),
+            modifier = pillModifier.height(40.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp)
+            ) {
+                Text(
+                    text = stopwatch.formattedTime,
+                    style = GymCoreTextStyles.TabularMetric.copy(
+                        fontSize = if (bothActive) 12.sp else 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = haptics.wrapTimeControl(onOpenStopwatch))
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .semantics { contentDescription = stopwatchCd }
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = haptics.wrapTimeControl(onToggleStopwatchPause))
+                        .semantics { contentDescription = pauseLabel }
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (stopwatch.isRunning) R.drawable.ic_pause_minimal
+                            else R.drawable.ic_play_minimal
+                        ),
+                        contentDescription = null,
+                        tint = accents.nutrition,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = haptics.wrapTimeControl(onResetStopwatch))
+                        .semantics { contentDescription = resetLabel }
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close_minimal),
+                        contentDescription = null,
+                        tint = accents.textMuted,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    val restTimerPill: @Composable (Modifier) -> Unit = { pillModifier ->
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.5f)),
+            modifier = pillModifier.height(40.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = haptics.wrapTimeControl(onStartOrPickRest))
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_timer),
+                        contentDescription = timerCd,
+                        tint = accents.workout,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = restTimer.bottomFormattedTime,
+                        style = GymCoreTextStyles.TabularMetric.copy(
+                            fontSize = if (bothActive) 12.5.sp else 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+                TextButton(
+                    onClick = haptics.wrapTimeControl(onSkipRest),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_bottom_rest_skip),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accents.workout,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
 
     Surface(
         color = colorScheme.surface,
@@ -1311,14 +1530,51 @@ private fun WorkoutBottomQuickBar(
     ) {
         Column {
             HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (!bothActive) {
+            if (bothActive) {
+                // 2 compact rows so Editar rutina NEVER disappears when Stopwatch + Timer run together
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        stopwatchPill(Modifier.weight(1f))
+                        restTimerPill(Modifier.weight(1f))
+                    }
+                    OutlinedButton(
+                        onClick = onEditRoutine,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = colorScheme.surfaceVariant,
+                            contentColor = colorScheme.onSurface
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.workout_edit_routine_live),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
                         onClick = onEditRoutine,
                         shape = RoundedCornerShape(12.dp),
@@ -1338,137 +1594,31 @@ private fun WorkoutBottomQuickBar(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                }
 
-                // Compact Live Stopwatch Pill (vector icons, wraps tightly)
-                if (stopwatch.isActive) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, accents.nutrition.copy(alpha = 0.55f)),
-                        modifier = Modifier.height(40.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 8.dp, end = 4.dp)
-                        ) {
-                            Text(
-                                text = stopwatch.formattedTime,
-                                style = GymCoreTextStyles.TabularMetric.copy(
-                                    fontSize = if (bothActive) 12.sp else 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = colorScheme.onSurface,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(onClick = onOpenStopwatch)
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                                    .semantics { contentDescription = stopwatchCd }
-                            )
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onToggleStopwatchPause)
-                                    .semantics { contentDescription = pauseLabel }
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (stopwatch.isRunning) R.drawable.ic_pause_minimal
-                                        else R.drawable.ic_play_minimal
-                                    ),
-                                    contentDescription = null,
-                                    tint = accents.nutrition,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onResetStopwatch)
-                                    .semantics { contentDescription = resetLabel }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close_minimal),
-                                    contentDescription = null,
-                                    tint = accents.textMuted,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
+                    if (stopwatch.isActive) {
+                        stopwatchPill(Modifier)
                     }
-                }
 
-                if (!restTimer.isBottomActive) {
-                    Surface(
-                        onClick = onStartOrPickRest,
-                        shape = RoundedCornerShape(12.dp),
-                        color = accents.workout,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .semantics { contentDescription = timerCd }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_timer),
-                                contentDescription = null,
-                                tint = colorScheme.onSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.5f)),
-                        modifier = Modifier.height(40.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 8.dp, end = 4.dp)
+                    if (!restTimer.isBottomActive) {
+                        Surface(
+                            onClick = haptics.wrapTimeControl(onStartOrPickRest),
+                            shape = RoundedCornerShape(12.dp),
+                            color = accents.workout,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .semantics { contentDescription = timerCd }
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onStartOrPickRest)
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_timer),
-                                    contentDescription = timerCd,
-                                    tint = accents.workout,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = restTimer.bottomFormattedTime,
-                                    style = GymCoreTextStyles.TabularMetric.copy(
-                                        fontSize = if (bothActive) 12.5.sp else 13.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                            }
-                            TextButton(
-                                onClick = onSkipRest,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.workout_bottom_rest_skip),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accents.workout
+                                    contentDescription = null,
+                                    tint = colorScheme.onSecondary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
+                    } else {
+                        restTimerPill(Modifier)
                     }
                 }
             }

@@ -326,7 +326,7 @@ private fun GymTimePickerDialogContent(
             ) {
                 OutlinedButton(
                     onClick = {
-                        haptics.click()
+                        haptics.timeControl()
                         if (!digitalMode) {
                             syncDigitalFromClock()
                         } else {
@@ -361,7 +361,7 @@ private fun GymTimePickerDialogContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
-                        onClick = haptics.wrap(onDismiss),
+                        onClick = haptics.wrapTimeControl(onDismiss),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Text(
@@ -374,7 +374,7 @@ private fun GymTimePickerDialogContent(
 
                     Button(
                         onClick = {
-                            haptics.click()
+                            haptics.timeControl()
                             onConfirm(resolvedHour(), resolvedMinute())
                         },
                         shape = RoundedCornerShape(12.dp),

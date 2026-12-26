@@ -174,16 +174,10 @@ object UiHelper {
     }
 
     @JvmStatic
-    fun vibrateClick(context: Context?) {
-        if (context == null) return
-        HapticFeedbackHelper.standardClick(context)
-    }
+    fun vibrateClick(@Suppress("UNUSED_PARAMETER") context: Context?) = Unit
 
     @JvmStatic
-    fun vibrateSuccess(context: Context?) {
-        if (context == null) return
-        HapticFeedbackHelper.standardClick(context)
-    }
+    fun vibrateSuccess(@Suppress("UNUSED_PARAMETER") context: Context?) = Unit
 
     @JvmStatic
     fun vibrateTimerEnd(context: Context?) {

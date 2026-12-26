@@ -27,16 +27,21 @@ import java.lang.reflect.Proxy
  */
 @Immutable
 class GymHaptics(private val view: View) {
-    fun click() {
-        HapticFeedbackHelper.standardClick(view.context, view)
+    /** Silent no-op for general UI controls. */
+    fun click() = Unit
+
+    /** Silent no-op for general UI controls. */
+    fun tick() = Unit
+
+    /** Exclusive haptic pulse for Stopwatch, Timer, Time, and Date controls. */
+    fun timeControl() {
+        HapticFeedbackHelper.timeControlPulse(view.context, view)
     }
 
-    fun tick() {
-        HapticFeedbackHelper.standardClick(view.context, view)
-    }
+    fun wrap(action: () -> Unit): () -> Unit = action
 
-    fun wrap(action: () -> Unit): () -> Unit = {
-        click()
+    fun wrapTimeControl(action: () -> Unit): () -> Unit = {
+        timeControl()
         action()
     }
 }
@@ -48,33 +53,11 @@ fun rememberGymHaptics(): GymHaptics {
 }
 
 /**
- * Wraps any `*Actions` interface so every interactive tap fires a single deduplicated
- * haptic pulse while skipping text-input change and scroll callbacks.
+ * Returns the actions instance without general tap haptics (haptics are reserved
+ * exclusively for Stopwatch, Timer, Time, and Date controls).
  */
 @Composable
-inline fun <reified T : Any> rememberHapticActions(actions: T): T {
-    val haptics = rememberGymHaptics()
-    return remember(actions, haptics) {
-        val iface = T::class.java
-        Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, args ->
-            val name = method.name
-            val isSilent = name.startsWith("bind") ||
-                name.endsWith("Change") ||
-                name.startsWith("onScroll") ||
-                name == "equals" ||
-                name == "hashCode" ||
-                name == "toString"
-            if (!isSilent) {
-                haptics.click()
-            }
-            try {
-                if (args == null) method.invoke(actions) else method.invoke(actions, *args)
-            } catch (e: InvocationTargetException) {
-                throw (e.targetException ?: e)
-            }
-        } as T
-    }
-}
+inline fun <reified T : Any> rememberHapticActions(actions: T): T = actions
 
 /**
  * Minimalist geometric digital arrow button with zero box, zero border, and
