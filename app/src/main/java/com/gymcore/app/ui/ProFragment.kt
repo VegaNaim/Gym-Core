@@ -30,6 +30,7 @@ import com.gymcore.app.export.ReportExportManager
 import com.gymcore.app.nutrition.DeviceAiCapabilityDetector
 import com.gymcore.app.nutrition.ModelDownloadState
 import com.gymcore.app.nutrition.OnDeviceModelManager
+import com.gymcore.app.ui.pro.AiBenchmarkBottomSheet
 import com.gymcore.app.ui.pro.AiModelSectionUiState
 import com.gymcore.app.ui.pro.PrivacyPolicyBottomSheet
 import com.gymcore.app.ui.pro.ProActions
@@ -308,6 +309,12 @@ class ProFragment : Fragment() {
                     UiHelper.showToast(context, getString(R.string.ai_model_deleted_toast))
                 }
                 .show()
+        }
+
+        override fun onOpenAiBenchmarks() {
+            if (!BuildConfig.DEBUG || !isAdded) return
+            AiBenchmarkBottomSheet.newInstance()
+                .show(childFragmentManager, "ai_benchmark_sheet")
         }
     }
 

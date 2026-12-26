@@ -986,4 +986,5 @@
     <string name="ai_model_delete_confirm_msg">Delete the local AI model to free up storage? You can download it again over Wi-Fi anytime.</string>
     <string name="ai_model_deleted_toast">Local model deleted and storage freed.</string>
     <string name="nutrition_quick_text_ai_btn">Log by text (AI)</string>
+    <string name="ai_benchmark_open_btn">Run AI benchmarks (Debug)</string>
 </resources>

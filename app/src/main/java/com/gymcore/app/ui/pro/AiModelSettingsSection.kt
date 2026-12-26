@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gymcore.app.BuildConfig
 import com.gymcore.app.R
 import com.gymcore.app.nutrition.DeviceAiCapabilityDetector
 import com.gymcore.app.nutrition.ModelDownloadState
@@ -52,6 +53,7 @@ fun AiModelSettingsSection(
     onDownloadClick: () -> Unit,
     onCancelClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    onOpenBenchmarksClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -278,6 +280,25 @@ fun AiModelSettingsSection(
                             color = accents.nutrition
                         )
                     }
+                }
+            }
+
+            if (BuildConfig.DEBUG && onOpenBenchmarksClick != null) {
+                OutlinedButton(
+                    onClick = onOpenBenchmarksClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outlineVariant)
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_benchmark_open_btn),
+                        style = GymCoreTextStyles.CaptionMuted.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

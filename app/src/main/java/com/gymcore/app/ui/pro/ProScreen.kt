@@ -100,6 +100,7 @@ interface ProActions {
     fun onDownloadAiModel()
     fun onCancelAiModelDownload()
     fun onDeleteAiModel()
+    fun onOpenAiBenchmarks()
 }
 
 object ProComposeHost {
@@ -509,7 +510,8 @@ fun ProScreen(
             state = state.aiModelSection,
             onDownloadClick = actions::onDownloadAiModel,
             onCancelClick = actions::onCancelAiModelDownload,
-            onDeleteClick = actions::onDeleteAiModel
+            onDeleteClick = actions::onDeleteAiModel,
+            onOpenBenchmarksClick = if (state.showDebugSection) actions::onOpenAiBenchmarks else null
         )
 
         // Controles de depuración (solo DEBUG)
@@ -719,6 +721,7 @@ private val NoOpProActions = object : ProActions {
     override fun onDownloadAiModel() {}
     override fun onCancelAiModelDownload() {}
     override fun onDeleteAiModel() {}
+    override fun onOpenAiBenchmarks() {}
 }
 
 @Preview(name = "Account Screen Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
