@@ -267,12 +267,9 @@ class AnalyticsFragment : Fragment() {
 
         override fun onSelectMuscleGroup(groupKey: String) {
             if (!isAdded) return
-            try {
-                val group = MuscleGroup.valueOf(groupKey)
-                UiHelper.vibrateClick(requireContext())
-                openMuscleDetail(group)
-            } catch (_: IllegalArgumentException) {
-            }
+            val group = MuscleGroup.fromKey(groupKey) ?: return
+            UiHelper.vibrateClick(requireContext())
+            openMuscleDetail(group)
         }
 
         override fun onMuscleEmptyGoWorkout() {
@@ -362,6 +359,16 @@ class AnalyticsFragment : Fragment() {
             if (!isAdded) return
             PastSessionDetailBottomSheet.newInstance(sessionId)
                 .show(childFragmentManager, "past_session_detail")
+        }
+
+        override fun onSharePastSession(sessionId: Long) {
+            if (!isAdded) return
+            UiHelper.vibrateClick(requireContext())
+            ShareActionBottomSheet.openForExecutedSession(
+                this@AnalyticsFragment,
+                sessionId,
+                childFragmentManager
+            )
         }
 
         override fun onEditPastSession(sessionId: Long) {

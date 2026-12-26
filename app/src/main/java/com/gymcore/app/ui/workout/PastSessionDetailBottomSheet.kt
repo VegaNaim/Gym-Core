@@ -49,6 +49,7 @@ import com.gymcore.app.data.local.RoutineCategory
 import com.gymcore.app.data.local.SetType
 import com.gymcore.app.data.repository.GymRepository
 import com.gymcore.app.export.ReportExportManager
+import com.gymcore.app.ui.ShareActionBottomSheet
 import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
@@ -112,6 +113,7 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
                     PastSessionDetailSheetContent(
                         state = state,
                         onClose = { dismiss() },
+                        onShare = { shareSession() },
                         onEdit = { openEditor() }
                     )
                 }
@@ -199,6 +201,15 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
+    private fun shareSession() {
+        val id = sessionId
+        val fm = parentFragmentManager
+        if (id > 0L) {
+            ShareActionBottomSheet.openForExecutedSession(this, id, fm)
+        }
+        dismiss()
+    }
+
     private fun openEditor() {
         val id = sessionId
         val fm = parentFragmentManager
@@ -222,6 +233,7 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
 private fun PastSessionDetailSheetContent(
     state: PastSessionDetailUiState,
     onClose: () -> Unit,
+    onShare: () -> Unit,
     onEdit: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -386,7 +398,7 @@ private fun PastSessionDetailSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
                     onClick = haptics.wrap(onClose),
@@ -396,15 +408,39 @@ private fun PastSessionDetailSheetContent(
                         containerColor = colorScheme.surfaceVariant,
                         contentColor = colorScheme.onSurface
                     ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.9f)
                         .height(48.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.common_close),
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = haptics.wrap(onShare),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, accents.workout),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = accents.workout
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .height(48.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.cd_share),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -415,15 +451,17 @@ private fun PastSessionDetailSheetContent(
                         containerColor = accents.workout,
                         contentColor = colorScheme.onSecondary
                     ),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.common_edit),
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

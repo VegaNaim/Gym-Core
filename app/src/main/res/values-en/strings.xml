@@ -390,6 +390,8 @@
     <string name="share_preview_save_cta">Save to my account</string>
     <string name="share_preview_save_as_routine">Save as routine</string>
     <string name="share_preview_badge_routine">Shared routine</string>
+    <string name="share_preview_badge_session">Completed workout</string>
+    <string name="share_session_subtitle_format">%1$s · %2$d exercises · %3$d sets</string>
     <string name="share_preview_badge_nutrition">Shared nutrition plan</string>
     <string name="share_preview_badge_pr">Personal Record</string>
     <string name="share_preview_badge_analytics">Analytics summary</string>
@@ -633,6 +635,9 @@
     <string name="analytics_training_section_title">Training progress</string>
     <!-- Normalized muscle groups, body map, and effective sets -->
     <string name="muscle_group_chest">Chest</string>
+    <string name="muscle_group_lats">Lats</string>
+    <string name="muscle_group_upper_back">Upper back / Rhomboids</string>
+    <string name="muscle_group_traps">Traps</string>
     <string name="muscle_group_upper_back_lats">Upper back &amp; lats</string>
     <string name="muscle_group_lower_back">Lower back</string>
     <string name="muscle_group_front_delts">Front delts</string>
@@ -641,11 +646,13 @@
     <string name="muscle_group_biceps">Biceps</string>
     <string name="muscle_group_triceps">Triceps</string>
     <string name="muscle_group_forearms">Forearms</string>
-    <string name="muscle_group_abs_core">Abs &amp; core</string>
+    <string name="muscle_group_abs_core">Abs / Core</string>
+    <string name="muscle_group_obliques">Obliques</string>
     <string name="muscle_group_glutes">Glutes</string>
     <string name="muscle_group_quads">Quads</string>
     <string name="muscle_group_hamstrings">Hamstrings</string>
     <string name="muscle_group_adductors">Adductors</string>
+    <string name="muscle_group_abductors">Abductors</string>
     <string name="muscle_group_calves">Calves</string>
     <string name="muscle_map_front">Front</string>
     <string name="muscle_map_back">Back</string>

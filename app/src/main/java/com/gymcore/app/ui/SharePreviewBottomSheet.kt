@@ -13,6 +13,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.gymcore.app.MainActivity
 import com.gymcore.app.R
 import com.gymcore.app.data.local.MealType
+import com.gymcore.app.data.local.SetType
 import com.gymcore.app.data.repository.GymRepository
 import com.gymcore.app.models.RoutineExerciseConfig
 import com.gymcore.app.share.ShareLinkCodec
@@ -192,6 +193,73 @@ class SharePreviewBottomSheet : BottomSheetDialogFragment() {
                 }
                 btnSave.visibility = View.GONE
             }
+
+            ShareLinkCodec.PayloadType.SESSION -> {
+                tvBadge.setText(R.string.share_preview_badge_session)
+                tvBadge.setTextColor(ContextCompat.getColor(context, R.color.accent_workout))
+                tvTitle.text = payload.title
+                val totalSets = payload.sessionExercises.sumOf { it.sets.size }
+                val durText = if (payload.durationSeconds > 0L) {
+                    UnitConverter.formatDuration(payload.durationSeconds)
+                } else {
+                    ""
+                }
+                val countSummary = getString(
+                    R.string.share_session_subtitle_format,
+                    payload.dateLabel.ifEmpty { durText },
+                    payload.sessionExercises.size,
+                    totalSets
+                )
+                tvSubtitle.text = if (payload.dateLabel.isNotEmpty() && durText.isNotEmpty()) {
+                    "$countSummary · $durText"
+                } else {
+                    countSummary
+                }
+                renderExecutedSessionPreview(layoutContent, preferredUnit, unitSuffix)
+                btnSave.visibility = if (payload.sessionExercises.isEmpty()) View.GONE else View.VISIBLE
+                btnSave.setText(R.string.share_preview_save_as_routine)
+                btnSave.setOnClickListener { saveSharedSessionAsRoutine() }
+            }
+        }
+    }
+
+    private fun renderExecutedSessionPreview(
+        container: LinearLayout,
+        preferredUnit: String,
+        unitSuffix: String
+    ) {
+        if (payload.sessionExercises.isEmpty()) {
+            addPreviewLine(
+                container,
+                getString(R.string.workout_no_exercises_configured),
+                "",
+                R.color.text_muted
+            )
+            return
+        }
+        for (i in payload.sessionExercises.indices) {
+            val ex = payload.sessionExercises[i]
+            val setsSummary = ex.sets.joinToString("\n") { s ->
+                val setType = SetType.fromValue(s.setType)
+                val dispW = UnitConverter.fromStorageKg(s.weightKg, preferredUnit)
+                val prBadge = if (s.isPr) " · PR" else ""
+                String.format(
+                    Locale.US,
+                    "%d. %s · %.1f %s × %d%s",
+                    s.setNumber,
+                    getString(setType.labelRes),
+                    dispW,
+                    unitSuffix,
+                    s.reps,
+                    prBadge
+                )
+            }
+            addPreviewLine(
+                container,
+                "${i + 1}. ${ex.name}",
+                setsSummary,
+                R.color.text_primary
+            )
         }
     }
 
@@ -309,6 +377,27 @@ class SharePreviewBottomSheet : BottomSheetDialogFragment() {
             )
             (activity as? MainActivity)?.navigateToTab(1)
             dismiss()
+        } catch (_: Exception) {
+            UiHelper.showToast(context, getString(R.string.share_import_error_save))
+        }
+    }
+
+    private fun saveSharedSessionAsRoutine() {
+        val context = requireContext()
+        try {
+            val repository = GymRepository(requireActivity().application)
+            val configs = payload.toRoutineExerciseConfigs()
+            repository.createRoutineWithConfigs(payload.title, "", configs, payload.category, 0L) {
+                if (!isAdded) return@createRoutineWithConfigs
+                HapticFeedbackHelper.setCompleted(requireContext())
+                UiHelper.vibrateSuccess(requireContext())
+                UiHelper.showToast(
+                    requireContext(),
+                    getString(R.string.share_import_routine_saved, payload.title)
+                )
+                (activity as? MainActivity)?.navigateToTab(0)
+                dismiss()
+            }
         } catch (_: Exception) {
             UiHelper.showToast(context, getString(R.string.share_import_error_save))
         }

@@ -42,16 +42,16 @@ object MuscleVolumeCalculator {
         companion object {
             @JvmStatic
             fun fromMuscleGroup(group: MuscleGroup): RadarCategory = when (group) {
-                MuscleGroup.UPPER_BACK_LATS, MuscleGroup.LOWER_BACK -> BACK
+                MuscleGroup.LATS, MuscleGroup.UPPER_BACK, MuscleGroup.LOWER_BACK, MuscleGroup.TRAPS -> BACK
                 MuscleGroup.CHEST -> CHEST
-                MuscleGroup.ABS_CORE -> CORE
+                MuscleGroup.ABS_CORE, MuscleGroup.OBLIQUES -> CORE
                 MuscleGroup.FRONT_DELTS, MuscleGroup.SIDE_DELTS, MuscleGroup.REAR_DELTS -> SHOULDERS
                 MuscleGroup.NECK -> NECK
                 MuscleGroup.BICEPS, MuscleGroup.TRICEPS -> ARMS
                 MuscleGroup.FOREARMS -> FOREARMS
                 MuscleGroup.GLUTES -> GLUTES
                 MuscleGroup.CALVES -> CALVES
-                MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.ADDUCTORS -> LEGS
+                MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.ADDUCTORS, MuscleGroup.ABDUCTORS -> LEGS
             }
         }
     }

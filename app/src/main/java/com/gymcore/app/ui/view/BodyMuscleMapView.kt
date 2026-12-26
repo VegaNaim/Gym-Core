@@ -751,7 +751,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
                 cubicTo(cx + s * (segMidW + 1.0f), 137.0f, cx + s * (segTopW + 1.0f), 120.5f, cx + s * obInTop, 106.5f)
                 close()
             }
-            zones.add(MuscleZone(MuscleGroup.ABS_CORE, true, oblique, cx + s * ((obInTop + obOutWaist) * 0.5f), 133f))
+            zones.add(MuscleZone(MuscleGroup.OBLIQUES, true, oblique, cx + s * ((obInTop + obOutWaist) * 0.5f), 133f))
 
             val absDetail = Path().apply {
                 moveTo(cx + s * (obOutWaist + 0.5f), 116.0f)
@@ -772,7 +772,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
                 cubicTo(cx + s * (trOut - 4.8f), 69.8f, cx + s * (trIn + 4.2f), 68.5f, cx + s * (trIn + 0.4f), 66.8f)
                 close()
             }
-            zones.add(MuscleZone(MuscleGroup.UPPER_BACK_LATS, true, frontTrap, cx + s * ((trIn + trOut) * 0.5f), 64.5f))
+            zones.add(MuscleZone(MuscleGroup.TRAPS, true, frontTrap, cx + s * ((trIn + trOut) * 0.5f), 64.5f))
 
             val latTopX = if (female) 23.0f else 29.2f
             val latBotX = if (female) 18.0f else 23.8f
@@ -782,7 +782,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
                 cubicTo(cx + s * (latBotX - 4.5f), 112.5f, cx + s * (latTopX - 5.5f), 102.5f, cx + s * (latTopX - 2.6f), 93.0f)
                 close()
             }
-            zones.add(MuscleZone(MuscleGroup.UPPER_BACK_LATS, true, frontLatWing, cx + s * (latTopX - 2.5f), 105.0f))
+            zones.add(MuscleZone(MuscleGroup.LATS, true, frontLatWing, cx + s * (latTopX - 2.5f), 105.0f))
 
             val pecOut = if (female) 22.8f else 27.6f
             val pecUpper = Path().apply {
@@ -902,6 +902,14 @@ class BodyMuscleMapView @JvmOverloads constructor(
             }
             zones.add(MuscleZone(MuscleGroup.ADDUCTORS, true, adductor, cx + s * 6.4f, 185.0f))
 
+            val hipAbductorFront = Path().apply {
+                moveTo(cx + s * (qOutTop - 4.2f), 153.5f)
+                cubicTo(cx + s * (qOutTop - 0.5f), 154.5f, cx + s * (qOutTop + 0.8f), 160.5f, cx + s * (qOutTop + 0.2f), 168.5f)
+                cubicTo(cx + s * (qOutTop - 3.0f), 167.2f, cx + s * (qOutTop - 5.0f), 161.5f, cx + s * (qOutTop - 4.2f), 153.5f)
+                close()
+            }
+            zones.add(MuscleZone(MuscleGroup.ABDUCTORS, true, hipAbductorFront, cx + s * (qOutTop - 1.8f), 161.0f))
+
             val cInTop = if (female) 6.6f else 7.0f
             val cOutTop = if (female) 18.0f else 19.6f
             val cOutMid = if (female) 19.2f else 21.2f
@@ -954,7 +962,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
             cubicTo(cx - trapShX * 0.72f, 64.0f, cx - 6.5f, 60.8f, cx, 59.5f)
             close()
         }
-        zones.add(MuscleZone(MuscleGroup.UPPER_BACK_LATS, false, trapDiamond, cx, 86.0f))
+        zones.add(MuscleZone(MuscleGroup.TRAPS, false, trapDiamond, cx, 86.0f))
 
         val lbTopW = if (female) 11.4f else 14.6f
         val lbBotW = if (female) 14.2f else 16.4f
@@ -987,7 +995,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
                 cubicTo(cx + s * (trapShX * 0.72f), 85.0f, cx + s * (trapShX * 0.86f), 76.5f, cx + s * (trapShX * 0.94f), 71.0f)
                 close()
             }
-            zones.add(MuscleZone(MuscleGroup.UPPER_BACK_LATS, false, scapulaPlate, cx + s * (latW * 0.68f), 85.0f))
+            zones.add(MuscleZone(MuscleGroup.UPPER_BACK, false, scapulaPlate, cx + s * (latW * 0.68f), 85.0f))
 
             val latWing = Path().apply {
                 moveTo(cx + s * (latW * 0.96f), 91.2f)
@@ -998,7 +1006,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
                 cubicTo(cx + s * 11.8f, 99.5f, cx + s * (latW * 0.70f), 97.5f, cx + s * (latW * 0.96f), 91.2f)
                 close()
             }
-            zones.add(MuscleZone(MuscleGroup.UPPER_BACK_LATS, false, latWing, cx + s * (waistLatW * 0.88f), 113.0f))
+            zones.add(MuscleZone(MuscleGroup.LATS, false, latWing, cx + s * (waistLatW * 0.88f), 113.0f))
 
             val rdIn = if (female) 21.0f else 25.4f
             val rdOut = if (female) 31.8f else 38.6f
@@ -1071,7 +1079,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
                 cubicTo(cx + s * (glOutMax - 4.5f), 161.5f, cx + s * 13.5f, 159.5f, cx + s * 6.0f, 153.2f)
                 close()
             }
-            zones.add(MuscleZone(MuscleGroup.GLUTES, false, gluteMed, cx + s * (glOutMax * 0.72f), 156.5f))
+            zones.add(MuscleZone(MuscleGroup.ABDUCTORS, false, gluteMed, cx + s * (glOutMax * 0.72f), 156.5f))
 
             val gluteMax = Path().apply {
                 moveTo(cx + s * 1.1f, 156.0f)
@@ -1161,24 +1169,7 @@ class BodyMuscleMapView @JvmOverloads constructor(
         private const val BACK_CX = 328f
 
         private val MAPPED_GROUPS: Set<MuscleGroup> = Collections.unmodifiableSet(
-            EnumSet.of(
-                MuscleGroup.NECK,
-                MuscleGroup.CHEST,
-                MuscleGroup.UPPER_BACK_LATS,
-                MuscleGroup.LOWER_BACK,
-                MuscleGroup.FRONT_DELTS,
-                MuscleGroup.SIDE_DELTS,
-                MuscleGroup.REAR_DELTS,
-                MuscleGroup.BICEPS,
-                MuscleGroup.TRICEPS,
-                MuscleGroup.FOREARMS,
-                MuscleGroup.ABS_CORE,
-                MuscleGroup.GLUTES,
-                MuscleGroup.QUADS,
-                MuscleGroup.HAMSTRINGS,
-                MuscleGroup.ADDUCTORS,
-                MuscleGroup.CALVES
-            )
+            EnumSet.allOf(MuscleGroup::class.java)
         )
 
         @JvmStatic

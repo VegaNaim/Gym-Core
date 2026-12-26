@@ -8,7 +8,9 @@ import android.content.res.Configuration
 import android.graphics.PorterDuff
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
-import android.view.HapticFeedbackConstants
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.DrawableCompat
@@ -54,6 +56,28 @@ object BottomNavigationHelper {
     private const val LIGHT_INACTIVE_COLOR = 0xFF52525B.toInt()
     private const val DARK_INACTIVE_COLOR = 0xFF8E8E9E.toInt()
     private const val PILL_ALPHA_14_PERCENT = 36
+    private const val TAB_HAPTIC_DEBOUNCE_MS = 80L
+
+    @Volatile
+    private var lastTabHapticUptimeMs = 0L
+
+    private fun disableNativeHaptics(view: View?) {
+        if (view == null) return
+        view.isHapticFeedbackEnabled = false
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                disableNativeHaptics(view.getChildAt(i))
+            }
+        }
+    }
+
+    private fun triggerSingleTabHaptic(context: Context) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastTabHapticUptimeMs < TAB_HAPTIC_DEBOUNCE_MS) return
+        lastTabHapticUptimeMs = now
+        HapticFeedbackHelper.markTouchHaptic()
+        HapticFeedbackHelper.tabChanged(context)
+    }
 
     @JvmStatic
     @JvmOverloads
@@ -69,6 +93,9 @@ object BottomNavigationHelper {
 
         navigation.itemIconTintList = null
         navigation.isItemActiveIndicatorEnabled = true
+        disableNativeHaptics(navigation)
+        navigation.post { disableNativeHaptics(navigation) }
+        viewPager.isHapticFeedbackEnabled = false
         viewPager.offscreenPageLimit = 3
         viewPager.setPageTransformer { page, position ->
             val absPos = abs(position)
@@ -87,7 +114,6 @@ object BottomNavigationHelper {
             val targetIndex = indexForNavId(item.itemId)
             if (targetIndex < 0) return@setOnItemSelectedListener false
             if (viewPager.currentItem != targetIndex) {
-                viewPager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 viewPager.setCurrentItem(targetIndex, true)
             }
             applyTabStyling(context, navigation, item.itemId)
@@ -119,7 +145,7 @@ object BottomNavigationHelper {
                 applyTabStyling(context, navigation, navId)
                 if (position != lastSelectedPosition) {
                     lastSelectedPosition = position
-                    viewPager.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    triggerSingleTabHaptic(context)
                 }
             }
         })
@@ -131,6 +157,8 @@ object BottomNavigationHelper {
         navigation.setOnItemSelectedListener(null)
         navigation.itemIconTintList = null
         navigation.isItemActiveIndicatorEnabled = true
+        disableNativeHaptics(navigation)
+        navigation.post { disableNativeHaptics(navigation) }
         navigation.selectedItemId = selectedItemId
         applyTabStyling(activity, navigation, selectedItemId)
 
@@ -144,7 +172,7 @@ object BottomNavigationHelper {
                 R.id.nav_pro -> ProUpgradeActivity::class.java
                 else -> return@setOnItemSelectedListener false
             }
-            HapticFeedbackHelper.tabChanged(activity)
+            triggerSingleTabHaptic(activity)
             val intent = Intent(activity, destination).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }

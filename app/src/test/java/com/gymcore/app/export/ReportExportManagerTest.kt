@@ -51,8 +51,27 @@ class ReportExportManagerTest {
         assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("state=\"frozen\""))
 
         val pdf = tempFolder.newFile("routine.pdf")
-        ReportExportManager.writePayloadPdf(pdf, routine, null, null, false)
+        ReportExportManager.writePayloadPdf(pdf, routine, null, null, false, isDarkTheme = false)
         assertValidPdf(pdf, "Press banca")
+
+        val darkPdf = tempFolder.newFile("routine_dark.pdf")
+        ReportExportManager.writePayloadPdf(darkPdf, routine, null, null, false, isDarkTheme = true)
+        assertValidPdf(darkPdf, "Press banca")
+        val lightText = String(Files.readAllBytes(pdf.toPath()), StandardCharsets.ISO_8859_1)
+        val darkText = String(Files.readAllBytes(darkPdf.toPath()), StandardCharsets.ISO_8859_1)
+        assertTrue("Expected light routine PDF page background", lightText.contains("1 1 1 rg 0 0 595 842 re f"))
+        assertTrue("Expected dark routine PDF page background", darkText.contains("0.04 0.04 0.05 rg 0 0 595 842 re f"))
+
+        val stylesXml = entries["xl/styles.xml"]!!
+        assertTrue("Expected vertical=center in styles.xml", stylesXml.contains("vertical=\"center\""))
+        assertTrue("Expected uniform 10pt data font", stylesXml.contains("<sz val=\"10\"/>"))
+        assertTrue("Expected 13pt title font", stylesXml.contains("<sz val=\"13\"/>"))
+        assertTrue("Expected formal navy banner fill #1B365D", stylesXml.contains("FF1B365D"))
+        assertTrue("Expected formal header fill #243B53", stylesXml.contains("FF243B53"))
+        assertTrue("Expected subtle zebra fill #F4F6F9", stylesXml.contains("FFF4F6F9"))
+        assertTrue("Expected soft neutral highlight fill #EBF0F5", stylesXml.contains("FFEBF0F5"))
+        assertTrue("Expected formal thin border #CBD5E1", stylesXml.contains("FFCBD5E1"))
+        assertTrue("Expected merged banner cell in sheet2", entries["xl/worksheets/sheet2.xml"]!!.contains("<mergeCell ref=\"A1:E1\"/>"))
     }
 
     @Test
@@ -328,6 +347,61 @@ class ReportExportManagerTest {
         val idxCurl = pdfText.indexOf("Curl de")
         assertTrue("Expected Remo before Press in PDF", idxRemo > 0 && idxPress > idxRemo)
         assertTrue("Expected Press before Curl in PDF", idxCurl > idxPress)
+    }
+
+    @Test
+    fun generatesExecutedSessionLightDarkPdfAndFormalXlsx() {
+        val sessionPayload = ShareLinkCodec.SharePayload.forSession(
+            sessionName = "Empuje Pesado",
+            category = "Fuerza",
+            dateLabel = "25/12/2026 19:15",
+            durationSeconds = 3600L,
+            unit = "KG",
+            sessionExercises = listOf(
+                ShareLinkCodec.SharedExecutedExercise(
+                    "Press inclinado",
+                    listOf(
+                        ShareLinkCodec.SharedExecutedSet(1, "NORMAL", 80.0, 8, false, ""),
+                        ShareLinkCodec.SharedExecutedSet(2, "FAILURE", 85.0, 6, true, "Nuevo PR")
+                    )
+                ),
+                ShareLinkCodec.SharedExecutedExercise(
+                    "Fondos lastrados",
+                    listOf(
+                        ShareLinkCodec.SharedExecutedSet(1, "NORMAL", 20.0, 10, false, "")
+                    )
+                )
+            )
+        )
+
+        val lightPdf = tempFolder.newFile("executed_session_light.pdf")
+        ReportExportManager.writePayloadPdf(lightPdf, sessionPayload, null, null, false, isDarkTheme = false)
+        assertValidPdf(lightPdf, "Empuje Pesado")
+        assertValidPdf(lightPdf, "1. Press inclinado")
+        assertValidPdf(lightPdf, "2. Fondos lastrados")
+        val lightText = String(Files.readAllBytes(lightPdf.toPath()), StandardCharsets.ISO_8859_1)
+        assertTrue(lightText.contains("1 1 1 rg 0 0 595 842 re f"))
+        assertTrue(lightText.indexOf("Press inclinado") < lightText.indexOf("Fondos lastrados"))
+
+        val darkPdf = tempFolder.newFile("executed_session_dark.pdf")
+        ReportExportManager.writePayloadPdf(darkPdf, sessionPayload, null, null, false, isDarkTheme = true)
+        assertValidPdf(darkPdf, "Empuje Pesado")
+        val darkText = String(Files.readAllBytes(darkPdf.toPath()), StandardCharsets.ISO_8859_1)
+        assertTrue(darkText.contains("0.04 0.04 0.05 rg 0 0 595 842 re f"))
+
+        val xlsx = tempFolder.newFile("executed_session.xlsx")
+        ReportExportManager.writePayloadXlsx(xlsx, sessionPayload, null, null, false)
+        val entries = readAndValidateXlsx(xlsx, 2)
+        assertTrue(entries["xl/workbook.xml"]!!.contains("Resumen"))
+        assertTrue(entries["xl/workbook.xml"]!!.contains("Detalle de series"))
+        assertTrue(entries["xl/worksheets/sheet1.xml"]!!.contains("Empuje Pesado"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Press inclinado"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("Fondos lastrados"))
+        assertTrue(entries["xl/worksheets/sheet2.xml"]!!.contains("state=\"frozen\""))
+        assertTrue(entries["xl/styles.xml"]!!.contains("vertical=\"center\""))
+        assertTrue(entries["xl/styles.xml"]!!.contains("FF1B365D"))
+        assertTrue(entries["xl/styles.xml"]!!.contains("FF243B53"))
+        assertTrue(entries["xl/styles.xml"]!!.contains("FFCBD5E1"))
     }
 
     companion object {

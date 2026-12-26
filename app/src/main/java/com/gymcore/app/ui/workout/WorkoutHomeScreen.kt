@@ -123,6 +123,7 @@ interface WorkoutHomeActions {
     fun onEditRoutine(routineId: Long)
     fun onDeleteRoutine(routineId: Long)
     fun onOpenSessionDetail(sessionId: Long)
+    fun onShareSession(sessionId: Long)
     fun onEditSession(sessionId: Long)
 }
 
@@ -282,6 +283,7 @@ fun WorkoutHomeScreen(
                     RecentSessionCard(
                         session = session,
                         onOpenDetail = { haptics.click(); actions.onOpenSessionDetail(session.id) },
+                        onShare = { haptics.click(); actions.onShareSession(session.id) },
                         onEdit = { haptics.click(); actions.onEditSession(session.id) }
                     )
                 }
@@ -562,6 +564,7 @@ private fun RoutineCard(
 private fun RecentSessionCard(
     session: RecentSessionUi,
     onOpenDetail: () -> Unit,
+    onShare: () -> Unit,
     onEdit: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -614,6 +617,10 @@ private fun RecentSessionCard(
 
             GymOverflowMenu(
                 items = listOf(
+                    GymOverflowMenuItem(
+                        label = stringResource(R.string.cd_share),
+                        onClick = onShare
+                    ),
                     GymOverflowMenuItem(
                         label = stringResource(R.string.common_edit),
                         onClick = onEdit
@@ -709,6 +716,7 @@ private val NoOpWorkoutHomeActions = object : WorkoutHomeActions {
     override fun onEditRoutine(routineId: Long) = Unit
     override fun onDeleteRoutine(routineId: Long) = Unit
     override fun onOpenSessionDetail(sessionId: Long) = Unit
+    override fun onShareSession(sessionId: Long) = Unit
     override fun onEditSession(sessionId: Long) = Unit
 }
 

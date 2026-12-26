@@ -113,6 +113,69 @@ class ShareLinkCodecTest {
     }
 
     @Test
+    fun roundTripsExecutedSessionAndConvertsToRoutineTemplatePreservingOrder() {
+        val sessionPayload = ShareLinkCodec.SharePayload.forSession(
+            sessionName = "Torso Fuerza Realizado",
+            category = "Fuerza",
+            dateLabel = "25/12/2026 18:30",
+            durationSeconds = 3240L,
+            unit = "KG",
+            sessionExercises = listOf(
+                ShareLinkCodec.SharedExecutedExercise(
+                    "Remo con barra",
+                    listOf(
+                        ShareLinkCodec.SharedExecutedSet(1, "WARMUP", 40.0, 12, false, ""),
+                        ShareLinkCodec.SharedExecutedSet(2, "NORMAL", 80.0, 8, false, ""),
+                        ShareLinkCodec.SharedExecutedSet(3, "NORMAL", 85.0, 6, true, "PR limpio")
+                    )
+                ),
+                ShareLinkCodec.SharedExecutedExercise(
+                    "Press de banca plano",
+                    listOf(
+                        ShareLinkCodec.SharedExecutedSet(1, "NORMAL", 90.0, 5, false, ""),
+                        ShareLinkCodec.SharedExecutedSet(2, "NORMAL", 90.0, 5, false, "")
+                    )
+                )
+            )
+        )
+
+        val webUrl = ShareLinkCodec.buildPrimaryShareLink(sessionPayload)
+        val appUrl = ShareLinkCodec.buildAppUrl(sessionPayload)
+        assertTrue(webUrl.startsWith(ShareLinkCodec.WEB_LINK_PREFIX))
+        assertTrue(!webUrl.contains("\n"))
+        assertTrue(appUrl.startsWith(ShareLinkCodec.APP_LINK_PREFIX))
+
+        val fromWeb = ShareLinkCodec.decodeFromTextOrUrl(webUrl)
+        val fromApp = ShareLinkCodec.decodeFromTextOrUrl(appUrl)
+
+        assertEquals(ShareLinkCodec.PayloadType.SESSION, fromWeb.type)
+        assertEquals("Torso Fuerza Realizado", fromWeb.title)
+        assertEquals("Fuerza", fromWeb.category)
+        assertEquals("25/12/2026 18:30", fromWeb.dateLabel)
+        assertEquals(3240L, fromWeb.durationSeconds)
+        assertEquals(2, fromWeb.sessionExercises.size)
+        assertEquals("Remo con barra", fromWeb.sessionExercises[0].name)
+        assertEquals("Press de banca plano", fromWeb.sessionExercises[1].name)
+        assertEquals(3, fromWeb.sessionExercises[0].sets.size)
+        assertTrue(fromWeb.sessionExercises[0].sets[2].isPr)
+        assertEquals("PR limpio", fromWeb.sessionExercises[0].sets[2].notes)
+        assertEquals(fromWeb.title, fromApp.title)
+
+        // Verify conversion to RoutineExerciseConfig preserves execution order & excludes warmups from working set count
+        val configs = fromWeb.toRoutineExerciseConfigs()
+        assertEquals(2, configs.size)
+        assertEquals("Remo con barra", configs[0].name)
+        assertEquals(2, configs[0].targetSets)
+        assertEquals("6-8", configs[0].targetReps)
+        assertEquals(85.0, configs[0].targetWeightKg, 0.05)
+
+        assertEquals("Press de banca plano", configs[1].name)
+        assertEquals(2, configs[1].targetSets)
+        assertEquals("5", configs[1].targetReps)
+        assertEquals(90.0, configs[1].targetWeightKg, 0.05)
+    }
+
+    @Test
     fun rejectsCorruptedOrNonGymCoreLinks() {
         val invalidInputs = arrayOf(
             "",

@@ -54,6 +54,18 @@ object ExerciseMuscleResolver {
         if (norm.contains("cuello") || norm.contains("neck") || norm.contains("cervical")) {
             return ResolvedMuscles(MuscleGroup.NECK, emptyList(), false)
         }
+        if (norm.contains("abduct") || norm.contains("abduc")) {
+            return ResolvedMuscles(MuscleGroup.ABDUCTORS, listOf(MuscleGroup.GLUTES), false)
+        }
+        if (norm.contains("adduct") || norm.contains("aduct")) {
+            return ResolvedMuscles(MuscleGroup.ADDUCTORS, emptyList(), false)
+        }
+        if (norm.contains("trapecio") || norm.contains("shrug") || norm.contains("encogimiento")) {
+            return ResolvedMuscles(MuscleGroup.TRAPS, listOf(MuscleGroup.UPPER_BACK), false)
+        }
+        if (norm.contains("oblicu") || norm.contains("oblique")) {
+            return ResolvedMuscles(MuscleGroup.OBLIQUES, listOf(MuscleGroup.ABS_CORE), false)
+        }
         return null
     }
 }

@@ -120,6 +120,22 @@ async function tryDecodePayloadMeta(token) {
       };
     }
 
+    if (type === "SESSION") {
+      const exList = Array.isArray(data.sx) ? data.sx : [];
+      const totalSets = exList.reduce((acc, ex) => acc + (Array.isArray(ex.st) ? ex.st.length : 0), 0);
+      const title = name || "Entrenamiento compartido";
+      const subtitle = dateLabel ? `Entrenamiento realizado · ${dateLabel}` : "Entrenamiento realizado";
+      const description = exList.length > 0
+        ? `${exList.length} ${exList.length === 1 ? "ejercicio" : "ejercicios"} · ${totalSets} ${totalSets === 1 ? "serie ejecutada" : "series ejecutadas"} en Gym Core.`
+        : "Abre este enlace en Gym Core para ver e importar este entrenamiento.";
+      return {
+        title,
+        subtitle,
+        description,
+        badge: "Entrenamiento"
+      };
+    }
+
     return fallback;
   } catch {
     return fallback;

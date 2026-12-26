@@ -16,20 +16,26 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
 import com.gymcore.app.R
 import com.gymcore.app.data.local.AppDatabase
+import com.gymcore.app.data.repository.GymRepository
 import com.gymcore.app.export.ReportExportManager
 import com.gymcore.app.models.AnalyticsData
 import com.gymcore.app.models.NutritionGoals
 import com.gymcore.app.share.ShareLinkCodec
+import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.utils.DialogInsetsHelper
 import com.gymcore.app.utils.HapticFeedbackHelper
 import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.ThemePreferences
 import com.gymcore.app.utils.UiHelper
+import com.gymcore.app.utils.UnitConverter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -117,10 +123,32 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
 
         btnShareLink.setOnClickListener { sendInteractiveLink() }
         btnCopyLink.setOnClickListener { copyInteractiveLink() }
-        btnExportPdf.setOnClickListener { runExport(true, false) }
-        btnDownloadPdf.setOnClickListener { runExport(true, true) }
-        btnExportExcel.setOnClickListener { runExport(false, false) }
-        btnDownloadExcel.setOnClickListener { runExport(false, true) }
+        btnExportPdf.setOnClickListener { showPdfThemeChooserAndExport(saveToDownloadsOnly = false) }
+        btnDownloadPdf.setOnClickListener { showPdfThemeChooserAndExport(saveToDownloadsOnly = true) }
+        btnExportExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = false) }
+        btnDownloadExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = true) }
+    }
+
+    private fun showPdfThemeChooserAndExport(saveToDownloadsOnly: Boolean) {
+        val context = requireContext()
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(R.string.report_theme_dialog_title)
+            .setItems(
+                arrayOf(
+                    getString(R.string.report_theme_option_light),
+                    getString(R.string.report_theme_option_dark)
+                )
+            ) { _, which ->
+                HapticFeedbackHelper.chipSelected(context)
+                runExport(
+                    isPdf = true,
+                    saveToDownloadsOnly = saveToDownloadsOnly,
+                    isDarkPdf = which == 1
+                )
+            }
+            .setNegativeButton(R.string.common_cancel, null)
+            .show()
+        dialog.window?.decorView?.let { HapticFeedbackHelper.enableGlobalTouchHaptics(it) }
     }
 
     private fun resolveFreshPayload(appContext: Context): ShareLinkCodec.SharePayload {
@@ -218,7 +246,11 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         null
     }
 
-    private fun runExport(isPdf: Boolean, saveToDownloadsOnly: Boolean) {
+    private fun runExport(
+        isPdf: Boolean,
+        saveToDownloadsOnly: Boolean,
+        isDarkPdf: Boolean = ThemePreferences.isDarkActive(requireContext())
+    ) {
         val appContext = requireContext().applicationContext
         val english = LocaleHelper.isEnglish(appContext)
         setBusy(true)
@@ -228,8 +260,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
                 val freshPayload = resolveFreshPayload(appContext)
                 val file = if (isPdf) {
                     ReportExportManager.exportPayloadToPdf(
-                        appContext, freshPayload, nutritionGoals, sessionVolumes, english,
-                        ThemePreferences.isDarkActive(appContext)
+                        appContext, freshPayload, nutritionGoals, sessionVolumes, english, isDarkPdf
                     )
                 } else {
                     ReportExportManager.exportPayloadToXlsx(
@@ -308,6 +339,46 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
             payload: ShareLinkCodec.SharePayload,
             subtitle: String
         ): ShareActionBottomSheet = newInstanceForRoutine(routineId, payload, subtitle, null, null)
+
+        @JvmStatic
+        fun openForExecutedSession(
+            fragment: Fragment,
+            sessionId: Long,
+            targetFragmentManager: FragmentManager
+        ) {
+            if (!fragment.isAdded || sessionId <= 0L) return
+            val activity = fragment.activity ?: return
+            val appContext = activity.applicationContext
+            val repo = GymRepository(activity.application)
+            repo.loadWorkoutSessionWithSets(sessionId) { snapshot ->
+                if (snapshot?.session == null) return@loadWorkoutSessionWithSets
+                val session = snapshot.session
+                val unit = UnitConverter.getPreferredUnit(appContext)
+                val ts = session.startTimestamp?.takeIf { it > 0L } ?: session.updatedAt
+                val dateLabel = DateTimeFormatHelper.formatDateTime(ts)
+                val defaultTitle = appContext.getString(R.string.workout_default_session)
+                val payload = ShareLinkCodec.SharePayload.fromExecutedSession(
+                    session = session,
+                    sets = snapshot.sets,
+                    unit = unit,
+                    dateLabel = dateLabel,
+                    defaultTitle = defaultTitle
+                )
+                val exCount = payload.sessionExercises.size
+                val totalSets = payload.sessionExercises.sumOf { it.sets.size }
+                val subtitle = appContext.getString(
+                    R.string.share_session_subtitle_format,
+                    dateLabel,
+                    exCount,
+                    totalSets
+                )
+                Handler(Looper.getMainLooper()).post {
+                    if (targetFragmentManager.isDestroyed || targetFragmentManager.isStateSaved) return@post
+                    newInstance(payload, subtitle, null, null)
+                        .show(targetFragmentManager, "share_action_session")
+                }
+            }
+        }
 
         private fun newInstanceForRoutine(
             routineId: Long,

@@ -38,15 +38,17 @@ class BodyMapAndPeriodTest {
         assertTrue(
             maleMapped.containsAll(
                 listOf(
-                    MuscleGroup.CHEST, MuscleGroup.UPPER_BACK_LATS, MuscleGroup.LOWER_BACK,
-                    MuscleGroup.NECK, MuscleGroup.FRONT_DELTS, MuscleGroup.SIDE_DELTS,
-                    MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS, MuscleGroup.TRICEPS,
-                    MuscleGroup.FOREARMS, MuscleGroup.ABS_CORE, MuscleGroup.GLUTES,
-                    MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.ADDUCTORS,
+                    MuscleGroup.CHEST, MuscleGroup.LATS, MuscleGroup.UPPER_BACK, MuscleGroup.TRAPS,
+                    MuscleGroup.LOWER_BACK, MuscleGroup.NECK, MuscleGroup.FRONT_DELTS,
+                    MuscleGroup.SIDE_DELTS, MuscleGroup.REAR_DELTS, MuscleGroup.BICEPS,
+                    MuscleGroup.TRICEPS, MuscleGroup.FOREARMS, MuscleGroup.ABS_CORE,
+                    MuscleGroup.OBLIQUES, MuscleGroup.GLUTES, MuscleGroup.QUADS,
+                    MuscleGroup.HAMSTRINGS, MuscleGroup.ADDUCTORS, MuscleGroup.ABDUCTORS,
                     MuscleGroup.CALVES
                 )
             )
         )
+        assertEquals(20, allCanonical.size)
     }
 
     @Test

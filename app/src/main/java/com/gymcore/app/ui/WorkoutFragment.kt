@@ -214,6 +214,16 @@ class WorkoutFragment : Fragment() {
                 .show(childFragmentManager, "past_session_detail")
         }
 
+        override fun onShareSession(sessionId: Long) {
+            if (!isAdded) return
+            UiHelper.vibrateClick(requireContext())
+            ShareActionBottomSheet.openForExecutedSession(
+                this@WorkoutFragment,
+                sessionId,
+                childFragmentManager
+            )
+        }
+
         override fun onEditSession(sessionId: Long) {
             if (!isAdded) return
             UiHelper.vibrateClick(requireContext())

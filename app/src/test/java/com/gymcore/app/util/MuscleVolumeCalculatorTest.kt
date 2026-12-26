@@ -212,6 +212,38 @@ class MuscleVolumeCalculatorTest {
         assertEquals(0.0, radar.currentValues[MuscleVolumeCalculator.RadarCategory.ARMS]!!, 0.0001)
     }
 
+    @Test
+    fun supportsSeparatedAbductorsTrapsLatsUpperBackObliquesAndLegacyAliases() {
+        // Legacy aliases must resolve without breaking backups or old prefs
+        assertEquals(MuscleGroup.LATS, MuscleGroup.fromKey("UPPER_BACK_LATS"))
+        assertEquals(MuscleGroup.SIDE_DELTS, MuscleGroup.fromKey("SHOULDERS"))
+
+        val legacyJson = """{"jalon legado":{"displayName":"Jalón legado","primary":"UPPER_BACK_LATS","secondary":["SHOULDERS"]}}"""
+        val parsedLegacy = CustomExerciseMuscleStore.parseJson(legacyJson)
+        val legacyEntry = parsedLegacy[ExerciseCatalogMatcher.normalize("jalon legado")]
+        assertNotNull(legacyEntry)
+        assertEquals(MuscleGroup.LATS, legacyEntry!!.primary)
+        assertEquals(listOf(MuscleGroup.SIDE_DELTS), legacyEntry.secondary)
+
+        val session = makeSession(20L, NOW - DAY)
+        val sets = listOf(
+            makeSet(20L, "Abductores en máquina", SetType.NORMAL, 45.0, 15, true, false),
+            makeSet(20L, "Encogimientos de trapecio", SetType.NORMAL, 60.0, 12, true, false),
+            makeSet(20L, "Jalón al pecho", SetType.NORMAL, 55.0, 10, true, false),
+            makeSet(20L, "Remo en polea sentado", SetType.NORMAL, 50.0, 10, true, false)
+        )
+
+        val report = MuscleVolumeCalculator.compute(
+            listOf(session), sets, catalog, emptyMap(),
+            MuscleVolumeCalculator.TimeRange.DAYS_7, NOW
+        )
+
+        assertEquals(1.0, report.effectiveSetsByMuscle[MuscleGroup.ABDUCTORS]!!, 0.0001)
+        assertEquals(1.0, report.effectiveSetsByMuscle[MuscleGroup.TRAPS]!!, 0.0001)
+        assertEquals(1.5, report.effectiveSetsByMuscle[MuscleGroup.LATS]!!, 0.0001)
+        assertEquals(2.0, report.effectiveSetsByMuscle[MuscleGroup.UPPER_BACK]!!, 0.0001)
+    }
+
     private fun makeSession(id: Long, ts: Long): WorkoutSessionEntity =
         WorkoutSessionEntity().apply {
             this.id = id

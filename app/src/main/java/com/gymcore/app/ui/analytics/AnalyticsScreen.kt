@@ -216,6 +216,7 @@ interface AnalyticsActions {
     fun onDeleteExerciseLogs(exerciseName: String)
     fun onEditSet(exerciseName: String, setLogId: Long, setNumber: Int)
     fun onOpenSessionDetail(sessionId: Long)
+    fun onSharePastSession(sessionId: Long)
     fun onEditPastSession(sessionId: Long)
     fun onToggleAllSessions()
     fun onToggleLengthUnit()
@@ -403,6 +404,7 @@ fun AnalyticsScreen(
                     showToggle = state.showToggleSessions,
                     toggleLabel = state.toggleSessionsLabel,
                     onOpenSessionDetail = actions::onOpenSessionDetail,
+                    onShareSession = actions::onSharePastSession,
                     onEditSession = actions::onEditPastSession,
                     onToggleAll = actions::onToggleAllSessions
                 )
@@ -1594,6 +1596,7 @@ private fun AnalyticsSessionHistoryCard(
     showToggle: Boolean,
     toggleLabel: String,
     onOpenSessionDetail: (Long) -> Unit,
+    onShareSession: (Long) -> Unit,
     onEditSession: (Long) -> Unit,
     onToggleAll: () -> Unit
 ) {
@@ -1625,6 +1628,7 @@ private fun AnalyticsSessionHistoryCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val shareSessionLabel = stringResource(R.string.cd_share)
             val editSessionLabel = stringResource(R.string.common_edit)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sessions.forEach { session ->
@@ -1669,6 +1673,10 @@ private fun AnalyticsSessionHistoryCard(
                             Spacer(modifier = Modifier.width(4.dp))
                             GymOverflowMenu(
                                 items = listOf(
+                                    GymOverflowMenuItem(
+                                        label = shareSessionLabel,
+                                        onClick = { onShareSession(session.id) }
+                                    ),
                                     GymOverflowMenuItem(
                                         label = editSessionLabel,
                                         onClick = { onEditSession(session.id) }
@@ -2145,6 +2153,7 @@ private val NoOpAnalyticsActions = object : AnalyticsActions {
     override fun onDeleteExerciseLogs(exerciseName: String) = Unit
     override fun onEditSet(exerciseName: String, setLogId: Long, setNumber: Int) = Unit
     override fun onOpenSessionDetail(sessionId: Long) = Unit
+    override fun onSharePastSession(sessionId: Long) = Unit
     override fun onEditPastSession(sessionId: Long) = Unit
     override fun onToggleAllSessions() = Unit
     override fun onToggleLengthUnit() = Unit

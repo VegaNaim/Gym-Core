@@ -1,6 +1,9 @@
 package com.gymcore.app.share
 
 import com.gymcore.app.data.local.RoutineEntity
+import com.gymcore.app.data.local.SetLogEntity
+import com.gymcore.app.data.local.SetType
+import com.gymcore.app.data.local.WorkoutSessionEntity
 import com.gymcore.app.models.RoutineExerciseConfig
 import com.gymcore.app.ui.WorkoutTimerController
 import org.json.JSONArray
@@ -11,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Collections
+import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.regex.Pattern
 import java.util.zip.GZIPInputStream
@@ -50,7 +54,8 @@ object ShareLinkCodec {
         ROUTINE,
         PR,
         NUTRITION,
-        ANALYTICS;
+        ANALYTICS,
+        SESSION;
 
         companion object {
             @JvmStatic
@@ -137,6 +142,9 @@ object ShareLinkCodec {
         } else {
             "Análisis · ${payload.periodLabel}"
         }
+        PayloadType.SESSION -> payload.title.ifBlank {
+            if (english) "Gym Core Workout" else "Entrenamiento Gym Core"
+        }
     }
 
     /**
@@ -218,6 +226,33 @@ object ShareLinkCodec {
                     )
                 }
                 root.put("ax", arr)
+            }
+            PayloadType.SESSION -> {
+                if (p.category.isNotEmpty()) root.put("ct", p.category)
+                if (p.durationSeconds > 0L) root.put("dur", p.durationSeconds)
+                val arr = JSONArray()
+                for (ex in p.sessionExercises) {
+                    val setsArr = JSONArray()
+                    for (st in ex.sets) {
+                        setsArr.put(
+                            JSONObject().apply {
+                                put("i", st.setNumber)
+                                put("tp", st.setType)
+                                put("w", round1(st.weightKg))
+                                put("rp", st.reps)
+                                if (st.isPr) put("pr", 1)
+                                if (st.notes.isNotEmpty()) put("nt", st.notes)
+                            }
+                        )
+                    }
+                    arr.put(
+                        JSONObject().apply {
+                            put("n", ex.name)
+                            put("st", setsArr)
+                        }
+                    )
+                }
+                root.put("sx", arr)
             }
         }
         return root
@@ -314,6 +349,39 @@ object ShareLinkCodec {
                     }
                 }
                 SharePayload.forAnalytics(period, sessions, vol, unit, list)
+            }
+            PayloadType.SESSION -> {
+                if (title.isEmpty()) throw IllegalArgumentException("Shared workout session has no name.")
+                val category = root.optString("ct", "").trim()
+                val durationSeconds = max(0L, root.optLong("dur", 0L))
+                val sessionExercises = ArrayList<SharedExecutedExercise>()
+                val arr = root.optJSONArray("sx")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val exName = obj.optString("n", "").trim()
+                        if (exName.isEmpty()) continue
+                        val setsList = ArrayList<SharedExecutedSet>()
+                        val stArr = obj.optJSONArray("st")
+                        if (stArr != null) {
+                            for (j in 0 until stArr.length()) {
+                                val stObj = stArr.optJSONObject(j) ?: continue
+                                setsList.add(
+                                    SharedExecutedSet(
+                                        setNumber = max(1, stObj.optInt("i", j + 1)),
+                                        setType = stObj.optString("tp", SetType.NORMAL.name),
+                                        weightKg = max(0.0, stObj.optDouble("w", 0.0)),
+                                        reps = max(0, stObj.optInt("rp", 0)),
+                                        isPr = stObj.optInt("pr", 0) == 1 || stObj.optBoolean("pr", false),
+                                        notes = stObj.optString("nt", "")
+                                    )
+                                )
+                            }
+                        }
+                        sessionExercises.add(SharedExecutedExercise(exName, setsList))
+                    }
+                }
+                SharePayload.forSession(title, category, dateLabel, durationSeconds, unit, sessionExercises)
             }
         }
     }
@@ -485,6 +553,44 @@ object ShareLinkCodec {
         val latestDate: String = latestDate?.trim().orEmpty()
     }
 
+    class SharedExecutedSet @JvmOverloads constructor(
+        setNumber: Int,
+        setType: String?,
+        weightKg: Double,
+        reps: Int,
+        isPr: Boolean = false,
+        notes: String? = null
+    ) {
+        @JvmField
+        val setNumber: Int = max(1, setNumber)
+
+        @JvmField
+        val setType: String = SetType.fromValue(setType).name
+
+        @JvmField
+        val weightKg: Double = max(0.0, weightKg)
+
+        @JvmField
+        val reps: Int = max(0, reps)
+
+        @JvmField
+        val isPr: Boolean = isPr
+
+        @JvmField
+        val notes: String = notes?.trim().orEmpty()
+    }
+
+    class SharedExecutedExercise(
+        name: String?,
+        sets: List<SharedExecutedSet>?
+    ) {
+        @JvmField
+        val name: String = name?.trim().orEmpty()
+
+        @JvmField
+        val sets: List<SharedExecutedSet> = Collections.unmodifiableList(ArrayList(sets ?: emptyList()))
+    }
+
     class SharePayload private constructor(
         @JvmField val type: PayloadType,
         title: String?,
@@ -503,7 +609,10 @@ object ShareLinkCodec {
         periodLabel: String?,
         @JvmField val sessionsCompleted: Int,
         @JvmField val totalVolumeKg: Double,
-        analyticsExercises: List<SharedExerciseSummary>
+        analyticsExercises: List<SharedExerciseSummary>,
+        category: String? = "",
+        @JvmField val durationSeconds: Long = 0L,
+        sessionExercises: List<SharedExecutedExercise> = emptyList()
     ) {
         @JvmField
         val title: String = title ?: ""
@@ -529,6 +638,48 @@ object ShareLinkCodec {
         @JvmField
         val analyticsExercises: List<SharedExerciseSummary> =
             Collections.unmodifiableList(ArrayList(analyticsExercises))
+
+        @JvmField
+        val category: String = category?.trim().orEmpty()
+
+        @JvmField
+        val sessionExercises: List<SharedExecutedExercise> =
+            Collections.unmodifiableList(ArrayList(sessionExercises))
+
+        fun toRoutineExerciseConfigs(): List<RoutineExerciseConfig> {
+            if (type == PayloadType.ROUTINE) {
+                return exercises.filter { it.name.isNotEmpty() }.map {
+                    RoutineExerciseConfig(
+                        it.name, it.suggestedSets, it.targetReps, it.restSeconds, it.targetWeightKg
+                    )
+                }
+            }
+            if (type != PayloadType.SESSION) return emptyList()
+            val configs = ArrayList<RoutineExerciseConfig>()
+            for (ex in sessionExercises) {
+                if (ex.name.isEmpty()) continue
+                val working = ex.sets.filter { SetType.fromValue(it.setType) != SetType.WARMUP }
+                val source = working.ifEmpty { ex.sets }
+                val targetSets = RoutineExerciseConfig.clampSets(source.size.coerceAtLeast(1))
+                val repValues = source.map { it.reps }.filter { it > 0 }
+                val targetReps = when {
+                    repValues.isEmpty() -> RoutineExerciseConfig.DEFAULT_TARGET_REPS
+                    repValues.min() == repValues.max() -> repValues.min().toString()
+                    else -> "${repValues.min()}-${repValues.max()}"
+                }
+                val maxWeightKg = source.maxOfOrNull { it.weightKg } ?: 0.0
+                configs.add(
+                    RoutineExerciseConfig(
+                        ex.name,
+                        targetSets,
+                        targetReps,
+                        RoutineExerciseConfig.DEFAULT_REST_SECONDS,
+                        maxWeightKg
+                    )
+                )
+            }
+            return configs
+        }
 
         companion object {
             @JvmStatic
@@ -599,6 +750,66 @@ object ShareLinkCodec {
                 periodLabel, sessionsCompleted, totalVolumeKg,
                 analyticsExercises ?: emptyList()
             )
+
+            @JvmStatic
+            fun forSession(
+                sessionName: String?,
+                category: String?,
+                dateLabel: String?,
+                durationSeconds: Long,
+                unit: String?,
+                sessionExercises: List<SharedExecutedExercise>?
+            ): SharePayload = SharePayload(
+                PayloadType.SESSION, sessionName, "", dateLabel, unit,
+                emptyList(), 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, emptyList(),
+                "", 0, 0.0, emptyList(),
+                category ?: "",
+                max(0L, durationSeconds),
+                sessionExercises ?: emptyList()
+            )
+
+            @JvmStatic
+            @JvmOverloads
+            fun fromExecutedSession(
+                session: WorkoutSessionEntity,
+                sets: List<SetLogEntity>,
+                unit: String,
+                dateLabel: String,
+                defaultTitle: String = "Entrenamiento",
+                prSetUuids: Set<String> = emptySet()
+            ): SharePayload {
+                val orderedSets = sets.filter { !it.isDeleted }
+                    .sortedWith(compareBy<SetLogEntity>({ it.id }, { it.setNumber }))
+                val grouped = LinkedHashMap<String, MutableList<SetLogEntity>>()
+                for (s in orderedSets) {
+                    val key = s.exerciseName.trim()
+                    if (key.isEmpty()) continue
+                    grouped.getOrPut(key) { ArrayList() }.add(s)
+                }
+                val exercises = grouped.map { (exName, exSets) ->
+                    val active = exSets.filter { it.isCompleted }.ifEmpty { exSets }
+                    val sharedSets = active.mapIndexed { idx, s ->
+                        SharedExecutedSet(
+                            setNumber = idx + 1,
+                            setType = s.setType,
+                            weightKg = s.weightKg,
+                            reps = s.reps,
+                            isPr = prSetUuids.contains(s.uuid),
+                            notes = s.notes
+                        )
+                    }
+                    SharedExecutedExercise(exName, sharedSets)
+                }
+                val title = session.sessionName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultTitle
+                return forSession(
+                    sessionName = title,
+                    category = session.category ?: "",
+                    dateLabel = dateLabel,
+                    durationSeconds = max(0L, session.durationSeconds),
+                    unit = unit,
+                    sessionExercises = exercises
+                )
+            }
         }
     }
 }

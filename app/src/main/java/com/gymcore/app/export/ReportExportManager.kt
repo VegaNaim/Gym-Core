@@ -645,9 +645,9 @@ object ReportExportManager {
             writeAndroidPdfDocument(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
         } catch (_: RuntimeException) {
             // Clean fallback for local JVM unit tests where android.graphics.pdf.PdfDocument is stubbed
-            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english)
+            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
         } catch (_: LinkageError) {
-            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english)
+            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
         }
     }
 
@@ -748,6 +748,8 @@ object ReportExportManager {
                 "GymCore_Nutrition_${sanitizeFileSlug(if (payload.dateLabel.isEmpty()) todaySlug() else payload.dateLabel)}"
             ShareLinkCodec.PayloadType.ANALYTICS ->
                 "GymCore_Analytics_${sanitizeFileSlug(if (payload.periodLabel.isEmpty()) todaySlug() else payload.periodLabel)}"
+            ShareLinkCodec.PayloadType.SESSION ->
+                "GymCore_Session_${sanitizeFileSlug(payload.title)}"
         }
         return "$base.$extension"
     }
@@ -793,6 +795,7 @@ object ReportExportManager {
                 ShareLinkCodec.PayloadType.PR -> renderPrPdf(document, payload, english, isDarkTheme)
                 ShareLinkCodec.PayloadType.NUTRITION -> renderNutritionPdf(document, payload, goals, english, isDarkTheme)
                 ShareLinkCodec.PayloadType.ANALYTICS -> renderAnalyticsPdf(document, payload, sessionVolumes, english, isDarkTheme)
+                ShareLinkCodec.PayloadType.SESSION -> renderSessionPdf(document, payload, english, isDarkTheme)
             }
             val parent = outputFile.parentFile
             if (parent != null && !parent.exists()) {
@@ -867,6 +870,101 @@ object ReportExportManager {
                 WorkoutTimerController.formatRestSecondsMmSs(ex.restSeconds)
             )
             cur.drawTableRow(row, colWidths, i % 2 == 1, headers, COLOR_DARK)
+        }
+
+        cur.finish()
+    }
+
+    private fun renderSessionPdf(
+        doc: PdfDocument,
+        p: ShareLinkCodec.SharePayload,
+        en: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val accent = if (isDarkTheme) DARK_BLUE else COLOR_BLUE
+        val cur = PdfCursor(
+            doc,
+            if (en) "Completed Workout" else "Entrenamiento Realizado",
+            p.title,
+            accent,
+            en,
+            isDarkTheme
+        )
+
+        var totalVolumeKg = 0.0
+        for (ex in p.sessionExercises) {
+            for (s in ex.sets) {
+                totalVolumeKg += s.weightKg * s.reps
+            }
+        }
+        val displayTotalVol = convertWeight(totalVolumeKg, unit)
+        val durationText = if (p.durationSeconds > 0L) {
+            UnitConverter.formatDuration(p.durationSeconds)
+        } else {
+            "—"
+        }
+
+        cur.drawKpiRow(
+            arrayOf(
+                if (en) "Date" else "Fecha",
+                if (en) "Duration" else "Duración",
+                if (en) "Exercises" else "Ejercicios",
+                if (en) "Total volume" else "Volumen total"
+            ),
+            arrayOf(
+                p.dateLabel.ifEmpty { "—" },
+                durationText,
+                p.sessionExercises.size.toString(),
+                String.format(Locale.US, "%.0f %s", displayTotalVol, unit)
+            ),
+            COLOR_BLUE
+        )
+
+        if (p.sessionExercises.isEmpty()) {
+            cur.drawMutedNotice(if (en) "No exercises recorded" else "Sin ejercicios registrados")
+        } else {
+            // Sum = 523f: Serie, Tipo, Peso, Reps, Volumen, PR
+            val colWidths = floatArrayOf(42f, 118f, 92f, 64f, 117f, 90f)
+            val rightAlign = booleanArrayOf(false, false, true, true, true, true)
+            val headers = if (en) {
+                arrayOf("Set", "Type", "Weight ($unit)", "Reps", "Volume ($unit)", "PR")
+            } else {
+                arrayOf("Serie", "Tipo", "Peso ($unit)", "Reps", "Volumen ($unit)", "PR")
+            }
+            for (exIdx in p.sessionExercises.indices) {
+                val ex = p.sessionExercises[exIdx]
+                var exVolKg = 0.0
+                for (s in ex.sets) {
+                    exVolKg += s.weightKg * s.reps
+                }
+                val exVolDisplay = convertWeight(exVolKg, unit)
+                cur.drawExerciseHeader(
+                    "${exIdx + 1}. ${ex.name}",
+                    String.format(Locale.US, "%.0f %s", exVolDisplay, unit)
+                )
+                cur.drawTableHeader(headers, colWidths, COLOR_DARK, rightAlign)
+                for (s in ex.sets) {
+                    val dispW = convertWeight(s.weightKg, unit)
+                    val dispVol = convertWeight(s.weightKg * s.reps, unit)
+                    cur.drawTableRow(
+                        arrayOf(
+                            s.setNumber.toString(),
+                            formatSetTypeLabel(s.setType, en),
+                            String.format(Locale.US, "%.1f %s", dispW, unit),
+                            s.reps.toString(),
+                            String.format(Locale.US, "%.0f %s", dispVol, unit),
+                            if (s.isPr) "PR" else "—"
+                        ),
+                        colWidths,
+                        false,
+                        headers,
+                        COLOR_DARK,
+                        rightAlign
+                    )
+                }
+                cur.addVerticalGap(10f)
+            }
         }
 
         cur.finish()
@@ -1832,7 +1930,8 @@ object ReportExportManager {
         payload: ShareLinkCodec.SharePayload,
         @Suppress("UNUSED_PARAMETER") goals: NutritionGoals?,
         @Suppress("UNUSED_PARAMETER") sessionVolumes: List<AnalyticsData.SessionVolume>?,
-        english: Boolean
+        english: Boolean,
+        isDarkTheme: Boolean = false
     ) {
         val lines = ArrayList<String>()
         lines.add("Gym Core Report")
@@ -1872,12 +1971,44 @@ object ReportExportManager {
                     lines.add("- ${ex.exerciseName}: max ${ex.maxWeightKg} kg")
                 }
             }
+            ShareLinkCodec.PayloadType.SESSION -> {
+                lines.add("Session: ${payload.title}")
+                if (payload.dateLabel.isNotEmpty()) lines.add("Date: ${payload.dateLabel}")
+                val unit = if ("LB".equals(payload.unit, ignoreCase = true)) "lb" else "kg"
+                for (i in payload.sessionExercises.indices) {
+                    val ex = payload.sessionExercises[i]
+                    lines.add("${i + 1}. ${ex.name}")
+                    for (s in ex.sets) {
+                        val dispW = convertWeight(s.weightKg, unit)
+                        val dispVol = convertWeight(s.weightKg * s.reps, unit)
+                        val prSuffix = if (s.isPr) " | PR" else ""
+                        lines.add(
+                            String.format(
+                                Locale.US,
+                                "  Serie %d | %s | %.1f %s | %d reps | %.0f %s%s",
+                                s.setNumber,
+                                formatSetTypeLabel(s.setType, english),
+                                dispW,
+                                unit,
+                                s.reps,
+                                dispVol,
+                                unit,
+                                prSuffix
+                            )
+                        )
+                    }
+                }
+            }
         }
-        writePureJavaPdfLines(outputFile, lines)
+        writePureJavaPdfLines(outputFile, lines, isDarkTheme)
     }
 
     @Throws(IOException::class)
-    private fun writePureJavaPdfLines(outputFile: File, lines: List<String>) {
+    private fun writePureJavaPdfLines(
+        outputFile: File,
+        lines: List<String>,
+        isDarkTheme: Boolean = false
+    ) {
         val linesPerPage = 36
         val pageChunks = if (lines.isEmpty()) listOf(emptyList()) else lines.chunked(linesPerPage)
         val pageCount = pageChunks.size
@@ -1903,11 +2034,16 @@ object ReportExportManager {
             val pageObjId = 4 + pIdx * 2
             val contentObjId = pageObjId + 1
             val stream = StringBuilder()
+            if (isDarkTheme) {
+                stream.append("0.04 0.04 0.05 rg 0 0 595 842 re f\n")
+            } else {
+                stream.append("1 1 1 rg 0 0 595 842 re f\n")
+            }
             if (pIdx == 0) {
-                stream.append("0.04 0.04 0.05 rg 36 748 523 58 re f\n")
+                stream.append(if (isDarkTheme) "0.08 0.08 0.10 rg 36 748 523 58 re f\n" else "0.04 0.04 0.05 rg 36 748 523 58 re f\n")
                 stream.append("1 1 1 rg BT /F1 16 Tf 52 772 Td (Gym Core) Tj ET\n")
             }
-            stream.append("0.09 0.09 0.11 rg\n")
+            stream.append(if (isDarkTheme) "1 1 1 rg\n" else "0.09 0.09 0.11 rg\n")
             var ty = if (pIdx == 0) 716 else 780
             for (line in pageChunks[pIdx]) {
                 stream.append("BT /F1 11 Tf 42 ").append(ty).append(" Td (")
@@ -2207,6 +2343,98 @@ object ReportExportManager {
                 }
                 sheets.add(prs)
             }
+
+            ShareLinkCodec.PayloadType.SESSION -> {
+                val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+                val totalSets = p.sessionExercises.sumOf { it.sets.size }
+                var totalVolKg = 0.0
+                for (ex in p.sessionExercises) {
+                    for (s in ex.sets) totalVolKg += s.weightKg * s.reps
+                }
+
+                // Sheet 1: Resumen / Summary
+                val summary = ExcelSheet(
+                    if (en) "Summary" else "Resumen",
+                    doubleArrayOf(28.0, 36.0)
+                )
+                summary.addBannerRow(listOf("Gym Core · ${p.title}"))
+                summary.addEmptyRow()
+                summary.addHeaderRow(if (en) listOf("Field", "Value") else listOf("Campo", "Valor"))
+                summary.addRow(listOf(ExcelCell.str(if (en) "Workout" else "Entrenamiento"), ExcelCell.str(p.title)), 0)
+                if (p.category.isNotBlank()) {
+                    summary.addRow(listOf(ExcelCell.str(if (en) "Category" else "Categoría"), ExcelCell.str(p.category)), 3)
+                }
+                if (p.dateLabel.isNotBlank()) {
+                    summary.addRow(listOf(ExcelCell.str(if (en) "Date" else "Fecha"), ExcelCell.str(p.dateLabel)), 0)
+                }
+                if (p.durationSeconds > 0L) {
+                    summary.addRow(
+                        listOf(
+                            ExcelCell.str(if (en) "Duration" else "Duración"),
+                            ExcelCell.str(UnitConverter.formatDuration(p.durationSeconds))
+                        ),
+                        3
+                    )
+                }
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Exercises" else "Ejercicios"),
+                        ExcelCell.num(p.sessionExercises.size.toDouble())
+                    ),
+                    0
+                )
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Total sets" else "Series totales"),
+                        ExcelCell.num(totalSets.toDouble())
+                    ),
+                    3
+                )
+                summary.addRow(
+                    listOf(
+                        ExcelCell.str(if (en) "Total volume ($unit)" else "Volumen total ($unit)"),
+                        ExcelCell.num(round1(convertWeight(totalVolKg, unit)))
+                    ),
+                    4
+                )
+                sheets.add(summary)
+
+                // Sheet 2: Detalle de series / Set Details
+                val details = ExcelSheet(
+                    if (en) "Set Details" else "Detalle de series",
+                    doubleArrayOf(32.0, 10.0, 16.0, 14.0, 10.0, 16.0, 10.0, 28.0)
+                )
+                details.addBannerRow(listOf("Gym Core · ${p.title}"))
+                details.addEmptyRow()
+                details.addHeaderRow(
+                    if (en) listOf("Exercise", "Set", "Type", "Weight ($unit)", "Reps", "Volume ($unit)", "PR", "Notes")
+                    else listOf("Ejercicio", "Serie", "Tipo", "Peso ($unit)", "Reps", "Volumen ($unit)", "PR", "Notas")
+                )
+                var rowIdx = 0
+                for (exIdx in p.sessionExercises.indices) {
+                    if (exIdx > 0) details.addEmptyRow()
+                    val ex = p.sessionExercises[exIdx]
+                    for (s in ex.sets) {
+                        val dispW = round1(convertWeight(s.weightKg, unit))
+                        val dispVol = round1(convertWeight(s.weightKg * s.reps, unit))
+                        details.addRow(
+                            listOf(
+                                ExcelCell.str(ex.name),
+                                ExcelCell.num(s.setNumber.toDouble()),
+                                ExcelCell.str(formatSetTypeLabel(s.setType, en)),
+                                ExcelCell.num(dispW),
+                                ExcelCell.num(s.reps.toDouble()),
+                                ExcelCell.num(dispVol),
+                                ExcelCell.str(if (s.isPr) "PR" else ""),
+                                ExcelCell.str(s.notes)
+                            ),
+                            if (rowIdx % 2 == 1) 3 else 0
+                        )
+                        rowIdx++
+                    }
+                }
+                sheets.add(details)
+            }
         }
         return sheets
     }
@@ -2293,38 +2521,57 @@ object ReportExportManager {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
             "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
             "<fonts count=\"4\">" +
-            "<font><sz val=\"11\"/><color rgb=\"FF18181B\"/><name val=\"Calibri\"/></font>" +
-            "<font><b/><sz val=\"14\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
-            "<font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
-            "<font><b/><sz val=\"11\"/><color rgb=\"FF059669\"/><name val=\"Calibri\"/></font>" +
+            // fontId 0: regular data & lists (10pt Calibri, dark charcoal #111827)
+            "<font><sz val=\"10\"/><color rgb=\"FF111827\"/><name val=\"Calibri\"/></font>" +
+            // fontId 1: sheet main title / section banner (13pt bold Calibri, white #FFFFFF)
+            "<font><b/><sz val=\"13\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
+            // fontId 2: table column headers (10pt bold Calibri, white #FFFFFF)
+            "<font><b/><sz val=\"10\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>" +
+            // fontId 3: totals / summary / highlighted row (10pt bold Calibri, #111827)
+            "<font><b/><sz val=\"10\"/><color rgb=\"FF111827\"/><name val=\"Calibri\"/></font>" +
             "</fonts>" +
-            "<fills count=\"6\">" +
+            "<fills count=\"7\">" +
             "<fill><patternFill patternType=\"none\"/></fill>" +
             "<fill><patternFill patternType=\"gray125\"/></fill>" +
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF09090B\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF18181B\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF5F5F7\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFECFDF5\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            // fillId 2: formal navy title/section bar (#1B365D)
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF1B365D\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            // fillId 3: formal slate/steel dark header (#243B53)
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF243B53\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            // fillId 4: subtle zebra row (#F4F6F9)
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF4F6F9\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            // fillId 5: soft neutral highlight / summary / totals (#EBF0F5)
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEBF0F5\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
+            // fillId 6: explicit crisp white background (#FFFFFF)
+            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFFFFF\"/><bgColor indexed=\"64\"/></patternFill></fill>" +
             "</fills>" +
             "<borders count=\"2\">" +
             "<border><left/><right/><top/><bottom/><diagonal/></border>" +
             "<border>" +
-            "<left style=\"thin\"><color rgb=\"FFE4E4E7\"/></left>" +
-            "<right style=\"thin\"><color rgb=\"FFE4E4E7\"/></right>" +
-            "<top style=\"thin\"><color rgb=\"FFE4E4E7\"/></top>" +
-            "<bottom style=\"thin\"><color rgb=\"FFE4E4E7\"/></bottom>" +
+            "<left style=\"thin\"><color rgb=\"FFCBD5E1\"/></left>" +
+            "<right style=\"thin\"><color rgb=\"FFCBD5E1\"/></right>" +
+            "<top style=\"thin\"><color rgb=\"FFCBD5E1\"/></top>" +
+            "<bottom style=\"thin\"><color rgb=\"FFCBD5E1\"/></bottom>" +
             "<diagonal/>" +
             "</border>" +
             "</borders>" +
             "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-            "<cellXfs count=\"7\">" +
-            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
-            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\"/></xf>" +
-            "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
-            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
-            "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"5\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
-            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\"/></xf>" +
-            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\"/></xf>" +
+            "<cellXfs count=\"8\">" +
+            // s=0: text cell (even row, white #FFFFFF, left, vertical center, thin #CBD5E1 border)
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"6\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=1: main title banner (navy #1B365D, 13pt bold white, left, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=2: table column header (dark slate #243B53, 10pt bold white, center, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=3: text cell (zebra odd row #F4F6F9, left, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=4: summary / totals text cell (soft neutral #EBF0F5, 10pt bold #111827, left, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"5\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=5: numeric cell (even row, white #FFFFFF, right, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"6\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=6: numeric cell (zebra odd row #F4F6F9, right, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\" wrapText=\"1\"/></xf>" +
+            // s=7: summary / totals numeric cell (soft neutral #EBF0F5, 10pt bold #111827, right, vertical center)
+            "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"5\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"center\" wrapText=\"1\"/></xf>" +
             "</cellXfs>" +
             "</styleSheet>"
 
@@ -2365,6 +2612,7 @@ object ReportExportManager {
             sb.append("</cols>")
         }
 
+        val mergeRefs = ArrayList<String>()
         sb.append("<sheetData>")
         for (r in sheet.rows.indices) {
             val row = sheet.rows[r]
@@ -2372,28 +2620,46 @@ object ReportExportManager {
             sb.append("<row r=\"").append(rowNum)
                 .append("\" ht=\"").append(String.format(Locale.US, "%.1f", row.heightPt))
                 .append("\" customHeight=\"1\">")
-            for (c in row.cells.indices) {
-                val cell = row.cells[c]
-                val ref = columnRef(c) + rowNum
-                val cellStyle = if (cell.isNumeric && row.styleIndex == 0) {
-                    5
-                } else if (cell.isNumeric && row.styleIndex == 3) {
-                    6
-                } else {
-                    row.styleIndex
+            if (row.styleIndex == 1 && row.cells.size == 1 && maxCols > 1) {
+                // Span formal navy banner cleanly across all table columns
+                mergeRefs.add("A$rowNum:${columnRef(maxCols - 1)}$rowNum")
+                for (c in 0 until maxCols) {
+                    val ref = columnRef(c) + rowNum
+                    val text = if (c == 0) row.cells[0].strValue else ""
+                    sb.append("<c r=\"").append(ref).append("\" s=\"1\" t=\"inlineStr\"><is><t>")
+                        .append(escapeXml(text)).append("</t></is></c>")
                 }
-                if (cell.isNumeric) {
-                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(cellStyle)
-                        .append("\"><v>").append(formatExcelNumber(cell.numValue)).append("</v></c>")
-                } else {
-                    sb.append("<c r=\"").append(ref).append("\" s=\"").append(cellStyle)
-                        .append("\" t=\"inlineStr\"><is><t>")
-                        .append(escapeXml(cell.strValue)).append("</t></is></c>")
+            } else {
+                for (c in row.cells.indices) {
+                    val cell = row.cells[c]
+                    val ref = columnRef(c) + rowNum
+                    val cellStyle = when {
+                        cell.isNumeric && row.styleIndex == 0 -> 5
+                        cell.isNumeric && row.styleIndex == 3 -> 6
+                        cell.isNumeric && row.styleIndex == 4 -> 7
+                        else -> row.styleIndex
+                    }
+                    if (cell.isNumeric) {
+                        sb.append("<c r=\"").append(ref).append("\" s=\"").append(cellStyle)
+                            .append("\"><v>").append(formatExcelNumber(cell.numValue)).append("</v></c>")
+                    } else {
+                        sb.append("<c r=\"").append(ref).append("\" s=\"").append(cellStyle)
+                            .append("\" t=\"inlineStr\"><is><t>")
+                            .append(escapeXml(cell.strValue)).append("</t></is></c>")
+                    }
                 }
             }
             sb.append("</row>")
         }
-        sb.append("</sheetData></worksheet>")
+        sb.append("</sheetData>")
+        if (mergeRefs.isNotEmpty()) {
+            sb.append("<mergeCells count=\"").append(mergeRefs.size).append("\">")
+            for (ref in mergeRefs) {
+                sb.append("<mergeCell ref=\"").append(ref).append("\"/>")
+            }
+            sb.append("</mergeCells>")
+        }
+        sb.append("</worksheet>")
         return sb.toString()
     }
 

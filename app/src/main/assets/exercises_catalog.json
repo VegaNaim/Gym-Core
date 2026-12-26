@@ -623,7 +623,7 @@
                                   },
                           "primaryMuscleGroup":  "SIDE_DELTS",
                           "secondaryMuscleGroups":  [
-                                                        "UPPER_BACK_LATS"
+                                                        "TRAPS"
                                                     ]
                       },
                       {
@@ -672,7 +672,7 @@
                                   },
                           "primaryMuscleGroup":  "SIDE_DELTS",
                           "secondaryMuscleGroups":  [
-                                                        "UPPER_BACK_LATS"
+                                                        "TRAPS"
                                                     ]
                       },
                       {
@@ -881,7 +881,8 @@
                                   },
                           "primaryMuscleGroup":  "REAR_DELTS",
                           "secondaryMuscleGroups":  [
-                                                        "UPPER_BACK_LATS"
+                                                        "UPPER_BACK",
+                                                        "TRAPS"
                                                     ]
                       },
                       {
@@ -933,7 +934,8 @@
                                   },
                           "primaryMuscleGroup":  "REAR_DELTS",
                           "secondaryMuscleGroups":  [
-                                                        "UPPER_BACK_LATS"
+                                                        "UPPER_BACK",
+                                                        "TRAPS"
                                                     ]
                       },
                       {
@@ -985,8 +987,9 @@
                                       "es":  "Evita estirar el cuello para cruzar la barbilla; enfócate en acercar el pecho a la barra.",
                                       "en":  "Drive your chest toward the bar instead of craning your chin upward."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "BICEPS",
                                                         "FOREARMS",
                                                         "REAR_DELTS"
@@ -1036,8 +1039,9 @@
                                       "es":  "No te dejes caer de golpe al fondo con carga extra; frena el último tramo con los dorsales.",
                                       "en":  "Never drop abruptly into the bottom with added weight—control the stretch with your lats."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "BICEPS",
                                                         "FOREARMS",
                                                         "ABS_CORE"
@@ -1090,8 +1094,9 @@
                                       "es":  "Evita jalar la barra detrás de la nuca; traccionar al frente protege tus hombros y activa mejor el dorsal.",
                                       "en":  "Always pull to the front of your upper chest rather than behind the neck to protect your shoulders."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "BICEPS",
                                                         "REAR_DELTS"
                                                     ]
@@ -1141,8 +1146,9 @@
                                       "es":  "Piensa en tus manos como ganchos y lidera con los codos para que trabaje la espalda y no solo los bíceps.",
                                       "en":  "Treat your hands like hooks and lead with your elbows so your back drives the movement."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "REAR_DELTS",
                                                         "BICEPS",
                                                         "LOWER_BACK"
@@ -1194,8 +1200,9 @@
                                       "es":  "Evita impulsarte con la espalda baja; controla 2 segundos en la bajada para aislar los dorsales.",
                                       "en":  "Avoid jerking with your lower back—use a controlled 2-second eccentric to load the lats."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "REAR_DELTS",
                                                         "BICEPS",
                                                         "LOWER_BACK"
@@ -1245,8 +1252,9 @@
                                       "es":  "Mantén la espalda lumbar neutra en cada despegue desde el suelo.",
                                       "en":  "Reset your core brace and flat back before every pull off the floor."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "REAR_DELTS",
                                                         "BICEPS",
                                                         "LOWER_BACK"
@@ -1299,8 +1307,9 @@
                                       "es":  "Dirige la mancuerna hacia el bolsillo de la cadera en lugar de subirla recta hacia el hombro.",
                                       "en":  "Sweep the dumbbell toward your hip pocket rather than straight up to your shoulder."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "LATS",
                           "secondaryMuscleGroups":  [
+                                                        "UPPER_BACK",
                                                         "REAR_DELTS",
                                                         "BICEPS",
                                                         "FOREARMS"
@@ -1353,8 +1362,9 @@
                                       "es":  "Excelente opción para aislar la espalda sin acumular fatiga lumbar.",
                                       "en":  "Keep your sternum glued to the bench to isolate the back with zero lower-back momentum."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "UPPER_BACK",
                           "secondaryMuscleGroups":  [
+                                                        "LATS",
                                                         "REAR_DELTS",
                                                         "BICEPS"
                                                     ]
@@ -1408,8 +1418,9 @@
                                       "es":  "Evita columpiar el torso hacia atrás al jalar; el movimiento nace de las escápulas y los codos.",
                                       "en":  "Avoid swinging your torso backward to pull the stack—initiate from your shoulder blades and elbows."
                                   },
-                          "primaryMuscleGroup":  "UPPER_BACK_LATS",
+                          "primaryMuscleGroup":  "UPPER_BACK",
                           "secondaryMuscleGroups":  [
+                                                        "LATS",
                                                         "REAR_DELTS",
                                                         "BICEPS",
                                                         "LOWER_BACK"
@@ -1940,7 +1951,7 @@
                           "secondaryMuscleGroups":  [
                                                         "GLUTES",
                                                         "ABS_CORE",
-                                                        "UPPER_BACK_LATS"
+                                                        "UPPER_BACK"
                                                     ]
                       },
                       {
@@ -2363,7 +2374,8 @@
                                                         "HAMSTRINGS",
                                                         "GLUTES",
                                                         "QUADS",
-                                                        "UPPER_BACK_LATS",
+                                                        "TRAPS",
+                                                        "LATS",
                                                         "FOREARMS"
                                                     ]
                       },
@@ -2567,6 +2579,7 @@
                           "secondaryMuscleGroups":  [
                                                         "HAMSTRINGS",
                                                         "QUADS",
+                                                        "ABDUCTORS",
                                                         "ABS_CORE"
                                                     ]
                       },
@@ -2617,6 +2630,7 @@
                           "primaryMuscleGroup":  "GLUTES",
                           "secondaryMuscleGroups":  [
                                                         "HAMSTRINGS",
+                                                        "ABDUCTORS",
                                                         "ABS_CORE"
                                                     ]
                       },
@@ -2770,6 +2784,7 @@
                                   },
                           "primaryMuscleGroup":  "ABS_CORE",
                           "secondaryMuscleGroups":  [
+                                                        "OBLIQUES",
                                                         "GLUTES"
                                                     ]
                       },
@@ -2872,6 +2887,7 @@
                                   },
                           "primaryMuscleGroup":  "ABS_CORE",
                           "secondaryMuscleGroups":  [
+                                                        "OBLIQUES",
                                                         "FOREARMS"
                                                     ]
                       },
