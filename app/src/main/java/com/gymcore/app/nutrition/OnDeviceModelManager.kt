@@ -25,17 +25,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 data class OnDeviceModelSpec(
     val id: String = "gemma3_1b_it",
-    val displayName: String = "Gemma 3 1B (INT4)",
+    val displayName: String = "Gemma 3 1B (INT8)",
     val fileName: String = "gemma3_1b.litertlm",
-    val estimatedSizeBytes: Long = 555L * 1024L * 1024L,
+    val estimatedSizeBytes: Long = 1_073_765_694L,
     val downloadUrl: String = DEFAULT_GEMMA3_1B_URL,
-    val expectedSha256: String? = null,
+    val expectedSha256: String? = DEFAULT_GEMMA3_1B_SHA256,
     val isNpuCompiledArtifact: Boolean = false
 ) {
     companion object {
-        // Configurable Hugging Face / mirror URL for the quantized Gemma 3 1B LiteRT-LM artifact
         const val DEFAULT_GEMMA3_1B_URL =
-            "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task"
+            "https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task"
+        const val DEFAULT_GEMMA3_1B_SHA256 =
+            "e79a6c3fc0fd109f3b2697e7ae0905fcfded68640656d0433ca6276dc8d1b734"
     }
 }
 
@@ -360,131 +361,156 @@ class OnDeviceModelManager(
     }
 
     private fun runDownloadBlocking() {
-        var opened: OpenedModelStream? = null
+        var attempt = 0
         try {
             if (!modelsDir.exists() && !modelsDir.mkdirs()) {
                 throw IOException("Could not create models directory: ${modelsDir.absolutePath}")
             }
-            deleteFileQuietly(tempFile)
 
-            if (!wifiChecker.isWifiConnected()) {
-                _state.value = ModelDownloadState.Error(
-                    message = wifiRequiredMessage(english),
-                    isWifiRequired = true
-                )
-                return
-            }
+            while (attempt <= MAX_DOWNLOAD_RETRIES) {
+                var opened: OpenedModelStream? = null
+                try {
+                    deleteFileQuietly(tempFile)
 
-            opened = streamOpener.open(spec.downloadUrl)
-            val totalBytes = if (opened.contentLength > 0L) opened.contentLength else spec.estimatedSizeBytes
-            val expectedSha = spec.expectedSha256?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
-            val digest = if (expectedSha != null) MessageDigest.getInstance("SHA-256") else null
+                    if (!wifiChecker.isWifiConnected()) {
+                        _state.value = ModelDownloadState.Error(
+                            message = wifiRequiredMessage(english),
+                            isWifiRequired = true
+                        )
+                        return
+                    }
 
-            var bytesReadTotal = 0L
-            var bytesSinceWifiCheck = 0L
-            var lastEmittedPercent = -1
-            val buffer = ByteArray(BUFFER_SIZE)
+                    opened = streamOpener.open(spec.downloadUrl)
+                    val totalBytes = if (opened.contentLength > 0L) opened.contentLength else spec.estimatedSizeBytes
+                    val expectedSha = spec.expectedSha256?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
+                    val digest = if (expectedSha != null) MessageDigest.getInstance("SHA-256") else null
 
-            BufferedInputStream(opened.inputStream, BUFFER_SIZE).use { input ->
-                FileOutputStream(tempFile).use { output ->
-                    while (true) {
-                        if (cancelRequested.get()) {
+                    var bytesReadTotal = 0L
+                    var bytesSinceWifiCheck = 0L
+                    var lastEmittedPercent = -1
+                    val buffer = ByteArray(BUFFER_SIZE)
+
+                    BufferedInputStream(opened.inputStream, BUFFER_SIZE).use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            while (true) {
+                                if (cancelRequested.get()) {
+                                    deleteFileQuietly(tempFile)
+                                    _state.value = ModelDownloadState.NotDownloaded
+                                    return
+                                }
+                                val read = input.read(buffer)
+                                if (read == -1) break
+
+                                output.write(buffer, 0, read)
+                                digest?.update(buffer, 0, read)
+                                bytesReadTotal += read
+                                bytesSinceWifiCheck += read
+
+                                if (bytesSinceWifiCheck >= WIFI_RECHECK_INTERVAL_BYTES) {
+                                    bytesSinceWifiCheck = 0L
+                                    if (!wifiChecker.isWifiConnected()) {
+                                        deleteFileQuietly(tempFile)
+                                        _state.value = ModelDownloadState.Error(
+                                            message = wifiLostMessage(english),
+                                            isWifiRequired = true
+                                        )
+                                        return
+                                    }
+                                }
+
+                                val pct = if (totalBytes > 0L) {
+                                    ((bytesReadTotal * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                                } else {
+                                    0
+                                }
+                                if (pct != lastEmittedPercent || bytesReadTotal == read.toLong()) {
+                                    lastEmittedPercent = pct
+                                    _state.value = ModelDownloadState.Downloading(
+                                        bytesRead = bytesReadTotal,
+                                        totalBytes = totalBytes,
+                                        percent = pct
+                                    )
+                                }
+                            }
+                            output.fd.sync()
+                        }
+                    }
+
+                    if (cancelRequested.get()) {
+                        deleteFileQuietly(tempFile)
+                        _state.value = ModelDownloadState.NotDownloaded
+                        return
+                    }
+
+                    if (bytesReadTotal <= 0L) {
+                        deleteFileQuietly(tempFile)
+                        _state.value = ModelDownloadState.Error(
+                            message = if (english) "Downloaded file is empty." else "El archivo descargado está vacío."
+                        )
+                        return
+                    }
+
+                    _state.value = ModelDownloadState.Verifying
+                    if (expectedSha != null && digest != null) {
+                        val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
                             deleteFileQuietly(tempFile)
+                            _state.value = ModelDownloadState.Error(
+                                message = if (english) {
+                                    "Model integrity check (SHA-256) failed. Please retry."
+                                } else {
+                                    "Falló la verificación de integridad (SHA-256). Intenta de nuevo."
+                                }
+                            )
+                            return
+                        }
+                    }
+
+                    moveAtomically(tempFile, modelFile)
+                    cleanupOrphanedTempFiles()
+                    _state.value = ModelDownloadState.Ready(
+                        sizeBytes = modelFile.length(),
+                        filePath = modelFile.absolutePath
+                    )
+                    return
+                } catch (e: Exception) {
+                    deleteFileQuietly(tempFile)
+                    if (cancelRequested.get()) {
+                        _state.value = ModelDownloadState.NotDownloaded
+                        return
+                    }
+                    if (attempt < MAX_DOWNLOAD_RETRIES && isTransientNetworkError(e) && wifiChecker.isWifiConnected()) {
+                        attempt++
+                        try {
+                            Thread.sleep(RETRY_BACKOFF_MS)
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
                             _state.value = ModelDownloadState.NotDownloaded
                             return
                         }
-                        val read = input.read(buffer)
-                        if (read == -1) break
-
-                        output.write(buffer, 0, read)
-                        digest?.update(buffer, 0, read)
-                        bytesReadTotal += read
-                        bytesSinceWifiCheck += read
-
-                        if (bytesSinceWifiCheck >= WIFI_RECHECK_INTERVAL_BYTES) {
-                            bytesSinceWifiCheck = 0L
-                            if (!wifiChecker.isWifiConnected()) {
-                                deleteFileQuietly(tempFile)
-                                _state.value = ModelDownloadState.Error(
-                                    message = wifiLostMessage(english),
-                                    isWifiRequired = true
-                                )
-                                return
-                            }
-                        }
-
-                        val pct = if (totalBytes > 0L) {
-                            ((bytesReadTotal * 100L) / totalBytes).toInt().coerceIn(0, 99)
-                        } else {
-                            0
-                        }
-                        if (pct != lastEmittedPercent || bytesReadTotal == read.toLong()) {
-                            lastEmittedPercent = pct
-                            _state.value = ModelDownloadState.Downloading(
-                                bytesRead = bytesReadTotal,
-                                totalBytes = totalBytes,
-                                percent = pct
-                            )
-                        }
+                        continue
                     }
-                    output.fd.sync()
-                }
-            }
-
-            if (cancelRequested.get()) {
-                deleteFileQuietly(tempFile)
-                _state.value = ModelDownloadState.NotDownloaded
-                return
-            }
-
-            if (bytesReadTotal <= 0L) {
-                deleteFileQuietly(tempFile)
-                _state.value = ModelDownloadState.Error(
-                    message = if (english) "Downloaded file is empty." else "El archivo descargado está vacío."
-                )
-                return
-            }
-
-            _state.value = ModelDownloadState.Verifying
-            if (expectedSha != null && digest != null) {
-                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                    deleteFileQuietly(tempFile)
                     _state.value = ModelDownloadState.Error(
-                        message = if (english) {
-                            "Model integrity check (SHA-256) failed. Please retry."
-                        } else {
-                            "Falló la verificación de integridad (SHA-256). Intenta de nuevo."
-                        }
+                        message = formatDownloadErrorMessage(e, english)
                     )
                     return
+                } finally {
+                    try {
+                        opened?.inputStream?.close()
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        opened?.closeConnection?.invoke()
+                    } catch (_: Exception) {
+                    }
                 }
             }
-
-            moveAtomically(tempFile, modelFile)
-            cleanupOrphanedTempFiles()
-            _state.value = ModelDownloadState.Ready(
-                sizeBytes = modelFile.length(),
-                filePath = modelFile.absolutePath
-            )
         } catch (e: Exception) {
             deleteFileQuietly(tempFile)
-            if (cancelRequested.get()) {
-                _state.value = ModelDownloadState.NotDownloaded
-            } else {
-                _state.value = ModelDownloadState.Error(
-                    message = formatDownloadErrorMessage(e, english)
-                )
-            }
+            _state.value = ModelDownloadState.Error(
+                message = formatDownloadErrorMessage(e, english)
+            )
         } finally {
-            try {
-                opened?.inputStream?.close()
-            } catch (_: Exception) {
-            }
-            try {
-                opened?.closeConnection?.invoke()
-            } catch (_: Exception) {
-            }
             downloadActive.set(false)
         }
     }
@@ -597,6 +623,28 @@ class OnDeviceModelManager(
         }
 
         private const val MAX_REDIRECTS = 6
+        private const val MAX_DOWNLOAD_RETRIES = 2
+        private const val RETRY_BACKOFF_MS = 1_200L
+
+        @JvmStatic
+        fun formatReadableSize(bytes: Long): String {
+            if (bytes >= 1_000_000_000L) {
+                val gb = bytes.toDouble() / 1_000_000_000.0
+                return String.format(Locale.US, "%.2f GB", gb)
+            }
+            val mb = bytes.toDouble() / (1024.0 * 1024.0)
+            return String.format(Locale.US, "%.0f MB", mb)
+        }
+
+        private fun isTransientNetworkError(error: Exception): Boolean {
+            if (error !is IOException) return false
+            val msg = error.message?.trim().orEmpty()
+            // Do not retry non-transient HTTP client errors (401/403/404)
+            if (msg.contains("HTTP 401") || msg.contains("HTTP 403") || msg.contains("HTTP 404")) {
+                return false
+            }
+            return true
+        }
 
         private val DEFAULT_HTTP_OPENER = ModelStreamOpener { rawUrl ->
             var currentUrl = URL(rawUrl)

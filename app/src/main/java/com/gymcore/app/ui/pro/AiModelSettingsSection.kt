@@ -43,14 +43,15 @@ import com.gymcore.app.BuildConfig
 import com.gymcore.app.R
 import com.gymcore.app.nutrition.DeviceAiCapabilityDetector
 import com.gymcore.app.nutrition.ModelDownloadState
+import com.gymcore.app.nutrition.OnDeviceModelManager
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
 
 @Immutable
 data class AiModelSectionUiState(
-    val modelName: String = "Gemma 3 1B (INT4)",
-    val estimatedSizeLabel: String = "~555 MB",
+    val modelName: String = "Gemma 3 1B (INT8)",
+    val estimatedSizeLabel: String = "~1.07 GB",
     val totalRamLabel: String = "",
     val availableRamLabel: String = "",
     val freeStorageLabel: String = "",
@@ -258,8 +259,8 @@ fun AiModelSettingsSection(
 
                 is ModelDownloadState.Downloading -> {
                     val progress = (dl.percent / 100f).coerceIn(0f, 1f)
-                    val readMb = DeviceAiCapabilityDetector.formatMegabytes(dl.bytesRead)
-                    val totalMb = DeviceAiCapabilityDetector.formatMegabytes(dl.totalBytes)
+                    val readLabel = OnDeviceModelManager.formatReadableSize(dl.bytesRead)
+                    val totalLabel = OnDeviceModelManager.formatReadableSize(dl.totalBytes)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -281,7 +282,7 @@ fun AiModelSettingsSection(
                                     color = colors.onSurface
                                 )
                                 Text(
-                                    text = "${dl.percent}% · $readMb / $totalMb",
+                                    text = "${dl.percent}% · $readLabel / $totalLabel",
                                     style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.sp),
                                     color = accents.pro
                                 )
@@ -342,7 +343,7 @@ fun AiModelSettingsSection(
                 }
 
                 is ModelDownloadState.Ready -> {
-                    val sizeMb = DeviceAiCapabilityDetector.formatMegabytes(dl.sizeBytes)
+                    val sizeLabel = OnDeviceModelManager.formatReadableSize(dl.sizeBytes)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -373,7 +374,7 @@ fun AiModelSettingsSection(
                                 )
                             }
                             Text(
-                                text = sizeMb,
+                                text = sizeLabel,
                                 style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.5.sp),
                                 color = colors.onSurface
                             )
@@ -579,8 +580,8 @@ private fun formatBadgeLabel(raw: String): String =
         .removeSuffix(")")
 
 private val previewAiState = AiModelSectionUiState(
-    modelName = "Gemma 3 1B (INT4)",
-    estimatedSizeLabel = "~555 MB",
+    modelName = "Gemma 3 1B (INT8)",
+    estimatedSizeLabel = "~1.07 GB",
     totalRamLabel = "11.0 GB",
     availableRamLabel = "5.6 GB",
     freeStorageLabel = "148.6 GB",

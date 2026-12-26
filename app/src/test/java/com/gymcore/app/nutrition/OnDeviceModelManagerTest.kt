@@ -204,4 +204,39 @@ class OnDeviceModelManagerTest {
         assertTrue(manager.modelFile.exists())
         assertFalse(File(dir, "gemma3_1b.litertlm.tmp").exists())
     }
+
+    @Test
+    fun retriesTransientNetworkFailureAndSucceedsOnSecondAttempt() {
+        val dir = tempFolder.newFolder("ai_models_retry")
+        val payload = "retry-recovered-gemma-payload".repeat(64).toByteArray()
+        val validSha = sha256Hex(payload)
+        var attempts = 0
+
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(
+                fileName = "gemma3_1b.litertlm",
+                estimatedSizeBytes = payload.size.toLong(),
+                downloadUrl = "https://example.invalid/flaky.task",
+                expectedSha256 = validSha
+            ),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            streamOpener = ModelStreamOpener {
+                attempts++
+                if (attempts == 1) {
+                    throw java.io.IOException("Connection reset by peer")
+                }
+                OpenedModelStream(ByteArrayInputStream(payload), payload.size.toLong())
+            },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        manager.startDownload()
+
+        assertEquals(2, attempts)
+        assertTrue("Expected Ready after retry, got ${manager.state.value}", manager.state.value is ModelDownloadState.Ready)
+        assertEquals("1.07 GB", OnDeviceModelManager.formatReadableSize(1_073_765_694L))
+    }
 }

@@ -338,7 +338,7 @@ class ProFragment : Fragment() {
         val hw = capability.hardwareSpec
         return AiModelSectionUiState(
             modelName = spec.displayName,
-            estimatedSizeLabel = "~${DeviceAiCapabilityDetector.formatMegabytes(spec.estimatedSizeBytes)}",
+            estimatedSizeLabel = "~${OnDeviceModelManager.formatReadableSize(spec.estimatedSizeBytes)}",
             totalRamLabel = DeviceAiCapabilityDetector.formatGigabytes(hw.totalRamBytes),
             availableRamLabel = DeviceAiCapabilityDetector.formatGigabytes(hw.availableRamBytes),
             freeStorageLabel = DeviceAiCapabilityDetector.formatGigabytes(hw.freeStorageBytes),

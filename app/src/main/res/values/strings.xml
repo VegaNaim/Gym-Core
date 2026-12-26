@@ -974,7 +974,7 @@
     <string name="sync_status_last_synced">Última sincronización: %1$s</string>
     <!-- Asistente IA local opcional (Fase 5) -->
     <string name="ai_model_section_title">Asistente IA local</string>
-    <string name="ai_model_section_subtitle">Opcional · 100 % en tu dispositivo</string>
+    <string name="ai_model_section_subtitle">Opcional · 100 % local</string>
     <string name="ai_model_hw_ram_label">RAM disponible</string>
     <string name="ai_model_hw_ram_of">de %1$s</string>
     <string name="ai_model_hw_storage_label">Espacio libre</string>
