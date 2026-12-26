@@ -1,7 +1,10 @@
 package com.gymcore.app.ui.pro
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,10 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,10 +28,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gymcore.app.BuildConfig
@@ -33,6 +44,7 @@ import com.gymcore.app.R
 import com.gymcore.app.nutrition.DeviceAiCapabilityDetector
 import com.gymcore.app.nutrition.ModelDownloadState
 import com.gymcore.app.ui.theme.GymCoreTextStyles
+import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
 
 @Immutable
@@ -58,6 +70,15 @@ fun AiModelSettingsSection(
 ) {
     val colors = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val isDark = colors.surface.luminance() < 0.5f
+
+    // Harmonized colors matching Cuenta / ProScreen (refined emerald status + gold CTA)
+    val metricBg = if (isDark) Color(0xFF1C1C21) else Color(0xFFF4F4F5)
+    val metricBorder = if (isDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val statusEmerald = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val ctaContainer = accents.pro
+    val ctaContent = Color(0xFF09090B)
+    val formattedBadge = formatBadgeLabel(state.backendBadgeLabel)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -68,97 +89,148 @@ fun AiModelSettingsSection(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header + Backend badge
+            // 1. Header without truncating the title + compact pill badge with status dot
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = stringResource(R.string.ai_model_section_title),
-                    style = GymCoreTextStyles.CardTitle,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (state.backendBadgeLabel.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    val badgeColor = if (state.isSupported) accents.nutrition else accents.textMuted
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_model_section_title),
+                        style = GymCoreTextStyles.CardTitle,
+                        color = colors.onSurface,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_model_section_subtitle),
+                        style = GymCoreTextStyles.CaptionMuted,
+                        color = accents.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (formattedBadge.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    val badgeColor = if (state.isSupported) statusEmerald else accents.textMuted
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = badgeColor.copy(alpha = 0.14f)
+                        color = badgeColor.copy(alpha = if (isDark) 0.14f else 0.10f),
+                        border = BorderStroke(1.dp, badgeColor.copy(alpha = if (isDark) 0.35f else 0.28f))
                     ) {
-                        Text(
-                            text = state.backendBadgeLabel,
-                            style = GymCoreTextStyles.CaptionMuted.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp
-                            ),
-                            color = badgeColor,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(badgeColor)
+                            )
+                            Text(
+                                text = formattedBadge,
+                                style = GymCoreTextStyles.CaptionMuted.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp
+                                ),
+                                color = badgeColor,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
 
-            // Hardware metrics row (tabular numbers)
+            // 2. Two symmetrical hardware metric mini-cards
             if (state.totalRamLabel.isNotBlank() || state.freeStorageLabel.isNotBlank()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HardwareMetricChip(
+                    HardwareMetricCard(
                         label = stringResource(R.string.ai_model_hw_ram_label),
-                        value = "${state.totalRamLabel} (${state.availableRamLabel})",
+                        value = state.availableRamLabel.ifBlank { state.totalRamLabel },
+                        subLabel = if (state.totalRamLabel.isNotBlank()) {
+                            stringResource(R.string.ai_model_hw_ram_of, state.totalRamLabel)
+                        } else {
+                            ""
+                        },
+                        containerColor = metricBg,
+                        borderColor = metricBorder,
                         modifier = Modifier.weight(1f)
                     )
-                    HardwareMetricChip(
+                    HardwareMetricCard(
                         label = stringResource(R.string.ai_model_hw_storage_label),
                         value = state.freeStorageLabel,
+                        subLabel = stringResource(R.string.ai_model_hw_storage_req, state.estimatedSizeLabel),
+                        containerColor = metricBg,
+                        borderColor = metricBorder,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // State-driven controls
+            // 3. State-driven informative note + actions (zero haptics on all buttons)
             when (val dl = state.downloadState) {
                 is ModelDownloadState.Unsupported -> {
-                    Text(
-                        text = dl.message,
-                        style = GymCoreTextStyles.BodyCompact,
-                        color = accents.textMuted
-                    )
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_info),
+                            contentDescription = null,
+                            tint = accents.textMuted,
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(15.dp)
+                        )
+                        Text(
+                            text = dl.message,
+                            style = GymCoreTextStyles.CaptionMuted.copy(lineHeight = 16.sp),
+                            color = accents.textMuted
+                        )
+                    }
                 }
 
                 is ModelDownloadState.NotDownloaded -> {
-                    Text(
-                        text = stringResource(
-                            R.string.ai_model_wifi_notice,
-                            state.modelName,
-                            state.estimatedSizeLabel
-                        ),
-                        style = GymCoreTextStyles.BodyCompact,
-                        color = accents.textMuted
+                    ModelInfoNoteBlock(
+                        modelName = state.modelName,
+                        sizeLabel = state.estimatedSizeLabel
                     )
                     Button(
                         onClick = onDownloadClick,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = accents.nutrition,
-                            contentColor = accents.onNutrition
+                            containerColor = ctaContainer,
+                            contentColor = ctaContent
                         ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_download),
+                            contentDescription = null,
+                            tint = ctaContent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.ai_model_download_wifi_btn),
-                            style = GymCoreTextStyles.TabularMetric.copy(fontSize = 13.5.sp),
+                            style = GymCoreTextStyles.TabularMetric.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -169,37 +241,49 @@ fun AiModelSettingsSection(
                     val progress = (dl.percent / 100f).coerceIn(0f, 1f)
                     val readMb = DeviceAiCapabilityDetector.formatMegabytes(dl.bytesRead)
                     val totalMb = DeviceAiCapabilityDetector.formatMegabytes(dl.totalBytes)
-                    Row(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        shape = RoundedCornerShape(12.dp),
+                        color = metricBg,
+                        border = BorderStroke(1.dp, metricBorder)
                     ) {
-                        Text(
-                            text = stringResource(R.string.ai_model_downloading_label),
-                            style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.onSurface
-                        )
-                        Text(
-                            text = "${dl.percent}% · $readMb / $totalMb",
-                            style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.5.sp),
-                            color = accents.nutrition
-                        )
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ai_model_downloading_label),
+                                    style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = "${dl.percent}% · $readMb / $totalMb",
+                                    style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.sp),
+                                    color = accents.pro
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp),
+                                color = accents.pro,
+                                trackColor = metricBorder,
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
                     }
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                        color = accents.nutrition,
-                        trackColor = colors.surfaceVariant,
-                        strokeCap = StrokeCap.Round
-                    )
                     OutlinedButton(
                         onClick = onCancelClick,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
+                            .height(44.dp),
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, colors.outlineVariant)
                     ) {
                         Text(
@@ -211,46 +295,78 @@ fun AiModelSettingsSection(
                 }
 
                 is ModelDownloadState.Verifying -> {
-                    Text(
-                        text = stringResource(R.string.ai_model_verifying_label),
-                        style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                        color = accents.nutrition
-                    )
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                        color = accents.nutrition,
-                        trackColor = colors.surfaceVariant,
-                        strokeCap = StrokeCap.Round
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = metricBg,
+                        border = BorderStroke(1.dp, metricBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_model_verifying_label),
+                                style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
+                                color = statusEmerald
+                            )
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp),
+                                color = statusEmerald,
+                                trackColor = metricBorder,
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
+                    }
                 }
 
                 is ModelDownloadState.Ready -> {
                     val sizeMb = DeviceAiCapabilityDetector.formatMegabytes(dl.sizeBytes)
-                    Row(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        shape = RoundedCornerShape(12.dp),
+                        color = statusEmerald.copy(alpha = if (isDark) 0.12f else 0.09f),
+                        border = BorderStroke(1.dp, statusEmerald.copy(alpha = if (isDark) 0.30f else 0.25f))
                     ) {
-                        Text(
-                            text = stringResource(R.string.ai_model_installed_status),
-                            style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                            color = accents.nutrition
-                        )
-                        Text(
-                            text = sizeMb,
-                            style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.5.sp),
-                            color = accents.textMuted
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusEmerald)
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_model_installed_status),
+                                    style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
+                                    color = statusEmerald
+                                )
+                            }
+                            Text(
+                                text = sizeMb,
+                                style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.5.sp),
+                                color = colors.onSurface
+                            )
+                        }
                     }
                     OutlinedButton(
                         onClick = onDeleteClick,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.55f))
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.50f))
                     ) {
                         Text(
                             text = stringResource(R.string.ai_model_delete_btn),
@@ -261,23 +377,46 @@ fun AiModelSettingsSection(
                 }
 
                 is ModelDownloadState.Error -> {
-                    Text(
-                        text = dl.message,
-                        style = GymCoreTextStyles.BodyCompact,
-                        color = colors.error
-                    )
-                    OutlinedButton(
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.error.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = dl.message,
+                            style = GymCoreTextStyles.CaptionMuted.copy(lineHeight = 16.sp),
+                            color = colors.error,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                    Button(
                         onClick = onDownloadClick,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, accents.nutrition)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ctaContainer,
+                            contentColor = ctaContent
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_download),
+                            contentDescription = null,
+                            tint = ctaContent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.ai_model_download_wifi_btn),
-                            style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                            color = accents.nutrition
+                            style = GymCoreTextStyles.TabularMetric.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -306,27 +445,139 @@ fun AiModelSettingsSection(
 }
 
 @Composable
-private fun HardwareMetricChip(
+private fun HardwareMetricCard(
     label: String,
     value: String,
+    subLabel: String,
+    containerColor: Color,
+    borderColor: Color,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
-    Column(modifier = modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = GymCoreTextStyles.CaptionMuted.copy(fontSize = 11.sp),
+                color = accents.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = GymCoreTextStyles.TabularMetric.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 20.sp
+                ),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subLabel.isNotBlank()) {
+                Text(
+                    text = subLabel,
+                    style = GymCoreTextStyles.CaptionMuted.copy(
+                        fontSize = 11.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = accents.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelInfoNoteBlock(
+    modelName: String,
+    sizeLabel: String
+) {
+    val colors = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_info),
+                contentDescription = null,
+                tint = accents.textMuted,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = "$modelName · $sizeLabel · ${stringResource(R.string.ai_model_meta_wifi_only)}",
+                style = GymCoreTextStyles.CaptionMuted.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Text(
-            text = label,
-            style = GymCoreTextStyles.CaptionMuted.copy(fontSize = 11.sp),
-            color = accents.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            text = stringResource(R.string.ai_model_optional_note),
+            style = GymCoreTextStyles.CaptionMuted.copy(lineHeight = 16.sp),
+            color = accents.textMuted
         )
-        Text(
-            text = value,
-            style = GymCoreTextStyles.TabularMetric.copy(fontSize = 12.5.sp),
-            color = colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    }
+}
+
+private fun formatBadgeLabel(raw: String): String =
+    raw.trim()
+        .replace(" (", " · ")
+        .removeSuffix(")")
+
+private val previewAiState = AiModelSectionUiState(
+    modelName = "Gemma 3 1B (INT4)",
+    estimatedSizeLabel = "~555 MB",
+    totalRamLabel = "11.0 GB",
+    availableRamLabel = "5.6 GB",
+    freeStorageLabel = "148.6 GB",
+    backendBadgeLabel = "GPU (Recomendado)",
+    isSupported = true,
+    downloadState = ModelDownloadState.NotDownloaded
+)
+
+@Preview(name = "AI Model Card Light", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO)
+@Composable
+private fun AiModelSettingsLightPreview() {
+    GymCoreTheme(darkTheme = false) {
+        Box(modifier = Modifier.padding(16.dp)) {
+            AiModelSettingsSection(
+                state = previewAiState,
+                onDownloadClick = {},
+                onCancelClick = {},
+                onDeleteClick = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "AI Model Card Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AiModelSettingsDarkPreview() {
+    GymCoreTheme(darkTheme = true) {
+        Box(modifier = Modifier.padding(16.dp)) {
+            AiModelSettingsSection(
+                state = previewAiState,
+                onDownloadClick = {},
+                onCancelClick = {},
+                onDeleteClick = {}
+            )
+        }
     }
 }

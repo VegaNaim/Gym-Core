@@ -973,9 +973,14 @@
     <string name="sync_error_pro_required">Tu respaldo inicial ya está guardado. Activa Gym Core Pro para sincronización continua.</string>
     <string name="sync_status_last_synced">Última sincronización: %1$s</string>
     <!-- Asistente IA local opcional (Fase 5) -->
-    <string name="ai_model_section_title">Asistente IA local (Opcional)</string>
-    <string name="ai_model_hw_ram_label">RAM (disponible)</string>
+    <string name="ai_model_section_title">Asistente IA local</string>
+    <string name="ai_model_section_subtitle">Opcional · 100 % en tu dispositivo</string>
+    <string name="ai_model_hw_ram_label">RAM disponible</string>
+    <string name="ai_model_hw_ram_of">de %1$s</string>
     <string name="ai_model_hw_storage_label">Espacio libre</string>
+    <string name="ai_model_hw_storage_req">requiere %1$s</string>
+    <string name="ai_model_meta_wifi_only">Solo Wi-Fi</string>
+    <string name="ai_model_optional_note">La app y el escáner funcionan completos sin descargarlo.</string>
     <string name="ai_model_wifi_notice">%1$s (%2$s) · Solo por Wi-Fi · La app funciona completa sin descargarlo.</string>
     <string name="ai_model_download_wifi_btn">Descargar modelo (Wi-Fi)</string>
     <string name="ai_model_downloading_label">Descargando por Wi-Fi…</string>
