@@ -412,4 +412,61 @@ class FoodVisionRouterTest {
         assertEquals("Cancelled request must not invoke fallback", 0, fallback.callCount.get())
         assertFalse("inFlight flag must be released after cancellation", router.isInFlight)
     }
+
+    @Test
+    fun routesLiteRtMexicanPrimaryDirectResultAndFallsBackWhenLowConfidenceOrUnavailable() {
+        val manifest = MexicanFoodLabelsManifest.parseJson(
+            """
+            {
+              "modelVersion": "1.0.0",
+              "inputSize": 224,
+              "inputType": "UINT8",
+              "confidenceThreshold": 0.55,
+              "uncertainThreshold": 0.30,
+              "classes": [
+                {"index": 0, "foodId": "tacos_al_pastor", "labelEs": "Tacos al pastor", "labelEn": "Al pastor tacos"},
+                {"index": 1, "foodId": "chilaquiles_verdes_pollo", "labelEs": "Chilaquiles verdes con pollo", "labelEn": "Green chilaquiles with chicken"},
+                {"index": 2, "foodId": "pozole_rojo_pollo", "labelEs": "Pozole rojo con pollo", "labelEn": "Red chicken pozole"}
+              ]
+            }
+            """.trimIndent()
+        )
+        val confidentTopK = LiteRtMexicanFoodEngine.extractTopK(floatArrayOf(0.82f, 0.11f, 0.07f), manifest, 3)
+        val confidentDirect = LiteRtMexicanFoodEngine.buildClassificationResult(
+            confidentTopK, manifest, catalog, false, FoodVisionEngine.Availability.AVAILABLE
+        )!!
+
+        val primary = FakeEngine(FoodVisionEngine.EngineType.LITERT_MEXICAN, FoodVisionEngine.Availability.AVAILABLE)
+            .addDirectResult(confidentDirect)
+        val fallback = FakeEngine(FoodVisionEngine.EngineType.LABELING_HSV, FoodVisionEngine.Availability.AVAILABLE)
+            .addDirectResult(buildSampleFallbackResult(false))
+
+        val confidentResult = FoodVisionRouter(primary, fallback, RecordingLogger())
+            .analyze(null, null, catalog, false)
+        assertEquals(FoodVisionEngine.EngineType.LITERT_MEXICAN, confidentResult.engineType)
+        assertFalse(confidentResult.isUncertain)
+        assertEquals(1, primary.callCount.get())
+        assertEquals(0, fallback.callCount.get())
+        assertEquals(3, confidentResult.topMatches.size)
+
+        val lowConfPrimary = FakeEngine(FoodVisionEngine.EngineType.LITERT_MEXICAN, FoodVisionEngine.Availability.AVAILABLE)
+            .addFailure(FoodVisionEngine.FailureReason.ENGINE_ERROR, "LOW_CONFIDENCE")
+        val fallbackOnLowConf = FakeEngine(FoodVisionEngine.EngineType.LABELING_HSV, FoodVisionEngine.Availability.AVAILABLE)
+            .addDirectResult(buildSampleFallbackResult(false))
+        val lowConfResult = FoodVisionRouter(lowConfPrimary, fallbackOnLowConf, RecordingLogger())
+            .analyze(null, null, catalog, false)
+        assertEquals(FoodVisionEngine.EngineType.LABELING_HSV, lowConfResult.engineType)
+        assertEquals(1, lowConfPrimary.callCount.get())
+        assertEquals(1, fallbackOnLowConf.callCount.get())
+
+        val unavailablePrimary = FakeEngine(FoodVisionEngine.EngineType.LITERT_MEXICAN, FoodVisionEngine.Availability.UNAVAILABLE)
+        val fallbackOnUnavailable = FakeEngine(FoodVisionEngine.EngineType.LABELING_HSV, FoodVisionEngine.Availability.AVAILABLE)
+            .addDirectResult(buildSampleFallbackResult(false))
+        val unavailResult = FoodVisionRouter(unavailablePrimary, fallbackOnUnavailable, RecordingLogger())
+            .analyze(null, null, catalog, false)
+        assertEquals(FoodVisionEngine.EngineType.LABELING_HSV, unavailResult.engineType)
+        assertEquals("UNAVAILABLE", unavailResult.fallbackReason)
+        assertEquals(0, unavailablePrimary.callCount.get())
+        assertEquals(1, fallbackOnUnavailable.callCount.get())
+    }
 }

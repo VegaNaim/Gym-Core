@@ -5,7 +5,7 @@ import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Dual-engine coordinator that prefers [GeminiNanoEngine] when available and falls back
+ * Dual-engine coordinator that prefers [LiteRtMexicanFoodEngine] when available and falls back
  * transparently to [LabelingEngine].
  */
 class FoodVisionRouter @JvmOverloads constructor(
@@ -100,6 +100,14 @@ class FoodVisionRouter @JvmOverloads constructor(
                         if (cancelRequested) {
                             throw FoodAnalysisResult.FoodAnalysisException(
                                 FoodAnalysisResult.ErrorType.CANCELLED, "Analysis cancelled."
+                            )
+                        }
+                        if (output.directResult != null) {
+                            return output.directResult.withEngineMetadata(
+                                primaryEngine.engineType,
+                                nanoAvailability,
+                                null,
+                                output.directResult.resolvedItems
                             )
                         }
                         val rawJson = output.rawJson

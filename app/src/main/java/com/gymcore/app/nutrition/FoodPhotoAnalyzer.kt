@@ -17,9 +17,9 @@ import kotlin.math.roundToInt
 /**
  * 100% on-device food photo analyzer (no internet, no API keys, no invented macros).
  *
- * Delegates every scan to [FoodVisionRouter] which selects [GeminiNanoEngine]
- * when available via AICore (API 26+) and falls back transparently to [LabelingEngine]
- * (ML Kit Image Labeling + HSV color profiling, API 24+).
+ * Delegates every scan to [FoodVisionRouter] which prefers [LiteRtMexicanFoodEngine]
+ * (100% on-device LiteRT classifier for Mexican dishes) and falls back transparently
+ * to [LabelingEngine] (ML Kit Image Labeling + HSV color profiling, API 24+).
  *
  * Lifecycle guarantees:
  * - Only one active analysis runs at a time; double taps are safely ignored/rejected.
@@ -59,10 +59,7 @@ class FoodPhotoAnalyzer {
     private fun getOrCreateRouter(appContext: Context): FoodVisionRouter {
         var current = router
         if (current == null) {
-            val primary = FoodVisionEngineFactory.createGeminiNanoEngineOrNull(
-                appContext,
-                foregroundFlag
-            )
+            val primary = FoodVisionEngineFactory.createLiteRtMexicanFoodEngineOrNull(appContext)
             val fallback = FoodVisionEngineFactory.createLabelingEngine()
             current = FoodVisionRouter(primary, fallback)
             router = current

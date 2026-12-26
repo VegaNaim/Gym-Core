@@ -9,6 +9,7 @@ import java.util.Collections
 interface FoodVisionEngine {
 
     enum class EngineType {
+        LITERT_MEXICAN,
         GEMINI_NANO,
         LABELING_HSV
     }

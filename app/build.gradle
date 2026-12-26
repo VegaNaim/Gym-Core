@@ -101,6 +101,10 @@ dependencies {
     implementation("com.airbnb.android:lottie:6.4.0")
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("com.google.ai.edge.litert:litert-ynnpack:2.5.0")
+    implementation("com.google.ai.edge.litert:litert-gpu:2.5.0") {
+        exclude group: "com.google.ai.edge.litert", module: "litert"
+    }
     implementation("com.google.guava:guava:33.3.1-android")
     ksp libs.room.compiler
     testImplementation libs.junit
