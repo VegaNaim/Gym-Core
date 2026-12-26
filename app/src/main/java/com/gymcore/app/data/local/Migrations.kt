@@ -183,6 +183,46 @@ object Migrations {
     }
 
     @JvmField
+    val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            // Additive-only: local deterministic nutrition catalog table in Room (zero DROP TABLE)
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS nutrition_foods (" +
+                    "foodId TEXT NOT NULL PRIMARY KEY, " +
+                    "nameEs TEXT NOT NULL, " +
+                    "nameEn TEXT NOT NULL, " +
+                    "normalizedName TEXT NOT NULL, " +
+                    "category TEXT NOT NULL, " +
+                    "colorProfile TEXT NOT NULL, " +
+                    "servingGrams INTEGER NOT NULL, " +
+                    "servingEs TEXT NOT NULL, " +
+                    "servingEn TEXT NOT NULL, " +
+                    "caloriesPerServing REAL NOT NULL, " +
+                    "proteinPerServing REAL NOT NULL, " +
+                    "carbsPerServing REAL NOT NULL, " +
+                    "fatPerServing REAL NOT NULL, " +
+                    "searchTokens TEXT NOT NULL, " +
+                    "isMexicanDish INTEGER NOT NULL DEFAULT 0, " +
+                    "source TEXT NOT NULL DEFAULT 'SEED_CATALOG', " +
+                    "catalogVersion INTEGER NOT NULL DEFAULT 1, " +
+                    "lastUsedAt INTEGER NOT NULL DEFAULT 0)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_nutrition_foods_normalizedName " +
+                    "ON nutrition_foods (normalizedName)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_nutrition_foods_category " +
+                    "ON nutrition_foods (category)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_nutrition_foods_lastUsedAt " +
+                    "ON nutrition_foods (lastUsedAt)"
+            )
+        }
+    }
+
+    @JvmField
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_3_4,
         MIGRATION_4_5,
@@ -193,7 +233,8 @@ object Migrations {
         MIGRATION_9_10,
         MIGRATION_10_11,
         MIGRATION_11_12,
-        MIGRATION_12_13
+        MIGRATION_12_13,
+        MIGRATION_13_14
     )
 
     @JvmStatic

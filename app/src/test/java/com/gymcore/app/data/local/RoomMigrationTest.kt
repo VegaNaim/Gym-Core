@@ -112,6 +112,9 @@ class RoomMigrationTest {
             // 4e. Execute v12 -> v13 (per-exercise target sets, reps & rest config JSON)
             Migrations.MIGRATION_12_13.migrate(db)
 
+            // 4f. Execute v13 -> v14 (local deterministic nutrition_foods catalog table)
+            Migrations.MIGRATION_13_14.migrate(db)
+
             // 5. Verify ZERO DROP TABLE statements anywhere in the migration chain
             assertFalse("Expected migration SQL statements to be recorded", executedSqlLog.isEmpty())
             for (sql in executedSqlLog) {
@@ -122,15 +125,15 @@ class RoomMigrationTest {
                 )
             }
 
-            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 12 -> 13)
-            assertEquals(10, Migrations.ALL_MIGRATIONS.size)
+            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 13 -> 14)
+            assertEquals(11, Migrations.ALL_MIGRATIONS.size)
             var expectedVersion = 3
             for (m in Migrations.ALL_MIGRATIONS) {
                 assertEquals(expectedVersion, m.startVersion)
                 assertEquals(expectedVersion + 1, m.endVersion)
                 expectedVersion++
             }
-            assertEquals(13, expectedVersion)
+            assertEquals(14, expectedVersion)
 
             // 7. Verify 100% data preservation of v3 routines -> v13
             val routineUuid: String?
@@ -413,6 +416,125 @@ class RoomMigrationTest {
                 st.executeQuery("SELECT COUNT(*) FROM meal_groups WHERE isSynced = 0").use { rs ->
                     assertTrue(rs.next())
                     assertEquals(4, rs.getInt(1))
+                }
+            }
+        }
+    }
+
+    @Test
+    @Throws(Exception::class)
+    fun migration13To14_createsNutritionFoodsTablePreservingExistingMealsAndWorkouts() {
+        val url = "jdbc:sqlite::memory:"
+        val executedSql = ArrayList<String>()
+
+        DriverManager.getConnection(url).use { conn ->
+            val db = createSqliteProxy(conn, executedSql)
+
+            // Build a v13 schema with existing workout + meal data
+            exec(
+                conn,
+                "CREATE TABLE routines (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "name TEXT NOT NULL, notes TEXT, exercise_names TEXT NOT NULL, " +
+                    "uuid TEXT NOT NULL, updatedAt INTEGER NOT NULL, " +
+                    "isSynced INTEGER NOT NULL, isDeleted INTEGER NOT NULL, " +
+                    "category TEXT NOT NULL DEFAULT '', scheduledOrCreatedAt INTEGER NOT NULL DEFAULT 0, " +
+                    "exercise_configs_json TEXT NOT NULL DEFAULT '')"
+            )
+            exec(
+                conn,
+                "CREATE TABLE meal_logs (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "uuid TEXT NOT NULL, dateEpochMillis INTEGER NOT NULL, mealType TEXT NOT NULL, " +
+                    "foodName TEXT NOT NULL, calories REAL NOT NULL, proteinGrams REAL NOT NULL, " +
+                    "carbsGrams REAL NOT NULL, fatGrams REAL NOT NULL, updatedAt INTEGER NOT NULL, " +
+                    "isSynced INTEGER NOT NULL, isDeleted INTEGER NOT NULL, " +
+                    "mealTag TEXT NOT NULL DEFAULT '')"
+            )
+            exec(
+                conn,
+                "INSERT INTO routines (id, name, notes, exercise_names, uuid, updatedAt, isSynced, isDeleted, category) " +
+                    "VALUES (1, 'Torso Fuerza', 'Notas', 'Press banca', 'r-v13-1', 1736000000000, 1, 0, 'STRENGTH')"
+            )
+            exec(
+                conn,
+                "INSERT INTO meal_logs (id, uuid, dateEpochMillis, mealType, foodName, calories, " +
+                    "proteinGrams, carbsGrams, fatGrams, updatedAt, isSynced, isDeleted, mealTag) " +
+                    "VALUES (1, 'm-v13-1', 1736000000000, 'COMIDA', 'Tacos al pastor', 420.0, 26.0, 38.0, 18.0, " +
+                    "1736000000000, 1, 0, 'HIGH_PROTEIN')"
+            )
+
+            // Execute additive migration 13 -> 14
+            Migrations.MIGRATION_13_14.migrate(db)
+
+            // Guarantee zero DROP TABLE statements
+            for (sql in executedSql) {
+                assertFalse("Forbidden DROP TABLE in MIGRATION_13_14: $sql", sql.uppercase(Locale.US).contains("DROP TABLE"))
+            }
+
+            // Pre-existing workout and meal rows must remain intact
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT name, category FROM routines WHERE uuid = 'r-v13-1'").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("Torso Fuerza", rs.getString("name"))
+                    assertEquals("STRENGTH", rs.getString("category"))
+                }
+                st.executeQuery("SELECT foodName, calories, mealTag FROM meal_logs WHERE uuid = 'm-v13-1'").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("Tacos al pastor", rs.getString("foodName"))
+                    assertEquals(420.0, rs.getDouble("calories"), 0.001)
+                    assertEquals("HIGH_PROTEIN", rs.getString("mealTag"))
+                }
+            }
+
+            // Verify exact Room TableInfo schema for nutrition_foods (18 columns + 3 indices)
+            assertColumnsPresent(
+                conn,
+                "nutrition_foods",
+                listOf(
+                    "foodId", "nameEs", "nameEn", "normalizedName", "category", "colorProfile",
+                    "servingGrams", "servingEs", "servingEn", "caloriesPerServing",
+                    "proteinPerServing", "carbsPerServing", "fatPerServing", "searchTokens",
+                    "isMexicanDish", "source", "catalogVersion", "lastUsedAt"
+                )
+            )
+            assertColumnSpec(conn, "nutrition_foods", "foodId", "TEXT", true, null)
+            assertColumnSpec(conn, "nutrition_foods", "servingGrams", "INTEGER", true, null)
+            assertColumnSpec(conn, "nutrition_foods", "caloriesPerServing", "REAL", true, null)
+            assertColumnSpec(conn, "nutrition_foods", "proteinPerServing", "REAL", true, null)
+            assertColumnSpec(conn, "nutrition_foods", "carbsPerServing", "REAL", true, null)
+            assertColumnSpec(conn, "nutrition_foods", "fatPerServing", "REAL", true, null)
+            assertColumnSpec(conn, "nutrition_foods", "isMexicanDish", "INTEGER", true, "0")
+            assertColumnSpec(conn, "nutrition_foods", "source", "TEXT", true, "'SEED_CATALOG'")
+            assertColumnSpec(conn, "nutrition_foods", "catalogVersion", "INTEGER", true, "1")
+            assertColumnSpec(conn, "nutrition_foods", "lastUsedAt", "INTEGER", true, "0")
+
+            assertIndexPresent(conn, "nutrition_foods", "index_nutrition_foods_normalizedName")
+            assertIndexPresent(conn, "nutrition_foods", "index_nutrition_foods_category")
+            assertIndexPresent(conn, "nutrition_foods", "index_nutrition_foods_lastUsedAt")
+
+            // Validate insert, default values, and updating lastUsedAt
+            exec(
+                conn,
+                "INSERT INTO nutrition_foods (foodId, nameEs, nameEn, normalizedName, category, colorProfile, " +
+                    "servingGrams, servingEs, servingEn, caloriesPerServing, proteinPerServing, " +
+                    "carbsPerServing, fatPerServing, searchTokens, isMexicanDish, catalogVersion) " +
+                    "VALUES ('tacos_al_pastor', 'Tacos al pastor', 'Al pastor tacos', 'tacos al pastor al pastor tacos', " +
+                    "'MEAL', 'RED_SAUCE', 180, '3 piezas (180 g)', '3 pieces (180 g)', 420.0, 25.5, 38.0, 17.5, " +
+                    "'taco|pastor|pork', 1, 2)"
+            )
+            exec(conn, "UPDATE nutrition_foods SET lastUsedAt = 1736000555000 WHERE foodId = 'tacos_al_pastor'")
+
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT * FROM nutrition_foods WHERE foodId = 'tacos_al_pastor'").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("Tacos al pastor", rs.getString("nameEs"))
+                    assertEquals(180, rs.getInt("servingGrams"))
+                    assertEquals(420.0, rs.getDouble("caloriesPerServing"), 0.001)
+                    assertEquals(1, rs.getInt("isMexicanDish"))
+                    assertEquals("SEED_CATALOG", rs.getString("source"))
+                    assertEquals(2, rs.getInt("catalogVersion"))
+                    assertEquals(1736000555000L, rs.getLong("lastUsedAt"))
                 }
             }
         }

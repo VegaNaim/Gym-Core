@@ -3,6 +3,8 @@ package com.gymcore.app.nutrition
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
+import com.gymcore.app.data.local.AppDatabase
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -170,28 +172,110 @@ object OfflineFoodMatcher {
     )
 
     @JvmStatic
+    fun invalidateCache() {
+        cachedCatalog = null
+    }
+
+    @JvmStatic
     fun loadCatalog(context: Context): List<FoodCatalogItem> {
         cachedCatalog?.let { return it }
         synchronized(this) {
             cachedCatalog?.let { return it }
-            return try {
-                context.applicationContext.assets.open(CATALOG_ASSET_PATH).use { stream ->
-                    BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { reader ->
-                        val sb = StringBuilder()
-                        var line: String?
-                        while (reader.readLine().also { line = it } != null) {
-                            sb.append(line).append('\n')
-                        }
-                        val parsed = parseCatalog(sb.toString())
-                        cachedCatalog = parsed
-                        parsed
-                    }
-                }
-            } catch (_: IOException) {
-                emptyList()
-            } catch (_: JSONException) {
-                emptyList()
+            val appContext = context.applicationContext
+            val isMainThread = try {
+                Looper.myLooper() == Looper.getMainLooper()
+            } catch (_: RuntimeException) {
+                false
             }
+
+            // Primary source of truth: Room `nutrition_foods` table (queried off the main thread)
+            if (!isMainThread) {
+                try {
+                    NutritionCatalogSeeder.ensureSeededSync(appContext)
+                    val roomItems = AppDatabase.getInstance(appContext)
+                        .nutritionFoodDao()
+                        .getAllSync()
+                    if (roomItems.isNotEmpty()) {
+                        val mapped = Collections.unmodifiableList(roomItems.map { it.toFoodCatalogItem() })
+                        cachedCatalog = mapped
+                        return mapped
+                    }
+                } catch (_: Exception) {
+                    // Fall back safely to asset JSON (e.g. JVM tests without Android SQLite)
+                }
+            } else {
+                // Trigger background seeding so subsequent scans read directly from Room
+                NutritionCatalogSeeder.seedAsyncIfNeeded(appContext)
+            }
+
+            return loadCatalogFromAssets(appContext)
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun searchCatalogInRoom(
+        context: Context,
+        rawQuery: String,
+        english: Boolean = false,
+        limit: Int = 20
+    ): List<FoodCatalogItem> {
+        val norm = normalize(rawQuery)
+        if (norm.isEmpty() || limit <= 0) return emptyList()
+        val appContext = context.applicationContext
+        val isMainThread = try {
+            Looper.myLooper() == Looper.getMainLooper()
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (!isMainThread) {
+            try {
+                NutritionCatalogSeeder.ensureSeededSync(appContext)
+                val matches = AppDatabase.getInstance(appContext)
+                    .nutritionFoodDao()
+                    .searchSync(norm, limit)
+                if (matches.isNotEmpty()) {
+                    return matches.map { it.toFoodCatalogItem() }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return searchByText(loadCatalog(appContext), rawQuery, english, limit)
+    }
+
+    @JvmStatic
+    fun markFoodUsedAsync(context: Context, foodId: String?) {
+        if (foodId.isNullOrBlank()) return
+        val appContext = context.applicationContext
+        val now = System.currentTimeMillis()
+        AppDatabase.databaseWriteExecutor.execute {
+            try {
+                AppDatabase.getInstance(appContext)
+                    .nutritionFoodDao()
+                    .markUsedSync(foodId.trim(), now)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun loadCatalogFromAssets(appContext: Context): List<FoodCatalogItem> {
+        return try {
+            appContext.assets.open(CATALOG_ASSET_PATH).use { stream ->
+                BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { reader ->
+                    val sb = StringBuilder()
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        sb.append(line).append('\n')
+                    }
+                    val parsed = parseCatalog(sb.toString())
+                    cachedCatalog = parsed
+                    parsed
+                }
+            }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: JSONException) {
+            emptyList()
         }
     }
 

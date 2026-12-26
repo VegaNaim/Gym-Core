@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.gymcore.app.nutrition.NutritionCatalogSeeder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -15,9 +16,10 @@ import java.util.concurrent.Executors
         SetLogEntity::class,
         MealLogEntity::class,
         MealGroupEntity::class,
-        BodyMeasurementEntity::class
+        BodyMeasurementEntity::class,
+        NutritionFoodEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -27,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun mealLogDao(): MealLogDao
     abstract fun mealGroupDao(): MealGroupDao
     abstract fun bodyMeasurementDao(): BodyMeasurementDao
+    abstract fun nutritionFoodDao(): NutritionFoodDao
 
     companion object {
         const val DATABASE_NAME = "gym_core.db"
@@ -91,6 +94,7 @@ abstract class AppDatabase : RoomDatabase() {
                     })
                     .build()
                 instances[databaseName] = database
+                NutritionCatalogSeeder.seedAsyncIfNeeded(context)
             }
             return database
         }
