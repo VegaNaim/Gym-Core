@@ -764,7 +764,8 @@ private fun TopRestTimerCard(
                     Surface(
                         onClick = { selectedTab = 1 },
                         shape = RoundedCornerShape(8.dp),
-                        color = if (stopwatchTabSelected) colorScheme.surface else Color.Transparent,
+                        color = if (stopwatchTabSelected) accents.workout.copy(alpha = 0.16f) else Color.Transparent,
+                        border = if (stopwatchTabSelected) BorderStroke(1.dp, accents.workout.copy(alpha = 0.65f)) else null,
                         modifier = Modifier
                             .weight(1f)
                             .height(28.dp)
@@ -778,7 +779,7 @@ private fun TopRestTimerCard(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(accents.nutrition)
+                                        .background(accents.workout)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                             }
@@ -786,7 +787,7 @@ private fun TopRestTimerCard(
                                 text = stringResource(R.string.timer_tab_stopwatch),
                                 fontSize = 11.5.sp,
                                 fontWeight = if (stopwatchTabSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (stopwatchTabSelected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                color = if (stopwatchTabSelected) accents.workout else colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
                         }
@@ -908,7 +909,7 @@ private fun TopRestTimerCard(
                         Text(
                             text = stopwatch.formattedTime,
                             style = GymCoreTextStyles.DisplayMetric.copy(fontSize = 20.sp),
-                            color = if (stopwatch.isRunning) accents.nutrition else colorScheme.onSurface,
+                            color = if (stopwatch.isRunning || stopwatch.isPaused) accents.workout else colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
@@ -917,8 +918,8 @@ private fun TopRestTimerCard(
                         onClick = onToggleStopwatch,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = accents.nutrition,
-                            contentColor = Color(0xFF09090B)
+                            containerColor = accents.workout,
+                            contentColor = colorScheme.onSecondary
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier.height(36.dp)
@@ -936,10 +937,10 @@ private fun TopRestTimerCard(
                     OutlinedButton(
                         onClick = onResetStopwatch,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.45f)),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = colorScheme.surfaceVariant,
-                            contentColor = colorScheme.onSurface
+                            contentColor = accents.workout
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier.height(36.dp)
@@ -972,7 +973,7 @@ private fun TopStopwatchCard(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.surface,
-        border = BorderStroke(1.dp, accents.nutrition.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -997,7 +998,7 @@ private fun TopStopwatchCard(
                 Text(
                     text = stopwatch.formattedTime,
                     style = GymCoreTextStyles.DisplayMetric.copy(fontSize = 20.sp),
-                    color = if (stopwatch.isRunning) accents.nutrition else colorScheme.onSurface,
+                    color = if (stopwatch.isRunning || stopwatch.isPaused) accents.workout else colorScheme.onSurface,
                     maxLines = 1
                 )
             }
@@ -1006,8 +1007,8 @@ private fun TopStopwatchCard(
                 onClick = onTogglePause,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = accents.nutrition,
-                    contentColor = Color(0xFF09090B)
+                    containerColor = accents.workout,
+                    contentColor = colorScheme.onSecondary
                 ),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                 modifier = Modifier.height(36.dp)
@@ -1025,10 +1026,10 @@ private fun TopStopwatchCard(
             OutlinedButton(
                 onClick = onReset,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.45f)),
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = colorScheme.surfaceVariant,
-                    contentColor = colorScheme.onSurface
+                    contentColor = accents.workout
                 ),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier.height(36.dp)
@@ -1556,7 +1557,7 @@ private fun WorkoutBottomQuickBar(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, accents.nutrition.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.55f)),
             modifier = pillModifier.height(40.dp)
         ) {
             Row(
@@ -1592,7 +1593,7 @@ private fun WorkoutBottomQuickBar(
                             else R.drawable.ic_play_minimal
                         ),
                         contentDescription = null,
-                        tint = accents.nutrition,
+                        tint = accents.workout,
                         modifier = Modifier.size(18.dp)
                     )
                 }

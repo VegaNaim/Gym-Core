@@ -44,7 +44,7 @@ object ActiveSessionNotificationHelper {
 
     private const val COLOR_ACCENT_WORKOUT = 0xFF00B4FF.toInt()
     private const val COLOR_ACCENT_REST = 0xFFFF7A00.toInt()
-    private const val COLOR_ACCENT_STOPWATCH = 0xFF00E5A0.toInt()
+    private const val COLOR_ACCENT_STOPWATCH = 0xFF00B4FF.toInt()
 
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
