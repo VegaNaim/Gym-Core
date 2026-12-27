@@ -11,7 +11,7 @@ El subsistema de nutrición inteligente está construido sobre cuatro principios
 1. **Offline-First estricto (`minSdk 24` · Android 7.0+):** Tanto la clasificación visual de platillos como la resolución de calorías y macronutrientes funcionan sin conexión a internet, sin claves de API y sin enviar fotografías o registros alimentarios a servidores externos.
 2. **100 % Kotlin + Jetpack Compose:** Toda la capa de inferencia, estado, persistencia e interfaz de usuario está implementada en Kotlin `2.3.10` con Jetpack Compose (BOM `2024.12.01`), `GymCoreTheme` (Modo Claro y Oscuro) y cifras tabulares (`tnum`).
 3. **Cero alucinaciones nutricionales:** Ningún modelo de visión o lenguaje (LLM) genera, estima ni aporta calorías ni macronutrientes. La **única fuente de verdad nutricional** es la tabla local determinista `nutrition_foods` en **Room (`gym_core.db`, versión 14)**. Todo campo `calories`, `protein`, `carbs` o `fat` emitido por el LLM se descarta explícitamente.
-4. **Degradación elegante y opcionalidad total:** El LLM opcional (**Gemma 3 1B INT4**) nunca es requisito para usar la aplicación. Si el dispositivo no cumple los requisitos de hardware o el usuario decide no descargar el modelo, **Gym Core** y el escáner visual continúan operando al 100 % con `LiteRtMexicanFoodEngine` / `LabelingEngine` y `nutrition_foods`.
+4. **Degradación elegante y separación de motores (texto vs. fotos):** El LLM opcional (**Gemma 3 1B INT8**, `~1.07 GB`) es **únicamente de texto libre** (`QuickTextMealSheet`). El escáner de fotos (`FoodScanSheet`) utiliza su pipeline embebido (`LiteRT 2.5.0` + respaldo `ML Kit` / HSV) y funciona offline sin descargar el archivo del LLM.
 
 ---
 
@@ -134,23 +134,20 @@ La evaluación es pura y testeable en JVM (`HardwareSpec` → `DeviceAiCapabilit
 | **`CPU`** | `arm64-v8a` | ≥ 6.0 GB | ≥ 1.8 GB | ≥ 2.0 GB | Respaldo básico cuando la RAM disponible no alcanza para `GPU`. |
 | **`UNSUPPORTED`** | No-ARM64 | < 6.0 GB | < 1.8 GB | < 2.0 GB | Muestra motivo claro ES/EN (`UnsupportedReason`). |
 
-### Descarga Wi-Fi segura (`OnDeviceModelManager.kt`)
+### Descarga pública Wi-Fi segura (`OnDeviceModelManager.kt`)
 - **Ubicación local:** `filesDir/ai_models/gemma3_1b.litertlm`.
+- **Modelo y release público (sin error `HTTP 401`):** `Gemma 3 1B (INT8)` (`Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`, **`1,073,765,694 bytes`** / **`~1.07 GB`**).
+  - Release: `https://github.com/VegaNaim/Gym-Core/releases/tag/ai-models-v1`
+  - URL directa verificada (`HTTP 200 OK`): `https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`
+  - SHA-256 verificado: `e79a6c3fc0fd109f3b2697e7ae0905fcfded68640656d0433ca6276dc8d1b734`
 - **Regla estricta Wi-Fi:** verifica `NetworkCapabilities.TRANSPORT_WIFI` + `NET_CAPABILITY_INTERNET` antes de iniciar y cada `256 KB` durante la transferencia; si se pierde Wi-Fi, cancela y elimina el temporal `.tmp`.
-- **Escritura atómica y SHA-256:** descarga a `gemma3_1b.litertlm.tmp`, ejecuta `output.fd.sync()`, valida checksum SHA-256 cuando está configurado y renombra atómicamente al destino final.
-- **Redirecciones HTTP:** `DEFAULT_HTTP_OPENER` sigue manualmente hasta **6 redirecciones** (`301`, `302`, `303`, `307`, `308`), soportando saltos HTTP ↔ HTTPS y encabezados `Location` relativos.
+- **Escritura atómica, reintentos y SHA-256:** descarga a `gemma3_1b.litertlm.tmp`, ejecuta `output.fd.sync()`, valida checksum SHA-256 (`DEFAULT_GEMMA3_1B_SHA256`) y renombra atómicamente al destino final. Incluye hasta **2 reintentos automáticos** (`1.2 s`) ante fallos transitorios de red en Wi-Fi (sin reintentar `401`/`403`/`404` ni errores de SHA-256).
+- **Redirecciones HTTP y mensajes claros:** `DEFAULT_HTTP_OPENER` sigue manualmente hasta **6 redirecciones** (`301`, `302`, `303`, `307`, `308`), soportando saltos HTTP ↔ HTTPS y encabezados `Location` relativos. `formatDownloadErrorMessage(...)` traduce códigos `401`/`403`/`404` a mensajes claros en español e inglés.
+- **UI en `Cuenta` (`AiModelSettingsSection.kt` + `ProScreen.kt`):** tipografía unificada en **tipo oración** (`Opcional · 100 % local`, `GPU · recomendado` / `NPU · recomendado` / `CPU · disponible`, `Plan gratis`, `Analítica de día y semana`, `Analítica histórica de mes y año`), 2 minitarjetas simétricas (`RAM disponible` y `Espacio libre` con `formatReadableSize(...)`), botón principal dorado y ocultamiento automático de `Suscripción mensual` / `Suscripción anual` cuando ya tienes **`Pro activo`**.
 
-### Diagnóstico HTTP `401` / `404` y uso de Importación Local (`.litertlm`)
-La URL base en `OnDeviceModelSpec.DEFAULT_GEMMA3_1B_URL` apunta a:
-
-```text
-https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task
-```
-
-Este repositorio de Hugging Face es **gated** (requiere autenticación y aceptación previa de la licencia de Gemma), por lo que una descarga directa sin token responde **`HTTP 401 Unauthorized`** (o **`HTTP 404`** si una ruta/mirror cambia o no existe). `OnDeviceModelManager.formatDownloadErrorMessage(...)` traduce ambos códigos a mensajes claros en español e inglés recomendando la importación local.
-
-**Cómo importar el modelo localmente (ideal para pruebas y jurado de tesis):**
-1. Descarga previamente el archivo `.litertlm` (o `.task` compatible) en el almacenamiento del teléfono.
+### Respaldo offline: Importación Local (`.litertlm`)
+Si se desea probar sin conexión o con otro archivo compatible en almacenamiento local:
+1. Copia previamente el archivo `.litertlm` (o `.task` compatible) en el almacenamiento del teléfono.
 2. Abre **Gym Core → Cuenta → Asistente IA local**.
 3. Pulsa el botón secundario **`Importar archivo local (.litertlm)`**.
 4. Selecciona el archivo mediante el selector del sistema (`ActivityResultContracts.OpenDocument`).
@@ -182,7 +179,7 @@ Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** 
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
 
-- **Resultado actual verificado en disco:** **38 suites / 168 pruebas JVM** (`0` fallos, `0` errores).
+- **Resultado actual verificado en disco:** **38 suites / 169 pruebas JVM** (`0` fallos, `0` errores).
 - Suites principales del módulo de IA On-Device:
   - `LiteRtMexicanFoodEngineTest` (validación 100 % de `mexican_food_labels.json` contra `foods_nutrition_db.json`, `softmax`, dequantización y 3 bandas de confianza).
   - `FoodVisionRouterTest` (enrutamiento primario `LITERT_MEXICAN`, respaldo por baja confianza/indisponibilidad, concurrencia y cancelación).
