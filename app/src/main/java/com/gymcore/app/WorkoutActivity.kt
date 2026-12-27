@@ -472,10 +472,10 @@ class WorkoutActivity : AppCompatActivity() {
         override fun onToggleStopwatchPause() {
             UiHelper.vibrateClick(this@WorkoutActivity)
             val st = timerController.getStopwatchState()
-            if (st.running) {
-                timerController.pauseStopwatch()
-            } else {
-                timerController.resumeStopwatch()
+            when {
+                st.running -> timerController.pauseStopwatch()
+                st.paused -> timerController.resumeStopwatch()
+                else -> timerController.startStopwatch()
             }
             publishUiState()
         }

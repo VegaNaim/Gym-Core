@@ -259,13 +259,13 @@
     <string name="pro_subheadline">Tus rutinas, entrenamientos, temporizador, calculadora y comidas siguen siendo ilimitados y gratis.</string>
     <string name="pro_backups_btn">Copia de seguridad y reportes</string>
     <string name="pro_plan_free_title">Gratis</string>
-    <string name="pro_plan_free_bullets">• Rutinas y registro diario ilimitados\n• Analítica de Día y Semana\n• Respaldo inicial en la nube</string>
-    <string name="pro_plan_pro_bullets">• Todo lo incluido en Gratis\n• Analítica histórica de Mes y Año\n• Sincronización continua en la nube</string>
+    <string name="pro_plan_free_bullets">• Rutinas y registro diario ilimitados\n• Analítica de día y semana\n• Respaldo inicial en la nube</string>
+    <string name="pro_plan_pro_bullets">• Todo lo incluido en Gratis\n• Analítica histórica de mes y año\n• Sincronización continua en la nube</string>
     <string name="pro_subscribe_monthly">Suscripción mensual</string>
     <string name="pro_subscribe_yearly">Suscripción anual</string>
     <string name="pro_restore_purchases">Restaurar compras</string>
     <string name="pro_status_active">Gym Core Pro está activo en esta cuenta.</string>
-    <string name="pro_status_free">Plan Gratis</string>
+    <string name="pro_status_free">Plan gratis</string>
     <string name="pro_debug_preview">Vista previa: activar Pro (solo debug)</string>
     <string name="pro_backups_dialog_title">Copia de seguridad y reportes</string>
     <string name="pro_backups_section_title">Copia de seguridad y reportes</string>
@@ -992,5 +992,5 @@
     <string name="ai_model_delete_confirm_msg">¿Deseas eliminar el modelo de IA local para liberar espacio? Podrás volver a descargarlo por Wi-Fi cuando quieras.</string>
     <string name="ai_model_deleted_toast">Modelo local eliminado y espacio liberado.</string>
     <string name="nutrition_quick_text_ai_btn">Registrar por texto (IA)</string>
-    <string name="ai_benchmark_open_btn">Ejecutar benchmarks IA (Debug)</string>
+    <string name="ai_benchmark_open_btn">Ejecutar benchmarks IA (debug)</string>
 </resources>

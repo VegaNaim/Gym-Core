@@ -342,72 +342,76 @@ fun ProScreen(
                 color = colors.onSurface
             )
 
-            Spacer(modifier = Modifier.height(2.dp))
+            if (!state.isProUser) {
+                Spacer(modifier = Modifier.height(2.dp))
 
-            Button(
-                onClick = haptics.wrap(actions::onSubscribeMonthly),
-                enabled = state.monthlyEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = if (state.monthlyEnabled) null else BorderStroke(1.dp, accents.pro.copy(alpha = 0.65f)),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accents.pro,
-                    contentColor = Color(0xFF000000),
-                    disabledContainerColor = colors.surfaceVariant,
-                    disabledContentColor = accents.pro
-                )
-            ) {
-                Text(
-                    text = state.monthlyButtonText.ifBlank {
-                        stringResource(R.string.pro_subscribe_monthly)
-                    },
-                    style = GymCoreTextStyles.TabularMetric.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                Button(
+                    onClick = haptics.wrap(actions::onSubscribeMonthly),
+                    enabled = state.monthlyEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = if (state.monthlyEnabled) null else BorderStroke(1.dp, accents.pro.copy(alpha = 0.65f)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accents.pro,
+                        contentColor = Color(0xFF000000),
+                        disabledContainerColor = colors.surfaceVariant,
+                        disabledContentColor = accents.pro
+                    )
+                ) {
+                    Text(
+                        text = state.monthlyButtonText.ifBlank {
+                            stringResource(R.string.pro_subscribe_monthly)
+                        },
+                        style = GymCoreTextStyles.TabularMetric.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-            OutlinedButton(
-                onClick = haptics.wrap(actions::onSubscribeYearly),
-                enabled = state.yearlyEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (state.yearlyEnabled) colors.onSurface.copy(alpha = 0.75f)
-                    else colors.outlineVariant
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = colors.surfaceVariant,
-                    contentColor = colors.onSurface,
-                    disabledContainerColor = colors.surfaceVariant,
-                    disabledContentColor = colors.onSurfaceVariant
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
-            ) {
-                Text(
-                    text = state.yearlyButtonText.ifBlank {
-                        stringResource(R.string.pro_subscribe_yearly)
-                    },
-                    style = GymCoreTextStyles.TabularMetric.copy(
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
+                OutlinedButton(
+                    onClick = haptics.wrap(actions::onSubscribeYearly),
+                    enabled = state.yearlyEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.yearlyEnabled) colors.onSurface.copy(alpha = 0.75f)
+                        else colors.outlineVariant
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colors.surfaceVariant,
+                        contentColor = colors.onSurface,
+                        disabledContainerColor = colors.surfaceVariant,
+                        disabledContentColor = colors.onSurfaceVariant
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = state.yearlyButtonText.ifBlank {
+                            stringResource(R.string.pro_subscribe_yearly)
+                        },
+                        style = GymCoreTextStyles.TabularMetric.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             if (state.billingStatusText.isNotBlank()) {
                 Text(
                     text = state.billingStatusText,
                     modifier = Modifier.fillMaxWidth(),
-                    style = GymCoreTextStyles.CaptionMuted,
-                    color = colors.onSurfaceVariant,
+                    style = GymCoreTextStyles.CaptionMuted.copy(
+                        fontWeight = if (state.isProUser) FontWeight.SemiBold else FontWeight.Normal
+                    ),
+                    color = if (state.isProUser) accents.pro else colors.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }

@@ -45,9 +45,9 @@ data class DeviceAiCapability(
     }
 
     fun formatBackendBadge(english: Boolean): String = when (recommendedBackend) {
-        RecommendedBackend.NPU -> if (english) "NPU (Optimal)" else "NPU (Óptimo)"
-        RecommendedBackend.GPU -> if (english) "GPU (Recommended)" else "GPU (Recomendado)"
-        RecommendedBackend.CPU -> if (english) "CPU (Basic)" else "CPU (Básico)"
+        RecommendedBackend.NPU -> if (english) "NPU · recommended" else "NPU · recomendado"
+        RecommendedBackend.GPU -> if (english) "GPU · recommended" else "GPU · recomendado"
+        RecommendedBackend.CPU -> if (english) "CPU · available" else "CPU · disponible"
         RecommendedBackend.UNSUPPORTED -> if (english) "Not compatible" else "No compatible"
     }
 }

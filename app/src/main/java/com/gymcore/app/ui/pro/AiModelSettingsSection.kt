@@ -585,7 +585,7 @@ private val previewAiState = AiModelSectionUiState(
     totalRamLabel = "11.0 GB",
     availableRamLabel = "5.6 GB",
     freeStorageLabel = "148.6 GB",
-    backendBadgeLabel = "GPU (Recomendado)",
+    backendBadgeLabel = "GPU · recomendado",
     isSupported = true,
     downloadState = ModelDownloadState.NotDownloaded
 )

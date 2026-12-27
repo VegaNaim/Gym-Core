@@ -259,13 +259,13 @@
     <string name="pro_subheadline">Your routines, workouts, timer, plate calculator and meal logs stay unlimited and free.</string>
     <string name="pro_backups_btn">Backup copy &amp; reports</string>
     <string name="pro_plan_free_title">Free</string>
-    <string name="pro_plan_free_bullets">• Unlimited routines &amp; daily logging\n• Day &amp; Week analytics\n• Initial cloud backup</string>
-    <string name="pro_plan_pro_bullets">• Everything included in Free\n• Month &amp; Year historical analytics\n• Continuous cloud sync</string>
+    <string name="pro_plan_free_bullets">• Unlimited routines &amp; daily logging\n• Day &amp; week analytics\n• Initial cloud backup</string>
+    <string name="pro_plan_pro_bullets">• Everything included in Free\n• Month &amp; year historical analytics\n• Continuous cloud sync</string>
     <string name="pro_subscribe_monthly">Monthly subscription</string>
     <string name="pro_subscribe_yearly">Yearly subscription</string>
     <string name="pro_restore_purchases">Restore purchases</string>
     <string name="pro_status_active">Gym Core Pro is active on this account.</string>
-    <string name="pro_status_free">Free Plan</string>
+    <string name="pro_status_free">Free plan</string>
     <string name="pro_debug_preview">Preview: enable Pro (debug only)</string>
     <string name="pro_backups_dialog_title">Backup copy &amp; reports</string>
     <string name="pro_backups_section_title">Backup copy &amp; reports</string>
@@ -992,5 +992,5 @@
     <string name="ai_model_delete_confirm_msg">Delete the local AI model to free up storage? You can download it again over Wi-Fi anytime.</string>
     <string name="ai_model_deleted_toast">Local model deleted and storage freed.</string>
     <string name="nutrition_quick_text_ai_btn">Log by text (AI)</string>
-    <string name="ai_benchmark_open_btn">Run AI benchmarks (Debug)</string>
+    <string name="ai_benchmark_open_btn">Run AI benchmarks (debug)</string>
 </resources>
