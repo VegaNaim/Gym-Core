@@ -4,10 +4,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
+import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModelProvider
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.gymcore.app.MainViewModel
 import com.gymcore.app.R
 import com.gymcore.app.data.local.RoutineCategory
@@ -16,9 +15,9 @@ import com.gymcore.app.models.Routine
 import com.gymcore.app.models.RoutineExerciseConfig
 import com.gymcore.app.ui.WorkoutDialogsHelper
 import com.gymcore.app.ui.WorkoutTimerController
+import com.gymcore.app.ui.components.GymComposeModalSheetHelper
 import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.util.ExerciseMuscleResolver
-import com.gymcore.app.utils.GymBottomSheetHelper
 import com.gymcore.app.utils.UiHelper
 import com.gymcore.app.utils.UnitConverter
 import java.util.Locale
@@ -31,7 +30,7 @@ import kotlin.math.max
  * matching the exact aesthetic, opaque edge-to-edge layout,
  * ⋮ overflow menu, and top-only drag dismissal of [EditPastSessionBottomSheet].
  */
-class EditRoutineBottomSheet : BottomSheetDialogFragment() {
+class EditRoutineBottomSheet : DialogFragment() {
 
     private class ExerciseItemModel(
         val rowKey: String,
@@ -61,27 +60,21 @@ class EditRoutineBottomSheet : BottomSheetDialogFragment() {
     private var newExerciseDraft = ""
     private var newExerciseError: String? = null
 
-    override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
+    override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_ComposeModalSheetDialog
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        val composeView = EditRoutineComposeHost.createComposeView(
-            requireContext(),
-            uiStateLiveData,
-            buildActions()
-        )
-        return GymBottomSheetHelper.wrapComposeWithDragHandle(requireContext(), composeView)
-    }
+    ): View = EditRoutineComposeHost.createComposeView(
+        requireContext(),
+        uiStateLiveData,
+        buildActions()
+    )
 
     override fun onStart() {
         super.onStart()
-        GymBottomSheetHelper.configure(dialog, null)
-        // Prevent double IME shift between BottomSheetDialog window and Compose imePadding()
-        // which causes Android's text cursor teardrop handle to float above TextFields.
-        dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        GymComposeModalSheetHelper.configureWindow(dialog, requireContext())
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

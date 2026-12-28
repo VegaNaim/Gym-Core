@@ -33,6 +33,8 @@ class AuthActivity : AppCompatActivity() {
 
         emailInput = findViewById(R.id.etAuthEmail)
         passwordInput = findViewById(R.id.etAuthPassword)
+        UiHelper.applyModuleEditTextTint(emailInput, R.color.accent_pro, R.drawable.cursor_pro)
+        UiHelper.applyModuleEditTextTint(passwordInput, R.color.accent_pro, R.drawable.cursor_pro)
         signInButton = findViewById(R.id.btnSignIn)
         createAccountButton = findViewById(R.id.btnCreateAccount)
         statusMessage = findViewById(R.id.tvAuthStatus)

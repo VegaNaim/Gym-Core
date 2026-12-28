@@ -42,6 +42,7 @@ import com.gymcore.app.ui.nutrition.NutritionUiState
 import com.gymcore.app.ui.nutrition.TagFilterUi
 import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.util.NutritionCalculator
+import com.gymcore.app.utils.DialogInsetsHelper
 import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.UiHelper
 import java.io.File
@@ -523,6 +524,7 @@ class NutritionFragment : Fragment() {
             }
         }
         dialog.show()
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog)
     }
 
     private fun showRenameMealGroupDialog(group: MealGroupEntity) {
@@ -556,6 +558,7 @@ class NutritionFragment : Fragment() {
             }
         }
         dialog.show()
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog)
     }
 
     private fun confirmDeleteMealGroup(group: MealGroupEntity) {
@@ -840,6 +843,7 @@ class NutritionFragment : Fragment() {
             }
         }
         dialog.show()
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog)
     }
 
     private fun showGoalsDialog() {
@@ -890,6 +894,7 @@ class NutritionFragment : Fragment() {
             }
         }
         dialog.show()
+        DialogInsetsHelper.configureCenteredAlertDialog(dialog)
     }
 
     private fun styleNutritionPill(btn: MaterialButton, active: Boolean) {
@@ -930,9 +935,7 @@ class NutritionFragment : Fragment() {
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
             setHintTextColor(ContextCompat.getColor(context, R.color.text_muted))
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                textCursorDrawable = ContextCompat.getDrawable(context, R.drawable.cursor_nutrition)
-            }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_nutrition, R.drawable.cursor_nutrition)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT

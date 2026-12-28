@@ -375,7 +375,10 @@ class WorkoutFragment : Fragment() {
 
     private fun showEditNameDialog(title: String, currentName: String, onSave: (String) -> Unit) {
         val context = requireContext()
-        val input = EditText(context).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val input = EditText(themedCtx).apply {
             isSingleLine = true
             setText(currentName)
             setSelection(length())
@@ -384,6 +387,7 @@ class WorkoutFragment : Fragment() {
             setHintTextColor(ContextCompat.getColor(context, R.color.text_muted))
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
             setPadding(dp(14), dp(10), dp(14), dp(10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
         val container = LinearLayout(context).apply {
             setPadding(dp(24), dp(8), dp(24), dp(4))

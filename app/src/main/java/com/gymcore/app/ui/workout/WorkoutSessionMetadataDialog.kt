@@ -52,13 +52,19 @@ object WorkoutSessionMetadataDialog {
         }
         root.addView(lblName)
 
-        val etName = EditText(activity).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            activity, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val etName = EditText(themedCtx).apply {
             isSingleLine = true
             setText(currentName)
             setSelection(length())
             setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
             background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
+            com.gymcore.app.utils.UiHelper.applyModuleEditTextTint(
+                this, R.color.accent_workout, R.drawable.cursor_workout
+            )
         }
         root.addView(
             etName,

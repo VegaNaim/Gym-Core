@@ -356,7 +356,10 @@ object BodyMeasurementEditorDialog {
         root.addView(createSingleLabeledFieldRow(context, lblBodyFat, etBodyFat))
 
         // Notes
-        val etNotes = EditText(context).apply {
+        val themedNotesCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_AnalyticsInputs
+        )
+        val etNotes = EditText(themedNotesCtx).apply {
             hint = ""
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setText(existing?.notes ?: "")
@@ -365,6 +368,7 @@ object BodyMeasurementEditorDialog {
             textSize = 13.5f
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
             setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_analytics, R.drawable.cursor_analytics)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -546,7 +550,9 @@ object BodyMeasurementEditorDialog {
 
         val dialog = builder.create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val positiveBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            positiveBtn.setTextColor(ContextCompat.getColor(context, R.color.accent_analytics))
+            positiveBtn.setOnClickListener {
                 val weight = parseField(etWeight)
                 val neck = parseField(etNeck)
                 val waist = parseField(etWaist)
@@ -702,8 +708,11 @@ object BodyMeasurementEditorDialog {
             setPadding(dp(context, 2), 0, 0, dp(context, 4))
         }
 
-    private fun createDecimalInput(context: Context, initialValue: String): EditText =
-        EditText(context).apply {
+    private fun createDecimalInput(context: Context, initialValue: String): EditText {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_AnalyticsInputs
+        )
+        return EditText(themedCtx).apply {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(initialValue)
@@ -715,7 +724,9 @@ object BodyMeasurementEditorDialog {
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
             setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 42))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_analytics, R.drawable.cursor_analytics)
         }
+    }
 
     private fun createIntegerInput(context: Context, initialValue: String): EditText =
         createDecimalInput(context, initialValue).apply {

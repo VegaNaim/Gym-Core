@@ -99,7 +99,7 @@ class AiBenchmarkBottomSheet : BottomSheetDialogFragment() {
         val composeView = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.pro }) {
                     val state by uiState.collectAsState()
                     AiBenchmarkContent(
                         state = state,

@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.painterResource
@@ -77,10 +80,13 @@ import androidx.lifecycle.LiveData
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.gymcore.app.R
+import com.gymcore.app.ui.components.ClearFocusOnImeCloseAndUserDrag
+import com.gymcore.app.ui.components.GymComposeModalSheetScaffold
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.components.rememberHapticActions
+import com.gymcore.app.ui.components.rememberStableTextFieldValue
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -151,10 +157,12 @@ object EditRoutineComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.workout }) {
                     val state by stateLiveData.observeAsState(EditRoutineUiState())
                     val hapticActions = rememberHapticActions(actions)
-                    EditRoutineSheet(state = state, actions = hapticActions)
+                    GymComposeModalSheetScaffold(onDismissRequest = hapticActions::onCancel) {
+                        EditRoutineSheet(state = state, actions = hapticActions)
+                    }
                 }
             }
         }
@@ -172,8 +180,11 @@ fun EditRoutineSheet(
     val haptics = rememberGymHaptics()
     val toggleUnitCd = stringResource(R.string.cd_toggle_weight_unit)
     val listState = rememberLazyListState()
-    val nestedScrollInterop = rememberNestedScrollInteropConnection()
+    val focusManager = LocalFocusManager.current
+    val selectionColors = LocalTextSelectionColors.current
     var previousExerciseCount by remember { mutableIntStateOf(state.exercises.size) }
+
+    ClearFocusOnImeCloseAndUserDrag(interactionSource = listState.interactionSource)
 
     LaunchedEffect(state.exercises.size) {
         if (state.exercises.size > previousExerciseCount) {
@@ -193,9 +204,7 @@ fun EditRoutineSheet(
 
     Surface(
         color = sheetBg,
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Title bar + KG/LB toggle (native drag handle lives above in GymBottomSheetHelper)
@@ -250,13 +259,13 @@ fun EditRoutineSheet(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .nestedScroll(nestedScrollInterop),
+                    .weight(1f, fill = false),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Routine name
                 item(key = "routine_name") {
+                    var routineNameField by rememberStableTextFieldValue(state.routineName)
                     Column(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.bringIntoViewOnFocus()
@@ -267,8 +276,13 @@ fun EditRoutineSheet(
                             color = colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
-                            value = state.routineName,
-                            onValueChange = actions::onRoutineNameChange,
+                            value = routineNameField,
+                            onValueChange = { next ->
+                                routineNameField = next
+                                if (next.text != state.routineName) {
+                                    actions.onRoutineNameChange(next.text)
+                                }
+                            },
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.dialog_routine_name_hint),
@@ -288,6 +302,7 @@ fun EditRoutineSheet(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accents.workout,
                                 cursorColor = accents.workout,
+                                selectionColors = selectionColors,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -440,6 +455,7 @@ fun EditRoutineSheet(
 
                 // Add new exercise row
                 item(key = "add_exercise_input") {
+                    var newExField by rememberStableTextFieldValue(state.newExerciseDraft)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -448,8 +464,13 @@ fun EditRoutineSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
-                            value = state.newExerciseDraft,
-                            onValueChange = actions::onNewExerciseDraftChange,
+                            value = newExField,
+                            onValueChange = { next ->
+                                newExField = next
+                                if (next.text != state.newExerciseDraft) {
+                                    actions.onNewExerciseDraftChange(next.text)
+                                }
+                            },
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.hint_new_exercise),
@@ -470,6 +491,7 @@ fun EditRoutineSheet(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accents.workout,
                                 cursorColor = accents.workout,
+                                selectionColors = selectionColors,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -511,7 +533,10 @@ fun EditRoutineSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = haptics.wrap(actions::onCancel),
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        actions.onCancel()
+                    },
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, colorScheme.outlineVariant),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -531,7 +556,10 @@ fun EditRoutineSheet(
                 }
 
                 Button(
-                    onClick = haptics.wrap(actions::onSave),
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        actions.onSave()
+                    },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accents.workout,
@@ -625,9 +653,15 @@ private fun RoutineExerciseBlockCard(
                         contentAlignment = Alignment.CenterStart,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
+                        var exNameField by rememberStableTextFieldValue(exercise.name)
                         BasicTextField(
-                            value = exercise.name,
-                            onValueChange = onNameChange,
+                            value = exNameField,
+                            onValueChange = { next ->
+                                exNameField = next
+                                if (next.text != exercise.name) {
+                                    onNameChange(next.text)
+                                }
+                            },
                             textStyle = GymCoreTextStyles.CardTitle.copy(
                                 fontSize = 14.sp,
                                 color = colorScheme.onSurface
@@ -636,7 +670,7 @@ private fun RoutineExerciseBlockCard(
                             maxLines = 2,
                             modifier = Modifier.fillMaxWidth(),
                             decorationBox = { inner ->
-                                if (exercise.name.isEmpty()) {
+                                if (exNameField.text.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.hint_exercise_name),
                                         fontSize = 13.5.sp,
@@ -763,6 +797,7 @@ private fun RoutineCompactInputBox(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    var fieldValue by rememberStableTextFieldValue(value)
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = colorScheme.surface,
@@ -774,8 +809,13 @@ private fun RoutineCompactInputBox(
             modifier = Modifier.padding(horizontal = 4.dp)
         ) {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = fieldValue,
+                onValueChange = { next ->
+                    fieldValue = next
+                    if (next.text != value) {
+                        onValueChange(next.text)
+                    }
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 textStyle = GymCoreTextStyles.TabularMetric.copy(

@@ -173,6 +173,15 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         etLeftCalf = findViewById(R.id.etEditorLeftCalf)
         etRightCalf = findViewById(R.id.etEditorRightCalf)
 
+        listOf(
+            etHeightCm, etHeightFt, etHeightIn, etAge, etWeight, etBodyFat, etNotes,
+            etNeck, etChest, etWaist, etHip,
+            etLeftArm, etRightArm, etLeftForearm, etRightForearm,
+            etLeftThigh, etRightThigh, etLeftCalf, etRightCalf
+        ).forEach { et ->
+            UiHelper.applyModuleEditTextTint(et, R.color.accent_analytics, R.drawable.cursor_analytics)
+        }
+
         UiHelper.attachPressAnimation(
             btnBack, btnLengthUnit, btnDate, btnTime,
             btnStep1, btnStep2, btnStep3, btnMale, btnFemale, btnNextStep, btnSave

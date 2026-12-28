@@ -770,7 +770,7 @@
             android:textColor="@color/bg_dark"
             android:textSize="14sp"
             android:textStyle="bold"
-            app:backgroundTint="@color/pastel_blue"
+            app:backgroundTint="@color/accent_analytics"
             app:cornerRadius="12dp" />
     </LinearLayout>
 

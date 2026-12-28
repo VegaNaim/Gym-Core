@@ -25,13 +25,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -81,15 +82,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LiveData
 import com.airbnb.lottie.LottieAnimationView
 import com.gymcore.app.R
+import com.gymcore.app.ui.components.ClearFocusOnImeCloseAndUserDrag
 import com.gymcore.app.ui.components.GymDigitalArrowButton
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.components.rememberHapticActions
+import com.gymcore.app.ui.components.rememberStableTextFieldValue
 import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 
 @Immutable
 data class RestTimerUiState(
@@ -192,7 +196,7 @@ object ActiveWorkoutComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.workout }) {
                     val state by stateLiveData.observeAsState(ActiveWorkoutUiState())
                     val hapticActions = rememberHapticActions(actions)
                     ActiveWorkoutScreen(state = state, actions = hapticActions)
@@ -214,6 +218,8 @@ fun ActiveWorkoutScreen(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    ClearFocusOnImeCloseAndUserDrag(interactionSource = listState.interactionSource)
 
     // Visibilidad de cabecera grande y tarjeta del temporizador superior
     val rawHeaderVisible by remember(listState) {
@@ -242,8 +248,7 @@ fun ActiveWorkoutScreen(
             .fillMaxSize()
             .background(colorScheme.background)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Barra superior fija (expandida vs compacta sin saltos de IME)
@@ -1428,9 +1433,15 @@ private fun ActiveSetRowItem(
 
             // Notas compactas de la serie
             Spacer(modifier = Modifier.height(3.dp))
+            var noteField by rememberStableTextFieldValue(row.notes)
             BasicTextField(
-                value = row.notes,
-                onValueChange = onNoteChange,
+                value = noteField,
+                onValueChange = { next ->
+                    noteField = next
+                    if (next.text != row.notes) {
+                        onNoteChange(next.text)
+                    }
+                },
                 singleLine = true,
                 textStyle = GymCoreTextStyles.CaptionMuted.copy(
                     fontSize = 11.5.sp,
@@ -1441,7 +1452,7 @@ private fun ActiveSetRowItem(
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 decorationBox = { inner ->
-                    if (row.notes.isEmpty()) {
+                    if (noteField.text.isEmpty()) {
                         Text(
                             text = stringResource(R.string.hint_set_notes),
                             fontSize = 11.sp,
@@ -1464,6 +1475,7 @@ private fun ActiveSetNumericField(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    var fieldValue by rememberStableTextFieldValue(value)
 
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -1476,8 +1488,13 @@ private fun ActiveSetNumericField(
             modifier = Modifier.padding(horizontal = 4.dp)
         ) {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = fieldValue,
+                onValueChange = { next ->
+                    fieldValue = next
+                    if (next.text != value) {
+                        onValueChange(next.text)
+                    }
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 textStyle = GymCoreTextStyles.TabularMetric.copy(
@@ -1493,7 +1510,7 @@ private fun ActiveSetNumericField(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (value.isEmpty()) {
+                        if (fieldValue.text.isEmpty()) {
                             Text(
                                 text = "0",
                                 fontSize = 13.sp,

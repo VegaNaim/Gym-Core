@@ -300,13 +300,17 @@ class WeeklyMealPlanBottomSheet : BottomSheetDialogFragment() {
             UiHelper.showToast(context, getString(R.string.weekly_plan_no_meals_to_save))
             return
         }
-        val input = EditText(context).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_NutritionInputs
+        )
+        val input = EditText(themedCtx).apply {
             setHint(R.string.weekly_plan_template_name_hint)
             isSingleLine = true
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
             setHintTextColor(ContextCompat.getColor(context, R.color.text_muted))
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_nutrition, R.drawable.cursor_nutrition)
         }
 
         val container = LinearLayout(context).apply {

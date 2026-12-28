@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +45,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,10 +72,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LiveData
 import com.gymcore.app.R
+import com.gymcore.app.ui.components.ClearFocusOnImeCloseAndUserDrag
+import com.gymcore.app.ui.components.GymComposeModalSheetScaffold
 import com.gymcore.app.ui.components.GymOverflowMenu
 import com.gymcore.app.ui.components.GymOverflowMenuItem
 import com.gymcore.app.ui.components.rememberGymHaptics
 import com.gymcore.app.ui.components.rememberHapticActions
+import com.gymcore.app.ui.components.rememberStableTextFieldValue
 import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
@@ -162,10 +168,16 @@ object EditPastSessionComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
-                    val state by stateLiveData.observeAsState(EditPastSessionUiState())
+                val state by stateLiveData.observeAsState(EditPastSessionUiState())
+                GymCoreTheme(
+                    accentSelector = { accents ->
+                        if (state.useAnalyticsAccent) accents.analytics else accents.workout
+                    }
+                ) {
                     val hapticActions = rememberHapticActions(actions)
-                    EditPastSessionSheet(state = state, actions = hapticActions)
+                    GymComposeModalSheetScaffold(onDismissRequest = hapticActions::onCancel) {
+                        EditPastSessionSheet(state = state, actions = hapticActions)
+                    }
                 }
             }
         }
@@ -184,14 +196,10 @@ fun EditPastSessionSheet(
     val onSectionAccent = if (state.useAnalyticsAccent) colorScheme.onTertiary else colorScheme.onSecondary
     val toggleUnitCd = stringResource(R.string.cd_toggle_weight_unit)
     val listState = rememberLazyListState()
-    val nestedScrollInterop = rememberNestedScrollInteropConnection()
     val focusManager = LocalFocusManager.current
+    val selectionColors = LocalTextSelectionColors.current
 
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
-            focusManager.clearFocus(force = true)
-        }
-    }
+    ClearFocusOnImeCloseAndUserDrag(interactionSource = listState.interactionSource)
 
     val isDarkSheet = colorScheme.background.luminance() < 0.5f
     val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
@@ -199,10 +207,7 @@ fun EditPastSessionSheet(
     SectionTextSelectionScope(sectionAccent) {
     Surface(
         color = sheetBg,
-        modifier = modifier
-            .fillMaxWidth()
-            .nestedScroll(nestedScrollInterop)
-            .navigationBarsPadding()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Barra de título fija + unidad KG/LB (la píldora nativa vive arriba en GymBottomSheetHelper)
@@ -266,8 +271,7 @@ fun EditPastSessionSheet(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .nestedScroll(nestedScrollInterop),
+                    .weight(1f, fill = false),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -284,6 +288,7 @@ fun EditPastSessionSheet(
 
                 // Nombre de la sesión
                 item(key = "session_name") {
+                    var sessionNameField by rememberStableTextFieldValue(state.sessionName)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = stringResource(R.string.common_name),
@@ -291,8 +296,13 @@ fun EditPastSessionSheet(
                             color = colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
-                            value = state.sessionName,
-                            onValueChange = actions::onSessionNameChange,
+                            value = sessionNameField,
+                            onValueChange = { next ->
+                                sessionNameField = next
+                                if (next.text != state.sessionName) {
+                                    actions.onSessionNameChange(next.text)
+                                }
+                            },
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.workout_default_session),
@@ -312,6 +322,7 @@ fun EditPastSessionSheet(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = sectionAccent,
                                 cursorColor = sectionAccent,
+                                selectionColors = selectionColors,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -559,6 +570,7 @@ fun EditPastSessionSheet(
 
                 // Notas de la sesión
                 item(key = "session_notes") {
+                    var sessionNotesField by rememberStableTextFieldValue(state.sessionNotes)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = stringResource(R.string.past_session_notes_label),
@@ -566,8 +578,13 @@ fun EditPastSessionSheet(
                             color = colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
-                            value = state.sessionNotes,
-                            onValueChange = actions::onSessionNotesChange,
+                            value = sessionNotesField,
+                            onValueChange = { next ->
+                                sessionNotesField = next
+                                if (next.text != state.sessionNotes) {
+                                    actions.onSessionNotesChange(next.text)
+                                }
+                            },
                             placeholder = {
                                 Text(
                                     text = stringResource(R.string.past_session_notes_hint),
@@ -584,6 +601,7 @@ fun EditPastSessionSheet(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = sectionAccent,
                                 cursorColor = sectionAccent,
+                                selectionColors = selectionColors,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -606,7 +624,10 @@ fun EditPastSessionSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = actions::onCancel,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        actions.onCancel()
+                    },
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, colorScheme.outlineVariant),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -626,7 +647,10 @@ fun EditPastSessionSheet(
                 }
 
                 Button(
-                    onClick = actions::onSave,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        actions.onSave()
+                    },
                     enabled = !state.isSaving,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -724,9 +748,15 @@ private fun EditableExerciseCard(
                         contentAlignment = Alignment.CenterStart,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
+                        var exNameField by rememberStableTextFieldValue(block.exerciseName)
                         BasicTextField(
-                            value = block.exerciseName,
-                            onValueChange = onRename,
+                            value = exNameField,
+                            onValueChange = { next ->
+                                exNameField = next
+                                if (next.text != block.exerciseName) {
+                                    onRename(next.text)
+                                }
+                            },
                             textStyle = GymCoreTextStyles.CardTitle.copy(
                                 fontSize = 14.sp,
                                 color = colorScheme.onSurface
@@ -735,7 +765,7 @@ private fun EditableExerciseCard(
                             maxLines = 2,
                             modifier = Modifier.fillMaxWidth(),
                             decorationBox = { inner ->
-                                if (block.exerciseName.isEmpty()) {
+                                if (exNameField.text.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.hint_exercise_name),
                                         fontSize = 13.5.sp,
@@ -945,9 +975,15 @@ private fun EditableSetRowItem(
 
             // Notas compactas de la serie
             Spacer(modifier = Modifier.height(4.dp))
+            var noteField by rememberStableTextFieldValue(setRow.notes)
             BasicTextField(
-                value = setRow.notes,
-                onValueChange = onNoteChange,
+                value = noteField,
+                onValueChange = { next ->
+                    noteField = next
+                    if (next.text != setRow.notes) {
+                        onNoteChange(next.text)
+                    }
+                },
                 singleLine = true,
                 textStyle = GymCoreTextStyles.CaptionMuted.copy(
                     fontSize = 11.5.sp,
@@ -958,7 +994,7 @@ private fun EditableSetRowItem(
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 decorationBox = { inner ->
-                    if (setRow.notes.isEmpty()) {
+                    if (noteField.text.isEmpty()) {
                         Text(
                             text = stringResource(R.string.hint_set_notes),
                             fontSize = 11.5.sp,
@@ -982,6 +1018,7 @@ private fun CompactNumericCell(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    var fieldValue by rememberStableTextFieldValue(value)
 
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -994,8 +1031,13 @@ private fun CompactNumericCell(
             modifier = Modifier.padding(horizontal = 4.dp)
         ) {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = fieldValue,
+                onValueChange = { next ->
+                    fieldValue = next
+                    if (next.text != value) {
+                        onValueChange(next.text)
+                    }
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 textStyle = GymCoreTextStyles.TabularMetric.copy(
@@ -1011,7 +1053,7 @@ private fun CompactNumericCell(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (value.isEmpty()) {
+                        if (fieldValue.text.isEmpty()) {
                             Text(
                                 text = "0",
                                 fontSize = 13.5.sp,

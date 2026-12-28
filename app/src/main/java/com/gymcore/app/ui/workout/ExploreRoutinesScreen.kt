@@ -109,7 +109,7 @@ object ExploreRoutinesComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.workout }) {
                     val state by stateLiveData.observeAsState(ExploreRoutinesUiState())
                     val hapticActions = rememberHapticActions(actions)
                     ExploreRoutinesScreen(state = state, actions = hapticActions)

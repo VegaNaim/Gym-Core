@@ -127,7 +127,10 @@ object CustomExerciseMusclePickerDialog {
             createSectionHeader(context, context.getString(R.string.custom_exercise_notes_header))
         )
 
-        val etNotes = EditText(context).apply {
+        val themedNotesCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_AnalyticsInputs
+        )
+        val etNotes = EditText(themedNotesCtx).apply {
             setHint(R.string.custom_exercise_notes_hint)
             setText(stored?.notes ?: "")
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
@@ -147,6 +150,7 @@ object CustomExerciseMusclePickerDialog {
             ).apply {
                 setMargins(0, 0, 0, dp(context, 14))
             }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_analytics, R.drawable.cursor_analytics)
         }
         root.addView(etNotes)
 

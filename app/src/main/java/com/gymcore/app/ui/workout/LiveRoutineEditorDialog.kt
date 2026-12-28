@@ -64,7 +64,10 @@ object LiveRoutineEditorDialog {
         }
         root.addView(lblName)
 
-        val etSessionName = EditText(activity).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            activity, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val etSessionName = EditText(themedCtx).apply {
             isSingleLine = true
             setText(currentSessionName)
             setSelection(length())
@@ -73,6 +76,7 @@ object LiveRoutineEditorDialog {
             setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted))
             background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
         root.addView(
             etSessionName,
@@ -125,7 +129,7 @@ object LiveRoutineEditorDialog {
                 }
             }
 
-            val etExercise = EditText(activity).apply {
+            val etExercise = EditText(themedCtx).apply {
                 isSingleLine = false
                 setHorizontallyScrolling(false)
                 maxLines = 2
@@ -142,6 +146,7 @@ object LiveRoutineEditorDialog {
                 ).apply {
                     setMargins(0, 0, dp(activity, 6), 0)
                 }
+                UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
             }
 
             val editableRow = EditableRow(blockId, restSeconds, completedCount, row, etExercise)
@@ -242,7 +247,7 @@ object LiveRoutineEditorDialog {
             }
         }
 
-        val etNewExercise = EditText(activity).apply {
+        val etNewExercise = EditText(themedCtx).apply {
             isSingleLine = true
             setHint(R.string.hint_new_exercise)
             setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
@@ -253,6 +258,7 @@ object LiveRoutineEditorDialog {
             layoutParams = LinearLayout.LayoutParams(0, dp(activity, 40), 1f).apply {
                 setMargins(0, 0, dp(activity, 6), 0)
             }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
 
         val btnAddEx = MaterialButton(activity).apply {

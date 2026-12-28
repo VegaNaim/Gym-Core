@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,6 +74,8 @@ import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.gymcore.app.nutrition.FoodCatalogItem
 import com.gymcore.app.nutrition.FoodCategory
 import com.gymcore.app.nutrition.FoodColorProfile
+import com.gymcore.app.ui.components.ClearFocusOnImeCloseAndUserDrag
+import com.gymcore.app.ui.components.GymComposeModalSheetScaffold
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -103,18 +106,16 @@ object FoodScanComposeHost {
         context: Context,
         stateFlow: StateFlow<FoodScanUiState>,
         actions: FoodScanActions,
-        onScrollTopChanged: (Boolean) -> Unit = {}
+        onDismissRequest: () -> Unit = {}
     ): ComposeView = ComposeView(context).apply {
-        isNestedScrollingEnabled = true
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
-            GymCoreTheme {
-                SectionTextSelectionScope(LocalGymCoreAccents.current.nutrition) {
-                    val state by stateFlow.collectAsState()
+            GymCoreTheme(accentSelector = { it.nutrition }) {
+                val state by stateFlow.collectAsState()
+                GymComposeModalSheetScaffold(onDismissRequest = onDismissRequest) {
                     FoodScanSheet(
                         state = state,
-                        actions = actions,
-                        onScrollTopChanged = onScrollTopChanged
+                        actions = actions
                     )
                 }
             }
@@ -132,33 +133,12 @@ fun FoodScanSheet(
 ) {
     val accents = LocalGymCoreAccents.current
     val cs = MaterialTheme.colorScheme
+    val selectionColors = LocalTextSelectionColors.current
     val english = state.english
     val searchFocusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
-    val nestedScrollInterop = rememberNestedScrollInteropConnection()
-    val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    var wasImeVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(imeBottomPx) {
-        val visible = imeBottomPx > 0
-        if (wasImeVisible && !visible) {
-            focusManager.clearFocus(force = true)
-        }
-        wasImeVisible = visible
-    }
-
-    LaunchedEffect(scrollState.isScrollInProgress) {
-        if (scrollState.isScrollInProgress) {
-            focusManager.clearFocus(force = true)
-        }
-    }
-
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.value == 0 }
-            .collect { atTop -> onScrollTopChanged(atTop) }
-    }
+    ClearFocusOnImeCloseAndUserDrag(interactionSource = scrollState.interactionSource)
 
     LaunchedEffect(state.phase) {
         if (state.phase == FoodScanPhase.UNCERTAIN) {
@@ -173,8 +153,6 @@ fun FoodScanSheet(
         modifier = modifier
             .fillMaxWidth()
             .background(cs.surface)
-            .navigationBarsPadding()
-            .nestedScroll(nestedScrollInterop)
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(top = 4.dp, bottom = 20.dp),
@@ -370,6 +348,7 @@ fun FoodScanSheet(
                         focusedBorderColor = accents.nutrition,
                         unfocusedBorderColor = accents.borderSubtle,
                         cursorColor = accents.nutrition,
+                        selectionColors = selectionColors,
                         focusedContainerColor = cs.surfaceVariant.copy(alpha = 0.45f),
                         unfocusedContainerColor = cs.surfaceVariant.copy(alpha = 0.35f)
                     )
@@ -587,6 +566,7 @@ private fun PortionSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val selectionColors = LocalTextSelectionColors.current
     val maxSlider = max(600, selectedFood.servingGrams * 3).coerceAtMost(1500)
     val sliderVal = grams.coerceIn(10, maxSlider).toFloat()
 
@@ -680,7 +660,8 @@ private fun PortionSection(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = accents.nutrition,
                     unfocusedBorderColor = accents.borderSubtle,
-                    cursorColor = accents.nutrition
+                    cursorColor = accents.nutrition,
+                    selectionColors = selectionColors
                 )
             )
         }

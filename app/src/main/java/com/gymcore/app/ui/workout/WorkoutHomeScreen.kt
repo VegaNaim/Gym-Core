@@ -137,7 +137,7 @@ object WorkoutHomeComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.workout }) {
                     val state by stateLiveData.observeAsState(WorkoutHomeUiState())
                     val hapticActions = rememberHapticActions(actions)
                     WorkoutHomeScreen(state = state, actions = hapticActions)

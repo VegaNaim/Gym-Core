@@ -1,9 +1,12 @@
 package com.gymcore.app.ui.pro
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,11 +44,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,7 +80,7 @@ object PrivacyPolicyComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.pro }) {
                     PrivacyPolicySheet(actions = actions)
                 }
             }
@@ -90,6 +95,9 @@ fun PrivacyPolicySheet(
 ) {
     val colors = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val context = LocalContext.current
+    val supportEmail = stringResource(R.string.support_email_address)
+    val supportSubject = stringResource(R.string.support_email_subject)
     val haptics = rememberGymHaptics()
     val listState = rememberLazyListState()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
@@ -204,6 +212,31 @@ fun PrivacyPolicySheet(
                                 ),
                                 color = colors.onSurfaceVariant
                             )
+                            if (sec.titleRes == R.string.privacy_sec6_title) {
+                                Text(
+                                    text = supportEmail,
+                                    style = GymCoreTextStyles.BodyCompact.copy(
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = TextDecoration.Underline
+                                    ),
+                                    color = accents.pro,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            val mailUri = Uri.parse(
+                                                "mailto:$supportEmail?subject=${Uri.encode(supportSubject)}"
+                                            )
+                                            val intent = Intent(Intent.ACTION_SENDTO, mailUri)
+                                            try {
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                                com.gymcore.app.utils.UiHelper.showToast(context, supportEmail)
+                                            }
+                                        }
+                                        .padding(vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }

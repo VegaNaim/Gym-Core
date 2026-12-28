@@ -66,6 +66,9 @@ import com.gymcore.app.nutrition.FoodCatalogItem
 import com.gymcore.app.nutrition.FoodCategory
 import com.gymcore.app.nutrition.FoodColorProfile
 import com.gymcore.app.nutrition.GemmaTextMealParser
+import com.gymcore.app.ui.components.ClearFocusOnImeCloseAndUserDrag
+import com.gymcore.app.ui.components.GymComposeModalSheetScaffold
+import com.gymcore.app.ui.components.rememberStableTextFieldValue
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
@@ -132,18 +135,16 @@ object QuickTextMealComposeHost {
         context: Context,
         stateFlow: StateFlow<QuickTextMealUiState>,
         actions: QuickTextMealActions,
-        onScrollTopChanged: (Boolean) -> Unit = {}
+        onDismissRequest: () -> Unit = {}
     ): ComposeView = ComposeView(context).apply {
-        isNestedScrollingEnabled = true
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
-            GymCoreTheme {
-                SectionTextSelectionScope(LocalGymCoreAccents.current.nutrition) {
-                    val state by stateFlow.collectAsState()
+            GymCoreTheme(accentSelector = { it.nutrition }) {
+                val state by stateFlow.collectAsState()
+                GymComposeModalSheetScaffold(onDismissRequest = onDismissRequest) {
                     QuickTextMealSheet(
                         state = state,
-                        actions = actions,
-                        onScrollTopChanged = onScrollTopChanged
+                        actions = actions
                     )
                 }
             }
@@ -166,50 +167,11 @@ fun QuickTextMealSheet(
     val english = state.english
 
     val scrollState = rememberScrollState()
-    val nestedScrollInterop = rememberNestedScrollInteropConnection()
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    var wasImeVisible by remember { mutableStateOf(false) }
 
-    // Clear focus when IME closes so the green CursorHandle disappears cleanly
-    LaunchedEffect(imeBottomPx) {
-        val visible = imeBottomPx > 0
-        if (wasImeVisible && !visible) {
-            focusManager.clearFocus(force = true)
-        }
-        wasImeVisible = visible
-    }
-
-    // Clear focus immediately when the user starts scrolling so CursorHandle never floats over content
-    LaunchedEffect(scrollState.isScrollInProgress) {
-        if (scrollState.isScrollInProgress) {
-            focusManager.clearFocus(force = true)
-        }
-    }
+    ClearFocusOnImeCloseAndUserDrag(interactionSource = scrollState.interactionSource)
 
     // Keep TextFieldValue local so cursor position & selection never jump or reset on recomposition
-    var inputFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = state.inputText,
-                selection = TextRange(state.inputText.length)
-            )
-        )
-    }
-    LaunchedEffect(state.inputText) {
-        if (state.inputText != inputFieldValue.text) {
-            val clampedOffset = inputFieldValue.selection.end.coerceIn(0, state.inputText.length)
-            inputFieldValue = TextFieldValue(
-                text = state.inputText,
-                selection = TextRange(clampedOffset)
-            )
-        }
-    }
-
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.value == 0 }
-            .collect { atTop -> onScrollTopChanged(atTop) }
-    }
+    var inputFieldValue by rememberStableTextFieldValue(state.inputText)
 
     // Smoothly dismiss IME when AI results appear so macros and Confirm & save are unobstructed
     LaunchedEffect(state.items.size, state.isAnalyzing) {
@@ -223,8 +185,6 @@ fun QuickTextMealSheet(
         modifier = modifier
             .fillMaxWidth()
             .background(cs.surface)
-            .navigationBarsPadding()
-            .nestedScroll(nestedScrollInterop)
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(top = 4.dp, bottom = 20.dp),
@@ -541,6 +501,7 @@ private fun ResolvedTextMealCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val selectionColors = LocalTextSelectionColors.current
     val matched = item.catalogItem
 
     Surface(
@@ -603,6 +564,7 @@ private fun ResolvedTextMealCard(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accents.nutrition,
                             cursorColor = accents.nutrition,
+                            selectionColors = selectionColors,
                             unfocusedBorderColor = accents.borderSubtle
                         )
                     )
@@ -668,6 +630,7 @@ private fun ResolvedTextMealCard(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accents.nutrition,
                         cursorColor = accents.nutrition,
+                        selectionColors = selectionColors,
                         unfocusedBorderColor = accents.borderSubtle
                     )
                 )

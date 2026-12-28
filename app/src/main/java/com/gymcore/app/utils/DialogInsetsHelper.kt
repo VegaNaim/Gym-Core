@@ -40,10 +40,21 @@ object DialogInsetsHelper {
             @Suppress("DEPRECATION")
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             window.setDimAmount(0.72f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val attrs = window.attributes
+                attrs.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = attrs
+            }
         }
 
         val sheet = bottomSheetDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?: return
+        // Reset any residual translation and prevent Material's container from double-applying fitsSystemWindows
+        sheet.translationY = 0f
+        bottomSheetDialog.findViewById<View>(com.google.android.material.R.id.container)?.let { container ->
+            container.fitsSystemWindows = false
+        }
         val sheetLp = sheet.layoutParams
         if (sheetLp != null && sheetLp.width != ViewGroup.LayoutParams.MATCH_PARENT) {
             sheetLp.width = ViewGroup.LayoutParams.MATCH_PARENT

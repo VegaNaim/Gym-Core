@@ -86,7 +86,8 @@ data class PastSessionDetailUiState(
     val dateTimeText: String = "",
     val durationText: String = "",
     val totalVolumeText: String = "",
-    val exercises: List<PastSessionDetailExerciseUi> = emptyList()
+    val exercises: List<PastSessionDetailExerciseUi> = emptyList(),
+    val useAnalyticsAccent: Boolean = false
 )
 
 /**
@@ -108,8 +109,12 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
         val composeView = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
-                    val state by uiStateLiveData.observeAsState(PastSessionDetailUiState())
+                val state by uiStateLiveData.observeAsState(PastSessionDetailUiState())
+                GymCoreTheme(
+                    accentSelector = { accents ->
+                        if (state.useAnalyticsAccent) accents.analytics else accents.workout
+                    }
+                ) {
                     PastSessionDetailSheetContent(
                         state = state,
                         onClose = { dismiss() },
@@ -183,6 +188,7 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
             val title = session.sessionName?.takeIf { it.isNotBlank() }
                 ?: getString(R.string.workout_default_session)
 
+            val fromAnalytics = parentFragment is com.gymcore.app.ui.AnalyticsFragment
             uiStateLiveData.postValue(
                 PastSessionDetailUiState(
                     title = title,
@@ -195,7 +201,8 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
                         UnitConverter.fromStorageKg(sessionVolumeKg, unit),
                         unitSuffix
                     ),
-                    exercises = exerciseUis
+                    exercises = exerciseUis,
+                    useAnalyticsAccent = fromAnalytics
                 )
             )
         }
@@ -240,6 +247,8 @@ private fun PastSessionDetailSheetContent(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val sectionAccent = if (state.useAnalyticsAccent) accents.analytics else accents.workout
+    val onSectionAccent = if (state.useAnalyticsAccent) colorScheme.onTertiary else colorScheme.onSecondary
     val haptics = rememberGymHaptics()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
     val isDark = colorScheme.background.luminance() < 0.5f
@@ -272,13 +281,13 @@ private fun PastSessionDetailSheetContent(
                     if (state.categoryLabel.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = accents.workout.copy(alpha = 0.16f)
+                            color = sectionAccent.copy(alpha = 0.16f)
                         ) {
                             Text(
                                 text = state.categoryLabel,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = accents.workout,
+                                color = sectionAccent,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
@@ -327,7 +336,7 @@ private fun PastSessionDetailSheetContent(
                                 Text(
                                     text = ex.name,
                                     style = GymCoreTextStyles.CardTitle.copy(fontSize = 14.5.sp),
-                                    color = accents.workout,
+                                    color = sectionAccent,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
@@ -427,10 +436,10 @@ private fun PastSessionDetailSheetContent(
                 OutlinedButton(
                     onClick = haptics.wrap(onShare),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, accents.workout),
+                    border = BorderStroke(1.dp, sectionAccent),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = colorScheme.surfaceVariant,
-                        contentColor = accents.workout
+                        contentColor = sectionAccent
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
@@ -450,8 +459,8 @@ private fun PastSessionDetailSheetContent(
                     onClick = haptics.wrap(onEdit),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = accents.workout,
-                        contentColor = colorScheme.onSecondary
+                        containerColor = sectionAccent,
+                        contentColor = onSectionAccent
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier

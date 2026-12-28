@@ -89,6 +89,19 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
+    </style>
+
+    <style name="ThemeOverlay.GymCore.ComposeModalSheetDialog" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.72</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
     </style>
 
     <style name="Widget.GymCore.BottomSheet" parent="Widget.MaterialComponents.BottomSheet">
@@ -100,6 +113,13 @@
         <item name="windowSplashScreenBackground">@color/bg_dark</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_gym_core_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.GymCore</item>
+    </style>
+
+    <style name="ThemeOverlay.GymCore.WorkoutInputs" parent="">
+        <item name="colorControlActivated">@color/accent_workout</item>
+        <item name="colorAccent">@color/accent_workout</item>
+        <item name="android:colorAccent">@color/accent_workout</item>
+        <item name="android:textCursorDrawable">@drawable/cursor_workout</item>
     </style>
 
     <style name="ThemeOverlay.GymCore.AnalyticsInputs" parent="">

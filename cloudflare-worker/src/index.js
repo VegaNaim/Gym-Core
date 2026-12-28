@@ -864,7 +864,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const supportEmail = (env && env.SUPPORT_EMAIL) ? String(env.SUPPORT_EMAIL).trim() : "veganaim17@gmail.com";
+    const supportEmail = (env && env.SUPPORT_EMAIL && String(env.SUPPORT_EMAIL).trim())
+      ? String(env.SUPPORT_EMAIL).trim()
+      : "veganaim17@gmail.com";
 
     if (path === "/api/verify-subscription" && request.method === "POST") {
       return handleVerifySubscription(request, env);
@@ -887,7 +889,7 @@ export default {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "public, max-age=3600"
+          "Cache-Control": "no-store, no-cache, must-revalidate"
         }
       });
     }
@@ -898,7 +900,7 @@ export default {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "public, max-age=3600"
+          "Cache-Control": "no-store, no-cache, must-revalidate"
         }
       });
     }

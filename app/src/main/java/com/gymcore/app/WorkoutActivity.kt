@@ -863,7 +863,10 @@ class WorkoutActivity : AppCompatActivity() {
     }
 
     private fun showRenameExerciseDialog(block: ExerciseBlockModel) {
-        val input = EditText(this).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            this, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val input = EditText(themedCtx).apply {
             isSingleLine = true
             setText(block.exerciseName)
             setSelection(length())
@@ -872,6 +875,7 @@ class WorkoutActivity : AppCompatActivity() {
             setHintTextColor(ContextCompat.getColor(this@WorkoutActivity, R.color.text_muted))
             background = ContextCompat.getDrawable(this@WorkoutActivity, R.drawable.bg_input_rounded)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
 
         val container = LinearLayout(this).apply {

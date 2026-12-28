@@ -99,7 +99,7 @@ class RoutineDetailBottomSheet : BottomSheetDialogFragment() {
         val composeView = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.workout }) {
                     val state by uiStateLiveData.observeAsState(RoutineDetailUiState())
                     RoutineDetailSheetContent(
                         state = state,

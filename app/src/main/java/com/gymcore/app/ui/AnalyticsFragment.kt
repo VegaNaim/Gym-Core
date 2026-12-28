@@ -1516,8 +1516,11 @@ class AnalyticsFragment : Fragment() {
         }
 
         val currentDisplayW = UnitConverter.fromStorageKg(setLog.weightKg, currentUnit)
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_AnalyticsInputs
+        )
 
-        val etWeight = EditText(context).apply {
+        val etWeight = EditText(themedCtx).apply {
             setText(String.format(Locale.US, "%.1f", currentDisplayW))
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             hint = getString(R.string.hint_weight_unit, currentUnit)
@@ -1525,9 +1528,10 @@ class AnalyticsFragment : Fragment() {
             setHintTextColor(ContextCompat.getColor(context, R.color.text_muted))
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_analytics, R.drawable.cursor_analytics)
         }
 
-        val etReps = EditText(context).apply {
+        val etReps = EditText(themedCtx).apply {
             setText(setLog.reps.toString())
             inputType = InputType.TYPE_CLASS_NUMBER
             setHint(R.string.hint_reps)
@@ -1538,12 +1542,13 @@ class AnalyticsFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, dp(10), 0, 0) }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_analytics, R.drawable.cursor_analytics)
         }
 
         box.addView(etWeight)
         box.addView(etReps)
 
-        AlertDialog.Builder(context)
+        val dialog = AlertDialog.Builder(context)
             .setTitle(getString(R.string.analytics_edit_set_title, exerciseName, setNumber))
             .setView(box)
             .setPositiveButton(R.string.common_save) { _, _ ->
@@ -1562,7 +1567,12 @@ class AnalyticsFragment : Fragment() {
                 UiHelper.showToast(context, getString(R.string.toast_set_deleted))
             }
             .setNegativeButton(R.string.common_close) { _, _ -> UiHelper.vibrateClick(context) }
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(
+            ContextCompat.getColor(context, R.color.accent_analytics)
+        )
+        com.gymcore.app.utils.DialogInsetsHelper.configureCenteredAlertDialog(dialog)
     }
 
     private fun shareVerticalStoryCard() {

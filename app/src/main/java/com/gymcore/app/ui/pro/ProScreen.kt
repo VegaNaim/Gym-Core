@@ -95,6 +95,7 @@ interface ProActions {
     fun onSelectThemeMode(modeKey: String)
     fun onChangeLanguage()
     fun onOpenPrivacyPolicy()
+    fun onContactSupport()
     fun onRequestDeleteAccount()
     fun onToggleDebugPro(enabled: Boolean)
     fun onOpenDebugNanoDiag()
@@ -115,14 +116,12 @@ object ProComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
-                    SectionTextSelectionScope(LocalGymCoreAccents.current.pro) {
-                        val state by stateLiveData.observeAsState(
-                            initial = stateLiveData.value ?: ProUiState()
-                        )
-                        val hapticActions = rememberHapticActions(actions)
-                        ProScreen(state = state, actions = hapticActions)
-                    }
+                GymCoreTheme(accentSelector = { it.pro }) {
+                    val state by stateLiveData.observeAsState(
+                        initial = stateLiveData.value ?: ProUiState()
+                    )
+                    val hapticActions = rememberHapticActions(actions)
+                    ProScreen(state = state, actions = hapticActions)
                 }
             }
         }
@@ -507,8 +506,16 @@ fun ProScreen(
                     iconTint = colors.onSurface,
                     trailingText = languageDisplayValue,
                     trailingColor = accents.pro,
-                    showDivider = false,
+                    showDivider = true,
                     onClick = actions::onChangeLanguage
+                )
+                AppleGroupedRow(
+                    title = stringResource(R.string.support_contact_label),
+                    subtitle = stringResource(R.string.support_email_address),
+                    trailingText = "›",
+                    trailingColor = accents.pro,
+                    showDivider = false,
+                    onClick = actions::onContactSupport
                 )
             }
         }
@@ -724,6 +731,7 @@ private val NoOpProActions = object : ProActions {
     override fun onSelectThemeMode(modeKey: String) {}
     override fun onChangeLanguage() {}
     override fun onOpenPrivacyPolicy() {}
+    override fun onContactSupport() {}
     override fun onRequestDeleteAccount() {}
     override fun onToggleDebugPro(enabled: Boolean) {}
     override fun onOpenDebugNanoDiag() {}

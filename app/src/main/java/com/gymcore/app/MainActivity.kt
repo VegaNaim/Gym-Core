@@ -181,7 +181,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val primaryTextColor = ContextCompat.getColor(this@MainActivity, R.color.text_primary)
-        val etLink = EditText(this).apply {
+        val (themeRes, accentRes, cursorRes) = when (viewPagerMain?.currentItem ?: 0) {
+            1 -> Triple(R.style.ThemeOverlay_GymCore_NutritionInputs, R.color.accent_nutrition, R.drawable.cursor_nutrition)
+            2 -> Triple(R.style.ThemeOverlay_GymCore_AnalyticsInputs, R.color.accent_analytics, R.drawable.cursor_analytics)
+            3 -> Triple(R.style.ThemeOverlay_GymCore_ProInputs, R.color.accent_pro, R.drawable.cursor_pro)
+            else -> Triple(R.style.ThemeOverlay_GymCore_WorkoutInputs, R.color.accent_workout, R.drawable.cursor_workout)
+        }
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(this, themeRes)
+        val etLink = EditText(themedCtx).apply {
             setHint(R.string.share_import_dialog_hint)
             minLines = 2
             maxLines = 4
@@ -189,6 +196,7 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_muted))
             background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_input_rounded)
             setPadding(inPad, inPad, inPad, inPad)
+            UiHelper.applyModuleEditTextTint(this, accentRes, cursorRes)
         }
 
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

@@ -107,6 +107,8 @@ private val DarkColorScheme = darkColorScheme(
 @Composable
 fun GymCoreTheme(
     darkTheme: Boolean? = null,
+    moduleAccent: Color? = null,
+    accentSelector: ((GymCoreSemanticAccents) -> Color)? = null,
     content: @Composable () -> Unit
 ) {
     val inPreview = LocalInspectionMode.current
@@ -132,22 +134,34 @@ fun GymCoreTheme(
 
     val colorScheme = if (resolvedDark) DarkColorScheme else LightColorScheme
     val accents = if (resolvedDark) DarkSemanticAccents else LightSemanticAccents
-    val defaultSelectionColors = TextSelectionColors(
-        handleColor = accents.workout,
-        backgroundColor = accents.workout.copy(alpha = 0.28f)
+    val resolvedAccent = moduleAccent ?: accentSelector?.invoke(accents) ?: accents.workout
+    val selectionColors = TextSelectionColors(
+        handleColor = resolvedAccent,
+        backgroundColor = resolvedAccent.copy(alpha = 0.28f)
     )
 
-    CompositionLocalProvider(
-        LocalGymCoreAccents provides accents,
-        LocalTextSelectionColors provides defaultSelectionColors
-    ) {
+    CompositionLocalProvider(LocalGymCoreAccents provides accents) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = GymCoreTypography,
-            shapes = GymCoreShapes,
-            content = content
-        )
+            shapes = GymCoreShapes
+        ) {
+            // Provide LocalTextSelectionColors INSIDE MaterialTheme so MaterialTheme's
+            // internal primary-based TextSelectionColors never overwrites the module accent.
+            CompositionLocalProvider(
+                LocalTextSelectionColors provides selectionColors,
+                content = content
+            )
+        }
     }
+}
+
+@Composable
+fun GymCoreAccentScope(
+    accent: Color,
+    content: @Composable () -> Unit
+) {
+    SectionTextSelectionScope(accent = accent, content = content)
 }
 
 @Composable

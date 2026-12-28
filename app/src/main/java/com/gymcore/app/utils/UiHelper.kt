@@ -20,12 +20,18 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
+import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -77,6 +83,36 @@ object UiHelper {
         }
 
         HapticFeedbackHelper.enableGlobalTouchHaptics(rootView)
+    }
+
+    @JvmStatic
+    fun applyModuleEditTextTint(
+        editText: EditText?,
+        @ColorRes accentColorRes: Int,
+        @DrawableRes cursorDrawableRes: Int
+    ) {
+        if (editText == null) return
+        val ctx = editText.context
+        val accent = ContextCompat.getColor(ctx, accentColorRes)
+        editText.highlightColor = ColorUtils.setAlphaComponent(accent, 72)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                editText.textCursorDrawable = ContextCompat.getDrawable(ctx, cursorDrawableRes)
+                editText.textSelectHandle?.mutate()?.let { d ->
+                    DrawableCompat.setTint(d, accent)
+                    editText.setTextSelectHandle(d)
+                }
+                editText.textSelectHandleLeft?.mutate()?.let { d ->
+                    DrawableCompat.setTint(d, accent)
+                    editText.setTextSelectHandleLeft(d)
+                }
+                editText.textSelectHandleRight?.mutate()?.let { d ->
+                    DrawableCompat.setTint(d, accent)
+                    editText.setTextSelectHandleRight(d)
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     @JvmStatic

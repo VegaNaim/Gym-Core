@@ -62,6 +62,7 @@ fun AppleGroupedRow(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     iconRes: Int? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
@@ -99,16 +100,27 @@ fun AppleGroupedRow(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                 }
-                Text(
-                    text = title,
-                    style = GymCoreTextStyles.BodyCompact.copy(
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = if (enabled) titleColor else titleColor.copy(alpha = 0.45f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = GymCoreTextStyles.BodyCompact.copy(
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = if (enabled) titleColor else titleColor.copy(alpha = 0.45f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = GymCoreTextStyles.CaptionMuted.copy(fontSize = 12.5.sp),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
             if (!trailingText.isNullOrBlank()) {
                 Spacer(modifier = Modifier.width(8.dp))

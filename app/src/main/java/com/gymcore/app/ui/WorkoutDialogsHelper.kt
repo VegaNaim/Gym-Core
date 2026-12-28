@@ -1012,12 +1012,16 @@ object WorkoutDialogsHelper {
             setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 6))
         }
 
-        val etExercise = EditText(activity).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            activity, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val etExercise = EditText(themedCtx).apply {
             setHint(R.string.hint_example_exercise)
             setTextColor(ContextCompat.getColor(activity, R.color.text_white))
             setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted))
             background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
             setOnClickListener { UiHelper.vibrateClick(activity) }
         }
 
@@ -1029,7 +1033,7 @@ object WorkoutDialogsHelper {
             ).apply { setMargins(0, dp(activity, 10), 0, 0) }
         }
 
-        val etRest = EditText(activity).apply {
+        val etRest = EditText(themedCtx).apply {
             setHint(R.string.hint_rest_seconds)
             setText("1:30")
             isSingleLine = true
@@ -1043,6 +1047,7 @@ object WorkoutDialogsHelper {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(0, 0, dp(activity, 8), 0)
             }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
             setOnClickListener { UiHelper.vibrateClick(activity) }
         }
 
@@ -1191,12 +1196,16 @@ object WorkoutDialogsHelper {
         currentName: String,
         onSave: Consumer<String>
     ) {
-        val input = EditText(activity).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            activity, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val input = EditText(themedCtx).apply {
             isSingleLine = true
             setText(currentName)
             setSelection(length())
             background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
             setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
         val container = LinearLayout(activity).apply {
             setPadding(dp(activity, 24), dp(activity, 8), dp(activity, 24), dp(activity, 4))
@@ -1283,7 +1292,10 @@ object WorkoutDialogsHelper {
             setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 6))
         }
 
-        val editW = EditText(activity).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            activity, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val editW = EditText(themedCtx).apply {
             setText(initialWeight)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             hint = activity.getString(R.string.hint_weight_unit, currentUnit)
@@ -1291,9 +1303,10 @@ object WorkoutDialogsHelper {
             setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted))
             background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
 
-        val editR = EditText(activity).apply {
+        val editR = EditText(themedCtx).apply {
             setText(initialReps)
             inputType = InputType.TYPE_CLASS_NUMBER
             setHint(R.string.hint_reps)
@@ -1304,9 +1317,10 @@ object WorkoutDialogsHelper {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, dp(activity, 10), 0, 0) }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
 
-        val editNotes = EditText(activity).apply {
+        val editNotes = EditText(themedCtx).apply {
             setText(initialNotes)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setHint(R.string.hint_set_notes)
@@ -1317,6 +1331,7 @@ object WorkoutDialogsHelper {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, dp(activity, 10), 0, 0) }
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
 
         box.addView(editW)
@@ -1704,8 +1719,11 @@ object WorkoutDialogsHelper {
             textSize = 12f
         }
 
-    private fun createPlateInput(activity: Activity, value: Double): EditText =
-        EditText(activity).apply {
+    private fun createPlateInput(activity: Activity, value: Double): EditText {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            activity, R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        return EditText(themedCtx).apply {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setText(formatPlateWeight(value))
@@ -1715,7 +1733,9 @@ object WorkoutDialogsHelper {
             setPadding(dp(activity, 12), 0, dp(activity, 12), 0)
             setSelectAllOnFocus(true)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 46))
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
         }
+    }
 
     private fun parsePlateInput(input: EditText, fallback: Double): Double =
         input.text.toString().trim().toDoubleOrNull() ?: fallback

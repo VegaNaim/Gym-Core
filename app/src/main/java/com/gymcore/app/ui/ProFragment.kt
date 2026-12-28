@@ -1,6 +1,8 @@
 package com.gymcore.app.ui
 
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -280,6 +282,20 @@ class ProFragment : Fragment() {
             showPrivacyPolicyDialog()
         }
 
+        override fun onContactSupport() {
+            if (!isAdded) return
+            val context = requireContext()
+            val email = getString(R.string.support_email_address)
+            val subject = getString(R.string.support_email_subject)
+            val mailUri = Uri.parse("mailto:$email?subject=${Uri.encode(subject)}")
+            val intent = Intent(Intent.ACTION_SENDTO, mailUri)
+            try {
+                startActivity(intent)
+            } catch (_: Exception) {
+                UiHelper.showToast(context, email)
+            }
+        }
+
         override fun onRequestDeleteAccount() {
             UiHelper.vibrateClick(requireContext())
             showDeleteAccountConfirmationDialog()
@@ -451,19 +467,26 @@ class ProFragment : Fragment() {
         if (!isAdded) return
         val context = requireContext()
         val email = user.email ?: return executeCloudAndAuthAccountDeletion(user)
-        val input = android.widget.EditText(context).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_ProInputs
+        )
+        val input = android.widget.EditText(themedCtx).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             hint = getString(R.string.auth_password_hint)
             setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_primary))
             setHintTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_muted))
+            background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
+            val inPad = (12 * resources.displayMetrics.density).toInt()
+            setPadding(inPad, inPad, inPad, inPad)
+            UiHelper.applyModuleEditTextTint(this, R.color.accent_pro, R.drawable.cursor_pro)
         }
         val container = android.widget.FrameLayout(context).apply {
             val pad = (20 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, 0)
             addView(input)
         }
-        AlertDialog.Builder(context)
+        val dialog = AlertDialog.Builder(context)
             .setTitle(R.string.pro_delete_reauth_title)
             .setMessage(R.string.pro_delete_reauth_msg)
             .setView(container)
@@ -487,7 +510,9 @@ class ProFragment : Fragment() {
                     }
                 }
             }
-            .show()
+            .create()
+        dialog.show()
+        com.gymcore.app.utils.DialogInsetsHelper.configureCenteredAlertDialog(dialog)
     }
 
     private fun executeCloudAndAuthAccountDeletion(user: com.google.firebase.auth.FirebaseUser) {

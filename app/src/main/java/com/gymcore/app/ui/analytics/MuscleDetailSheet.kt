@@ -84,7 +84,7 @@ object MuscleDetailComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
+                GymCoreTheme(accentSelector = { it.analytics }) {
                     val state by stateLiveData.observeAsState(
                         initial = stateLiveData.value ?: MuscleDetailUiState()
                     )

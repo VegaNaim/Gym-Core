@@ -17,9 +17,9 @@ import android.widget.NumberPicker
 import android.widget.TextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModelProvider
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.button.MaterialButton
 import com.gymcore.app.AnalyticsViewModel
 import com.gymcore.app.R
@@ -33,12 +33,12 @@ import com.gymcore.app.ui.analytics.EditPastSessionComposeHost
 import com.gymcore.app.ui.analytics.EditPastSessionUiState
 import com.gymcore.app.ui.analytics.EditableExerciseBlockUi
 import com.gymcore.app.ui.analytics.EditableSetRowUi
+import com.gymcore.app.ui.components.GymComposeModalSheetHelper
 import com.gymcore.app.util.CustomExerciseMuscleStore
 import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.util.ExerciseCatalogMatcher
 import com.gymcore.app.util.ExerciseMuscleResolver
 import com.gymcore.app.util.PastSessionEditorEngine
-import com.gymcore.app.utils.GymBottomSheetHelper
 import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.UiHelper
 import com.gymcore.app.utils.UnitConverter
@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
  * Full-featured modal editor for completed workout sessions, rendered with Jetpack Compose
  * ([EditPastSessionComposeHost]) with atomic [PastSessionEditorEngine] persistence.
  */
-class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
+class EditPastSessionBottomSheet : DialogFragment() {
 
     private class EditableSetModel(
         val rowKey: String,
@@ -100,24 +100,21 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
             }
         }
 
-    override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
+    override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_ComposeModalSheetDialog
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        val composeView = EditPastSessionComposeHost.createComposeView(
-            requireContext(),
-            uiStateLiveData,
-            buildActions()
-        )
-        return GymBottomSheetHelper.wrapComposeWithDragHandle(requireContext(), composeView)
-    }
+    ): View = EditPastSessionComposeHost.createComposeView(
+        requireContext(),
+        uiStateLiveData,
+        buildActions()
+    )
 
     override fun onStart() {
         super.onStart()
-        GymBottomSheetHelper.configure(dialog, null)
+        GymComposeModalSheetHelper.configureWindow(dialog, requireContext())
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -641,7 +638,13 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
             setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 6))
         }
 
-        val etName = AutoCompleteTextView(context).apply {
+        val isAnalyticsAccent = pickerAccent == com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
+        val themedInputCtx = ContextThemeWrapper(
+            context,
+            if (isAnalyticsAccent) R.style.ThemeOverlay_GymCore_AnalyticsInputs
+            else R.style.ThemeOverlay_GymCore_WorkoutInputs
+        )
+        val etName = AutoCompleteTextView(themedInputCtx).apply {
             setHint(R.string.hint_example_exercise)
             isSingleLine = true
             threshold = 1
@@ -650,6 +653,11 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
             setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10))
             setAdapter(ArrayAdapter(context, android.R.layout.simple_dropdown_item_1line, suggestions))
+            UiHelper.applyModuleEditTextTint(
+                this,
+                if (isAnalyticsAccent) R.color.accent_analytics else R.color.accent_workout,
+                if (isAnalyticsAccent) R.drawable.cursor_analytics else R.drawable.cursor_workout
+            )
         }
         box.addView(etName)
 
@@ -715,7 +723,7 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
             }
         }
 
-        AlertDialog.Builder(context)
+        val addDialog = AlertDialog.Builder(context)
             .setTitle(R.string.past_session_add_exercise_title)
             .setView(box)
             .setNegativeButton(R.string.common_cancel, null)
@@ -734,7 +742,16 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
                 UiHelper.vibrateSuccess(context)
                 publishUiState()
             }
-            .show()
+            .create()
+        addDialog.show()
+        val accentRes = if (pickerAccent == com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS) {
+            R.color.accent_analytics
+        } else {
+            R.color.accent_workout
+        }
+        addDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(
+            ContextCompat.getColor(context, accentRes)
+        )
     }
 
     private fun saveChanges() {

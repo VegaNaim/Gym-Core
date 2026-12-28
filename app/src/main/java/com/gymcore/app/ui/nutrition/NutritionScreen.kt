@@ -134,14 +134,12 @@ object NutritionComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
-                    SectionTextSelectionScope(LocalGymCoreAccents.current.nutrition) {
-                        val state by stateLiveData.observeAsState(
-                            initial = stateLiveData.value ?: NutritionUiState()
-                        )
-                        val hapticActions = rememberHapticActions(actions)
-                        NutritionScreen(state = state, actions = hapticActions)
-                    }
+                GymCoreTheme(accentSelector = { it.nutrition }) {
+                    val state by stateLiveData.observeAsState(
+                        initial = stateLiveData.value ?: NutritionUiState()
+                    )
+                    val hapticActions = rememberHapticActions(actions)
+                    NutritionScreen(state = state, actions = hapticActions)
                 }
             }
         }

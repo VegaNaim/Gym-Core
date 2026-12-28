@@ -5,10 +5,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.gymcore.app.NutritionViewModel
 import com.gymcore.app.R
 import com.gymcore.app.data.local.AppDatabase
@@ -20,6 +18,7 @@ import com.gymcore.app.nutrition.OfflineFoodMatcher
 import com.gymcore.app.nutrition.OnDeviceLlmEngine
 import com.gymcore.app.nutrition.OnDeviceModelManager
 import com.gymcore.app.ui.components.DatePickerAccent
+import com.gymcore.app.ui.components.GymComposeModalSheetHelper
 import com.gymcore.app.ui.nutrition.FoodMealGroupOption
 import com.gymcore.app.ui.nutrition.FoodScanMacroCalculator
 import com.gymcore.app.ui.nutrition.QuickTextMealActions
@@ -27,7 +26,6 @@ import com.gymcore.app.ui.nutrition.QuickTextMealComposeHost
 import com.gymcore.app.ui.nutrition.QuickTextMealUiState
 import com.gymcore.app.ui.nutrition.RoomFoodScanCatalogSource
 import com.gymcore.app.util.DateTimeFormatHelper
-import com.gymcore.app.utils.GymBottomSheetHelper
 import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.UiHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,21 +39,18 @@ import java.util.concurrent.atomic.AtomicInteger
  * Optional BottomSheet host for free-text meal logging powered by on-device Gemma 3 1B
  * (`litertlm-android`) strictly grounded in Room `nutrition_foods`.
  */
-class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
+class QuickTextMealBottomSheet : DialogFragment() {
 
     private lateinit var nutritionViewModel: NutritionViewModel
     private lateinit var catalogSource: RoomFoodScanCatalogSource
 
-    private var sheetBehavior: BottomSheetBehavior<View>? = null
-    private var isContentAtTop: Boolean = true
-    private var dragHandleView: View? = null
     private var llmEngine: OnDeviceLlmEngine? = null
 
     private val workerExecutor = Executors.newSingleThreadExecutor()
     private val searchGeneration = AtomicInteger(0)
     private val uiState = MutableStateFlow(QuickTextMealUiState())
 
-    override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
+    override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_ComposeModalSheetDialog
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -72,34 +67,15 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
             ViewModelProvider(requireActivity())[NutritionViewModel::class.java]
         }
 
-        val composeView = QuickTextMealComposeHost.createComposeView(
+        return QuickTextMealComposeHost.createComposeView(
             context = context,
             stateFlow = uiState,
             actions = buildActions(),
-            onScrollTopChanged = { atTop ->
-                isContentAtTop = atTop
-                sheetBehavior?.isDraggable = atTop
+            onDismissRequest = {
+                llmEngine?.cancelActiveRequest()
+                dismissAllowingStateLoss()
             }
         )
-        val wrapped = GymBottomSheetHelper.wrapComposeWithDragHandle(context, composeView)
-        if (wrapped is ViewGroup && wrapped.childCount > 0) {
-            dragHandleView = wrapped.getChildAt(0).also { handle ->
-                handle.setOnTouchListener { _, event ->
-                    when (event.actionMasked) {
-                        android.view.MotionEvent.ACTION_DOWN,
-                        android.view.MotionEvent.ACTION_MOVE -> {
-                            sheetBehavior?.isDraggable = true
-                        }
-                        android.view.MotionEvent.ACTION_UP,
-                        android.view.MotionEvent.ACTION_CANCEL -> {
-                            sheetBehavior?.isDraggable = isContentAtTop
-                        }
-                    }
-                    false
-                }
-            }
-        }
-        return wrapped
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -155,16 +131,7 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        GymBottomSheetHelper.configure(dialog, null)
-        val bsd = dialog as? BottomSheetDialog
-        val sheet = bsd?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-        if (sheet != null) {
-            sheetBehavior = BottomSheetBehavior.from(sheet).also { behavior ->
-                behavior.skipCollapsed = true
-                behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                behavior.isDraggable = isContentAtTop
-            }
-        }
+        GymComposeModalSheetHelper.configureWindow(dialog, requireContext())
     }
 
     private fun hideKeyboardSoftly() {

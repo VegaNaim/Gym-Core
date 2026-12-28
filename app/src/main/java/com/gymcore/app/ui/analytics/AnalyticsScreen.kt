@@ -243,12 +243,10 @@ object AnalyticsComposeHost {
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GymCoreTheme {
-                    SectionTextSelectionScope(LocalGymCoreAccents.current.analytics) {
-                        val state by stateLiveData.observeAsState(AnalyticsUiState())
-                        val hapticActions = rememberHapticActions(actions)
-                        AnalyticsScreen(state = state, actions = hapticActions)
-                    }
+                GymCoreTheme(accentSelector = { it.analytics }) {
+                    val state by stateLiveData.observeAsState(AnalyticsUiState())
+                    val hapticActions = rememberHapticActions(actions)
+                    AnalyticsScreen(state = state, actions = hapticActions)
                 }
             }
         }
