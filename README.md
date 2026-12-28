@@ -11,7 +11,7 @@
 - **Compilación Release:** R8 activo con **`minifyEnabled true`** y **`shrinkResources true`** (`app/proguard-rules.pro`)
 - **Identidad visual:** Estética minimalista de alto contraste con acentos **Neón** por módulo, scroll 100 % nativo sin barras visibles, selector **Sistema / Oscuro / Claro** (`ThemePreferences`) e **ícono dinámico de la app** (`AppIconSwitcher`)
 - **Idiomas soportados:** Español (`es`, por defecto) e Inglés (`en`) con cambio dinámico en tiempo real
-- **Correo público de soporte:** `supportgymcore.app@gmail.com`
+- **Correo público de soporte:** `support.gymcore.app@gmail.com`
 
 ---
 
@@ -55,7 +55,7 @@
 - **Medidas corporales (`BodyMeasurementEditorActivity.kt`, `BodyMeasurementDetailActivity.kt`, `BodyMeasurementEditorDialog.kt`):** seguimiento bilateral (brazos, antebrazos, muslos, pantorrillas), torso, peso y cálculo dual de grasa corporal (**Navy SEAL / Deurenberg** en `BodyFatCalculator.kt`). El botón principal **Guardar** (`btnEditorSave`) y el botón **Editar** (`btnDetailEdit`) usan el **acento morado de Análisis** (`@color/accent_analytics`), al igual que los cursores, gotas de selección y `EditPastSessionBottomSheet` cuando se abre desde Análisis.
 
 ### 4. Cuenta / Pro (`ui/pro/`)
-- **`ProScreen.kt` + `ProFragment.kt`:** perfil de Firebase Auth, estado del plan (**Gratis** / **Gym Core Pro**), **Sincronizar ahora** (`FirebaseSyncManager.kt`), respaldos JSON/CSV (`BackupManager.kt`), exportación PDF/Excel (`ReportExportManager.kt`), importación de enlaces (`ShareLinkCodec.kt`), selector de tema (**Sistema / Oscuro / Claro**), cambio dinámico de idioma (**ES / EN**), fila clicable de **Soporte y contacto** (`supportgymcore.app@gmail.com`), **Política de privacidad** (`PrivacyPolicySheet.kt`) y **Eliminar cuenta y datos**.
+- **`ProScreen.kt` + `ProFragment.kt`:** perfil de Firebase Auth, estado del plan (**Gratis** / **Gym Core Pro**), **Sincronizar ahora** (`FirebaseSyncManager.kt`), respaldos JSON/CSV (`BackupManager.kt`), exportación PDF/Excel (`ReportExportManager.kt`), importación de enlaces (`ShareLinkCodec.kt`), selector de tema (**Sistema / Oscuro / Claro**), cambio dinámico de idioma (**ES / EN**), fila clicable de **Soporte y contacto** (`support.gymcore.app@gmail.com`), **Política de privacidad** (`PrivacyPolicySheet.kt`) y **Eliminar cuenta y datos**.
 - **Sección `Asistente IA local` (`AiModelSettingsSection.kt`):** muestra compatibilidad de hardware (RAM/almacenamiento), descarga/borrado por Wi-Fi, importación local `.litertlm`/`.task` y acceso a `AiBenchmarkBottomSheet.kt` (protegido estrictamente detrás de `BuildConfig.DEBUG`).
 - **Suscripciones (`billing/`):** `BillingManager.kt` (**Google Play Billing `9.2.1`**), `SubscriptionVerifier.kt` (validación contra el Worker con ventana de gracia offline acotada) y `EntitlementsManager.kt` (override remoto de solo lectura en `users/{uid}/account/entitlement`).
 
@@ -81,10 +81,10 @@
 - **Cloudflare Worker (`cloudflare-worker/src/index.js`, `gymcore-links`):**
   - `GET /.well-known/assetlinks.json`: verificación de **Android App Links** para `com.gymcore.app`.
   - `GET /s?d=...`: vista previa OpenGraph y redirección a `gymcore://share?d=...`.
-  - `GET /privacy` (`?lang=es|en`): Política de privacidad bilingüe con avisos de IA (Gemma Terms of Use y Apache 2.0) y correo `supportgymcore.app@gmail.com`. Cabecera **`Cache-Control: no-store, no-cache, must-revalidate`**.
+  - `GET /privacy` (`?lang=es|en`): Política de privacidad bilingüe con avisos de IA (Gemma Terms of Use y Apache 2.0) y correo `support.gymcore.app@gmail.com`. Cabecera **`Cache-Control: no-store, no-cache, must-revalidate`**.
   - `GET /delete-account` (`?lang=es|en`): instrucciones oficiales de eliminación de cuenta y solicitud por correo. Cabecera **`Cache-Control: no-store, no-cache, must-revalidate`**.
   - `POST /api/verify-subscription`: firma JWT **RS256** con WebCrypto (`GOOGLE_PLAY_CLIENT_EMAIL`, `GOOGLE_PLAY_PRIVATE_KEY`), consulta la **Google Play Developer API v3** (`subscriptionsv2`), valida `SUBSCRIPTION_STATE_ACTIVE` / `SUBSCRIPTION_STATE_IN_GRACE_PERIOD`, `expiryTime` y `acknowledgementState`, y opcionalmente refleja el estado verificado en Firestore (`users/{uid}/account/entitlement`) cuando se reciben `Authorization: Bearer <firebaseIdToken>`, `FIREBASE_PROJECT_ID` y `FIREBASE_WEB_API_KEY`.
-- **Correo público de soporte:** `supportgymcore.app@gmail.com` (configurado en `values*/strings.xml`, visible y clicable `mailto:` en `ProScreen.kt` y `PrivacyPolicySheet.kt`, y usado como fallback de `env.SUPPORT_EMAIL` en `cloudflare-worker/src/index.js`).
+- **Correo público de soporte:** `support.gymcore.app@gmail.com` (configurado en `values*/strings.xml`, visible y clicable `mailto:` en `ProScreen.kt` y `PrivacyPolicySheet.kt`, y usado como fallback de `env.SUPPORT_EMAIL` en `cloudflare-worker/src/index.js`).
 - **Reglas de Cloud Firestore (`firestore.rules`):** aislamiento por `request.auth.uid == userId`, `allow delete` en `/users/{userId}`, validación estricta en `body_measurements`, y `account/entitlement` de solo lectura para el cliente (`create, update: if false`).
 - **Licencias y avisos de terceros (`THIRD_PARTY_LICENSES.md`):**
   - Documenta **Google AIY Vision Classifier Food V1** (Apache 2.0), **Gemma 3 1B** (`Gemma Terms of Use` en `https://ai.google.dev/gemma/terms`) y todas las bibliotecas open-source.

@@ -59,6 +59,7 @@ object BodyMeasurementEditorDialog {
         callback: Callback,
         previous: BodyMeasurementEntity? = null
     ) {
+        var activeWeightUnit = weightUnit
         var activeLengthUnit = initialLengthUnit
         var epochHolder = if (existing != null && existing.dateEpochMillis > 0L) {
             existing.dateEpochMillis
@@ -251,21 +252,54 @@ object BodyMeasurementEditorDialog {
         root.addView(profileCard)
 
         // 3. Core measurements
-        val wSuffix = if (UnitConverter.UNIT_LB == weightUnit) "lb" else "kg"
+        val wSuffix = if (UnitConverter.UNIT_LB == activeWeightUnit) "lb" else "kg"
         val lSuffix = if (UnitConverter.UNIT_IN == activeLengthUnit) "in" else "cm"
 
         val lblWeight = createLabel(context, context.getString(R.string.body_measurements_field_weight, wSuffix))
-        val lblNeck = createLabel(context, context.getString(R.string.body_measurements_field_neck, lSuffix))
+        val btnWeightKg = createSecondaryPill(context, "kg").apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 28)).apply {
+                setMargins(0, 0, dp(context, 4), 0)
+            }
+            textSize = 11.5f
+        }
+        val btnWeightLb = createSecondaryPill(context, "lb").apply {
+            layoutParams = LinearLayout.LayoutParams(dp(context, 42), dp(context, 28))
+            textSize = 11.5f
+        }
+        val weightHeaderRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, 0, 0, dp(context, 4))
+            }
+            lblWeight.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(lblWeight)
+            addView(btnWeightKg)
+            addView(btnWeightLb)
+        }
         val etWeight = createDecimalInput(
             context,
             if (existing?.weightKg != null) {
-                formatOneDecimal(UnitConverter.fromStorageKg(existing.weightKg!!, weightUnit))
+                formatOneDecimal(UnitConverter.fromStorageKg(existing.weightKg!!, activeWeightUnit))
             } else {
                 ""
             }
         )
+        root.addView(weightHeaderRow)
+        root.addView(etWeight.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 42)
+            ).apply {
+                setMargins(0, 0, 0, dp(context, 10))
+            }
+        })
+
+        val lblNeck = createLabel(context, context.getString(R.string.body_measurements_field_neck, lSuffix))
         val etNeck = createDecimalInput(context, formatOptionalLength(existing?.neckCm, activeLengthUnit))
-        root.addView(createTwoLabeledFieldRow(context, lblWeight, etWeight, lblNeck, etNeck))
+        root.addView(createSingleLabeledFieldRow(context, lblNeck, etNeck))
 
         val lblWaist = createLabel(context, context.getString(R.string.body_measurements_field_waist, lSuffix))
         val lblChest = createLabel(context, context.getString(R.string.body_measurements_field_chest, lSuffix))
@@ -392,7 +426,7 @@ object BodyMeasurementEditorDialog {
             val wa = parseField(etWaist)
             val hi = parseField(etHip)
 
-            val wKg = if (!w.invalid && w.value != null) UnitConverter.toStorageKg(w.value, weightUnit) else null
+            val wKg = if (!w.invalid && w.value != null) UnitConverter.toStorageKg(w.value, activeWeightUnit) else null
             val nCm = if (!n.invalid && n.value != null) UnitConverter.toStorageCm(n.value, activeLengthUnit) else null
             val waCm = if (!wa.invalid && wa.value != null) UnitConverter.toStorageCm(wa.value, activeLengthUnit) else null
             val hiCm = if (!hi.invalid && hi.value != null) UnitConverter.toStorageCm(hi.value, activeLengthUnit) else null
@@ -421,9 +455,14 @@ object BodyMeasurementEditorDialog {
             }
         }
 
+        fun refreshWeightUnitButtons() {
+            styleGenderPill(context, btnWeightKg, UnitConverter.UNIT_KG == activeWeightUnit)
+            styleGenderPill(context, btnWeightLb, UnitConverter.UNIT_LB == activeWeightUnit)
+        }
+
         fun applyPreviousHints() {
             etWeight.hint = previous?.weightKg?.let {
-                formatOneDecimal(UnitConverter.fromStorageKg(it, weightUnit))
+                formatOneDecimal(UnitConverter.fromStorageKg(it, activeWeightUnit))
             } ?: ""
             etBodyFat.hint = previous?.bodyFatPercent?.let { formatOneDecimal(it) } ?: ""
             etNeck.hint = formatOptionalLength(previous?.neckCm, activeLengthUnit)
@@ -441,8 +480,36 @@ object BodyMeasurementEditorDialog {
         }
 
         refreshGenderButtons()
+        refreshWeightUnitButtons()
         applyPreviousHints()
         refreshBodyFatPreview()
+
+        fun switchWeightUnit(newUnit: String) {
+            if (newUnit == activeWeightUnit) return
+            UiHelper.vibrateClick(context)
+            val oldUnit = activeWeightUnit
+            activeWeightUnit = newUnit
+            UnitConverter.setPreferredUnit(context, newUnit)
+            val raw = etWeight.text?.toString()?.trim()?.replace(',', '.') ?: ""
+            if (raw.isNotEmpty()) {
+                val oldVal = raw.toDoubleOrNull()
+                if (oldVal != null && oldVal.isFinite() && oldVal > 0.0) {
+                    val kgVal = UnitConverter.toStorageKg(oldVal, oldUnit)
+                    val converted = UnitConverter.fromStorageKg(kgVal, newUnit)
+                    val rounded = formatOneDecimal(converted)
+                    etWeight.setText(if (rounded.endsWith(".0")) rounded.dropLast(2) else rounded)
+                    etWeight.setSelection(etWeight.length())
+                }
+            }
+            val newWSuffix = if (UnitConverter.UNIT_LB == newUnit) "lb" else "kg"
+            lblWeight.text = context.getString(R.string.body_measurements_field_weight, newWSuffix)
+            refreshWeightUnitButtons()
+            applyPreviousHints()
+            refreshBodyFatPreview()
+        }
+
+        btnWeightKg.setOnClickListener { switchWeightUnit(UnitConverter.UNIT_KG) }
+        btnWeightLb.setOnClickListener { switchWeightUnit(UnitConverter.UNIT_LB) }
 
         btnMale.setOnClickListener {
             UiHelper.vibrateClick(context)
@@ -589,7 +656,7 @@ object BodyMeasurementEditorDialog {
 
                 val input = GymRepository.BodyMeasurementInput().apply {
                     dateEpochMillis = epochHolder
-                    weightKg = weight.value?.let { UnitConverter.toStorageKg(it, weightUnit) }
+                    weightKg = weight.value?.let { UnitConverter.toStorageKg(it, activeWeightUnit) }
                     neckCm = toCanonicalCm(neck.value, activeLengthUnit)
                     waistCm = toCanonicalCm(waist.value, activeLengthUnit)
                     chestCm = toCanonicalCm(chest.value, activeLengthUnit)

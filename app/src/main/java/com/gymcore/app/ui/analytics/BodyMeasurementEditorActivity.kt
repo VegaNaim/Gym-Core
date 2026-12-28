@@ -62,6 +62,8 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
     private lateinit var etHeightIn: EditText
     private lateinit var etAge: EditText
     private lateinit var lblWeight: TextView
+    private lateinit var btnWeightKg: MaterialButton
+    private lateinit var btnWeightLb: MaterialButton
     private lateinit var etWeight: EditText
     private lateinit var etBodyFat: EditText
     private lateinit var etNotes: EditText
@@ -147,6 +149,8 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         etHeightIn = findViewById(R.id.etEditorHeightIn)
         etAge = findViewById(R.id.etEditorAge)
         lblWeight = findViewById(R.id.lblEditorWeight)
+        btnWeightKg = findViewById(R.id.btnEditorWeightKg)
+        btnWeightLb = findViewById(R.id.btnEditorWeightLb)
         etWeight = findViewById(R.id.etEditorWeight)
         etBodyFat = findViewById(R.id.etEditorBodyFat)
         etNotes = findViewById(R.id.etEditorNotes)
@@ -183,7 +187,7 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         }
 
         UiHelper.attachPressAnimation(
-            btnBack, btnLengthUnit, btnDate, btnTime,
+            btnBack, btnLengthUnit, btnWeightKg, btnWeightLb, btnDate, btnTime,
             btnStep1, btnStep2, btnStep3, btnMale, btnFemale, btnNextStep, btnSave
         )
 
@@ -210,6 +214,8 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         }
 
         btnLengthUnit.setOnClickListener { toggleLengthUnit() }
+        btnWeightKg.setOnClickListener { switchWeightUnit(UnitConverter.UNIT_KG) }
+        btnWeightLb.setOnClickListener { switchWeightUnit(UnitConverter.UNIT_LB) }
 
         btnStep1.setOnClickListener {
             UiHelper.vibrateClick(this)
@@ -309,6 +315,7 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         layoutHeightImperial.visibility = if (isImperial) View.VISIBLE else View.GONE
 
         lblWeight.text = getString(R.string.body_measurements_field_weight, wSuffix)
+        refreshWeightUnitButtons()
         lblNeck.text = getString(R.string.body_measurements_field_neck, lenSuffix)
         lblChest.text = getString(R.string.body_measurements_field_chest, lenSuffix)
         lblWaist.text = getString(R.string.body_measurements_field_waist, lenSuffix)
@@ -347,6 +354,32 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
     private fun formatLengthHint(canonicalCm: Double?): String {
         if (canonicalCm == null || canonicalCm <= 0) return ""
         return formatOneDecimal(UnitConverter.fromStorageCm(canonicalCm, lengthUnit))
+    }
+
+    private fun refreshWeightUnitButtons() {
+        styleStepTab(btnWeightKg, UnitConverter.UNIT_KG == weightUnit)
+        styleStepTab(btnWeightLb, UnitConverter.UNIT_LB == weightUnit)
+    }
+
+    private fun switchWeightUnit(newUnit: String) {
+        if (newUnit == weightUnit) return
+        UiHelper.vibrateClick(this)
+        val oldUnit = weightUnit
+        weightUnit = newUnit
+        UnitConverter.setPreferredUnit(this, newUnit)
+
+        val raw = etWeight.text?.toString()?.trim()?.replace(',', '.') ?: ""
+        if (raw.isNotEmpty()) {
+            val oldVal = raw.toDoubleOrNull()
+            if (oldVal != null && oldVal.isFinite() && oldVal > 0.0) {
+                val kgVal = UnitConverter.toStorageKg(oldVal, oldUnit)
+                val converted = UnitConverter.fromStorageKg(kgVal, newUnit)
+                etWeight.setText(formatCleanWeight(converted))
+                etWeight.setSelection(etWeight.length())
+            }
+        }
+        refreshUnitLabels()
+        refreshBodyFatPreview()
     }
 
     private fun toggleLengthUnit() {
@@ -611,5 +644,10 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
 
         private fun formatOneDecimal(value: Double): String =
             String.format(Locale.US, "%.1f", value)
+
+        private fun formatCleanWeight(value: Double): String {
+            val rounded = String.format(Locale.US, "%.1f", value)
+            return if (rounded.endsWith(".0")) rounded.dropLast(2) else rounded
+        }
     }
 }

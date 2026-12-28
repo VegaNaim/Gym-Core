@@ -866,7 +866,7 @@ export default {
     const path = url.pathname;
     const supportEmail = (env && env.SUPPORT_EMAIL && String(env.SUPPORT_EMAIL).trim())
       ? String(env.SUPPORT_EMAIL).trim()
-      : "supportgymcore.app@gmail.com";
+      : "support.gymcore.app@gmail.com";
 
     if (path === "/api/verify-subscription" && request.method === "POST") {
       return handleVerifySubscription(request, env);
