@@ -933,7 +933,6 @@
     <string name="guide_fullscreen_zoom_hint">Pellizca o toca dos veces para hacer zoom · Arrastra para mover</string>
     <string name="guide_fullscreen_reset_zoom">1×</string>
     <string name="cd_expand_exercise_animation">Ver animación en pantalla completa con zoom</string>
-    <string name="credits_repdb_attribution">Exercise data by RepDB (repdb.co)</string>
     <string name="cd_more_options">Más opciones</string>
     <string name="menu_add_food">Agregar alimento</string>
     <string name="menu_rename_group">Renombrar grupo</string>

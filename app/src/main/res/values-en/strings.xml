@@ -933,7 +933,6 @@
     <string name="guide_fullscreen_zoom_hint">Pinch or double-tap to zoom · Drag to pan</string>
     <string name="guide_fullscreen_reset_zoom">1×</string>
     <string name="cd_expand_exercise_animation">View animation fullscreen with zoom</string>
-    <string name="credits_repdb_attribution">Exercise data by RepDB (repdb.co)</string>
     <string name="cd_more_options">More options</string>
     <string name="menu_add_food">Add food</string>
     <string name="menu_rename_group">Rename group</string>

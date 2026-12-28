@@ -560,17 +560,6 @@ fun ProScreen(
                 )
             }
         }
-
-        // Atribución RepDB
-        Text(
-            text = stringResource(R.string.credits_repdb_attribution),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            style = GymCoreTextStyles.CaptionMuted,
-            color = accents.textMuted,
-            textAlign = TextAlign.Center
-        )
     }
 }
 

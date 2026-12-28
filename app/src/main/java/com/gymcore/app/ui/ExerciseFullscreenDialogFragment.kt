@@ -79,6 +79,11 @@ class ExerciseFullscreenDialogFragment : DialogFragment() {
         val ivAnimated = view.findViewById<ImageView>(R.id.ivFullscreenAnimatedMedia)
         val progressBar = view.findViewById<ProgressBar>(R.id.progressFullscreenMedia)
 
+        lottieView?.cancelAnimation()
+        lottieView?.visibility = View.GONE
+        ivAnimated?.visibility = View.GONE
+        progressBar?.visibility = View.GONE
+
         tvTitle.text = title
         if (subtitle.isEmpty()) {
             tvSubtitle.visibility = View.GONE
@@ -92,10 +97,7 @@ class ExerciseFullscreenDialogFragment : DialogFragment() {
             movementName, guide?.animationAsset
         )
 
-        ExerciseGuideBottomSheet.bindExerciseMediaPlayer(
-            this, context, guide, movementType,
-            lottieView, ivAnimated, motionView, progressBar
-        )
+        ExerciseGuideBottomSheet.bindVectorMotion(context, movementType, motionView)
 
         UiHelper.attachPressAnimation(btnResetZoom, btnClose)
         btnResetZoom.setOnClickListener {

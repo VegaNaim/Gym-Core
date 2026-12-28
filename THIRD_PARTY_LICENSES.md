@@ -13,12 +13,12 @@ Este documento inventaria los modelos de IA, bibliotecas de terceros y recursos 
 
 ---
 
-## 2. Recursos Multimedia de Ejercicios (Auditoría de Pre-Lanzamiento)
+## 2. Recursos Multimedia de Ejercicios (100 % Propios)
 
-| Recurso | Ubicación | Estado de licencia en el repositorio | Acción recomendada antes de monetizar |
+| Recurso | Ubicación | Estado de licencia | Notas |
 | :--- | :--- | :--- | :--- |
-| **56 animaciones WebP de ejercicios** (`*.webp`) | `app/src/main/assets/exercises_media/` | **NO VERIFICADA EN REPO.** Commit inicial `76fb61b3` incluye la atribución en UI `Exercise data by RepDB (repdb.co)`, pero **no existe archivo de licencia ni comprobante comercial de RepDB en el repositorio**. | **Verificar términos comerciales vigentes de RepDB (`repdb.co`)** o reemplazar los 56 WebPs por animaciones propias / CC0 antes de monetizar con **Gym Core Pro** (nota: el renderizador vectorial propio `ExerciseVectorMotionView` ya funciona offline como alternativa 100 % propia). |
-| **`ExerciseVectorMotionView` + `BodyMuscleMapView`** | `app/src/main/java/com/gymcore/app/ui/view/` | Código original del proyecto | 100 % propiedad del desarrollador. |
+| **`ExerciseVectorMotionView` + `ExerciseBiomechanicsRenderer` + `BodyMuscleMapView`** | `app/src/main/java/com/gymcore/app/ui/view/` | **Código y arte vectorial 100 % originales del proyecto** | Las 56 demostraciones biomecánicas de ejercicios se renderizan en tiempo real con cinemática inversa de 2 huesos (60 fps, adaptadas a Modo Claro/Oscuro, con pausa/reproducción y zoom). |
+| **56 animaciones WebP heredadas de RepDB (`*.webp`)** | *Eliminadas del repositorio* | **No incluidas en el APK/AAB** | Se eliminaron los 56 `.webp` externos de `app/src/main/assets/exercises_media/` y la atribución `credits_repdb_attribution`. Ya no existe ninguna dependencia multimedia de RepDB en Gym Core. |
 
 ---
 
