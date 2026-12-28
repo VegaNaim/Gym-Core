@@ -35,6 +35,30 @@ object GymBottomSheetHelper {
         behavior.isDraggable = true
         behavior.peekHeight = 0
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
+
+        // Clear text-field focus immediately on drag/slide/hide so Compose CursorHandle popups
+        // never remain orphaned floating above the sheet.
+        if (sheet.getTag(R.id.tag_dialog_base_bottom) == null) {
+            sheet.setTag(R.id.tag_dialog_base_bottom, true)
+            behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
+                override fun onStateChanged(bottomSheet: View, newState: Int) {
+                    if (newState == BottomSheetBehavior.STATE_DRAGGING ||
+                        newState == BottomSheetBehavior.STATE_SETTLING ||
+                        newState == BottomSheetBehavior.STATE_HIDDEN
+                    ) {
+                        bsd.currentFocus?.clearFocus()
+                        bottomSheet.clearFocus()
+                    }
+                }
+
+                override fun onSlide(bottomSheet: View, slideOffset: Float) {
+                    if (slideOffset < 0.98f) {
+                        bsd.currentFocus?.clearFocus()
+                        bottomSheet.clearFocus()
+                    }
+                }
+            })
+        }
     }
 
     /**

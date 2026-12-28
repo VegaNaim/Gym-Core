@@ -12,9 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -165,6 +167,25 @@ fun QuickTextMealSheet(
 
     val scrollState = rememberScrollState()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    var wasImeVisible by remember { mutableStateOf(false) }
+
+    // Clear focus when IME closes so the green CursorHandle disappears cleanly
+    LaunchedEffect(imeBottomPx) {
+        val visible = imeBottomPx > 0
+        if (wasImeVisible && !visible) {
+            focusManager.clearFocus(force = true)
+        }
+        wasImeVisible = visible
+    }
+
+    // Clear focus immediately when the user starts scrolling so CursorHandle never floats over content
+    LaunchedEffect(scrollState.isScrollInProgress) {
+        if (scrollState.isScrollInProgress) {
+            focusManager.clearFocus(force = true)
+        }
+    }
 
     // Keep TextFieldValue local so cursor position & selection never jump or reset on recomposition
     var inputFieldValue by remember {
@@ -193,7 +214,7 @@ fun QuickTextMealSheet(
     // Smoothly dismiss IME when AI results appear so macros and Confirm & save are unobstructed
     LaunchedEffect(state.items.size, state.isAnalyzing) {
         if (!state.isAnalyzing && state.items.isNotEmpty()) {
-            focusManager.clearFocus(force = false)
+            focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
     }
@@ -203,7 +224,6 @@ fun QuickTextMealSheet(
             .fillMaxWidth()
             .background(cs.surface)
             .navigationBarsPadding()
-            .imePadding()
             .nestedScroll(nestedScrollInterop)
             .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
@@ -274,9 +294,13 @@ fun QuickTextMealSheet(
             )
         )
 
-        // Analyze button
+        // Analyze button: clear focus & hide keyboard immediately so CursorHandle vanishes before resize
         Button(
-            onClick = actions::onAnalyzeClick,
+            onClick = {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                actions.onAnalyzeClick()
+            },
             enabled = !state.isAnalyzing && state.inputText.trim().length >= 2,
             modifier = Modifier
                 .fillMaxWidth()
