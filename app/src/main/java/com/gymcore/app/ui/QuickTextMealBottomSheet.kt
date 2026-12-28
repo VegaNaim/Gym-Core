@@ -6,6 +6,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.ViewModelProvider
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.gymcore.app.NutritionViewModel
 import com.gymcore.app.R
@@ -43,6 +45,10 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
 
     private lateinit var nutritionViewModel: NutritionViewModel
     private lateinit var catalogSource: RoomFoodScanCatalogSource
+
+    private var sheetBehavior: BottomSheetBehavior<View>? = null
+    private var isContentAtTop: Boolean = true
+    private var dragHandleView: View? = null
     private var llmEngine: OnDeviceLlmEngine? = null
 
     private val workerExecutor = Executors.newSingleThreadExecutor()
@@ -69,9 +75,31 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
         val composeView = QuickTextMealComposeHost.createComposeView(
             context = context,
             stateFlow = uiState,
-            actions = buildActions()
+            actions = buildActions(),
+            onScrollTopChanged = { atTop ->
+                isContentAtTop = atTop
+                sheetBehavior?.isDraggable = atTop
+            }
         )
-        return GymBottomSheetHelper.wrapComposeWithDragHandle(context, composeView)
+        val wrapped = GymBottomSheetHelper.wrapComposeWithDragHandle(context, composeView)
+        if (wrapped is ViewGroup && wrapped.childCount > 0) {
+            dragHandleView = wrapped.getChildAt(0).also { handle ->
+                handle.setOnTouchListener { _, event ->
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN,
+                        android.view.MotionEvent.ACTION_MOVE -> {
+                            sheetBehavior?.isDraggable = true
+                        }
+                        android.view.MotionEvent.ACTION_UP,
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            sheetBehavior?.isDraggable = isContentAtTop
+                        }
+                    }
+                    false
+                }
+            }
+        }
+        return wrapped
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -128,6 +156,28 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
     override fun onStart() {
         super.onStart()
         GymBottomSheetHelper.configure(dialog, null)
+        val bsd = dialog as? BottomSheetDialog
+        val sheet = bsd?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+        if (sheet != null) {
+            sheetBehavior = BottomSheetBehavior.from(sheet).also { behavior ->
+                behavior.skipCollapsed = true
+                behavior.state = BottomSheetBehavior.STATE_EXPANDED
+                behavior.isDraggable = isContentAtTop
+            }
+        }
+    }
+
+    private fun hideKeyboardSoftly() {
+        val v = view ?: dialog?.currentFocus ?: return
+        v.post {
+            try {
+                val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                    as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                v.clearFocus()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -361,6 +411,7 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
                                 errorMessage = null
                             )
                         }
+                        hideKeyboardSoftly()
                     }
                 }
 

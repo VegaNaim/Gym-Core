@@ -802,7 +802,7 @@ class NutritionFragment : Fragment() {
 
         val mealLabel = initialGroup.getLocalizedDisplayName(context)
         val dialogTitle = if (meal == null) {
-            getString(R.string.nutrition_add_to_meal_title, mealLabel)
+            getString(R.string.nutrition_add_meal_quick)
         } else {
             getString(R.string.nutrition_edit_meal_title, mealLabel)
         }
@@ -920,13 +920,19 @@ class NutritionFragment : Fragment() {
         inputType: Int
     ): EditText {
         val context = requireContext()
-        val editText = EditText(context).apply {
+        val themedCtx = androidx.appcompat.view.ContextThemeWrapper(
+            context, R.style.ThemeOverlay_GymCore_NutritionInputs
+        )
+        val editText = EditText(themedCtx).apply {
             this.hint = hint
             setText(initialValue)
             this.inputType = inputType
             setTextColor(ContextCompat.getColor(context, R.color.text_primary))
             setHintTextColor(ContextCompat.getColor(context, R.color.text_muted))
             background = ContextCompat.getDrawable(context, R.drawable.bg_input_rounded)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                textCursorDrawable = ContextCompat.getDrawable(context, R.drawable.cursor_nutrition)
+            }
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT

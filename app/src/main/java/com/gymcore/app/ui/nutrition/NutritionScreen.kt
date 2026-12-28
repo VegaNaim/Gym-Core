@@ -335,23 +335,24 @@ fun NutritionScreen(
                         AppleGroupedRow(
                             title = stringResource(R.string.nutrition_quick_text_ai_btn),
                             onClick = actions::onQuickTextAiMeal,
-                            titleColor = accents.nutrition,
+                            titleColor = colors.onSurface,
                             trailingText = "›",
-                            trailingColor = accents.nutrition
+                            trailingColor = accents.textMuted
                         )
                     }
                     AppleGroupedRow(
                         title = stringResource(R.string.nutrition_add_meal_quick),
                         onClick = actions::onQuickAddMeal,
+                        titleColor = colors.onSurface,
                         trailingText = "›",
                         trailingColor = accents.textMuted
                     )
                     AppleGroupedRow(
                         title = stringResource(R.string.meal_group_new_btn),
                         onClick = actions::onCreateGroup,
-                        titleColor = accents.nutrition,
+                        titleColor = colors.onSurface,
                         trailingText = "›",
-                        trailingColor = accents.nutrition,
+                        trailingColor = accents.textMuted,
                         showDivider = false
                     )
                 }
