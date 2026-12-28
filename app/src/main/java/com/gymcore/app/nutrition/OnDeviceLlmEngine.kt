@@ -64,6 +64,24 @@ class OnDeviceLlmEngine(
         data class Failure(val message: String, val isTimeout: Boolean = false) : LlmOutcome
     }
 
+    private fun resolveActiveModelFile(): File {
+        if (modelFile.exists() && modelFile.isFile) {
+            val format = detectModelFormat(modelFile)
+            if (format == ModelBinaryFormat.MEDIAPIPE_TASK && !modelFile.name.endsWith(".task", ignoreCase = true)) {
+                val target = File(modelFile.parentFile, modelFile.nameWithoutExtension + ".task")
+                if (!target.exists() && modelFile.renameTo(target)) {
+                    return target
+                } else if (target.exists() && target.length() > 0L) {
+                    return target
+                }
+            }
+            return modelFile
+        }
+        val taskSibling = File(modelFile.parentFile, modelFile.nameWithoutExtension + ".task")
+        if (taskSibling.exists() && taskSibling.isFile) return taskSibling
+        return modelFile
+    }
+
     fun extractMealDishesJson(userText: String, english: Boolean): LlmOutcome {
         if (closed.get()) {
             return LlmOutcome.Failure(
@@ -73,7 +91,8 @@ class OnDeviceLlmEngine(
         if (!capability.supported) {
             return LlmOutcome.Failure(capability.formatUnsupportedMessage(english))
         }
-        val validationError = validateModelFile(modelFile, english)
+        val activeFile = resolveActiveModelFile()
+        val validationError = validateModelFile(activeFile, english)
         if (validationError != null) {
             return LlmOutcome.Failure(validationError)
         }
@@ -85,7 +104,7 @@ class OnDeviceLlmEngine(
 
         val startMs = System.currentTimeMillis()
         val future = executor.submit<String> {
-            runInferenceOnWorkerThread(userText, english)
+            runInferenceOnWorkerThread(activeFile, userText, english)
         }
         activeFuture = future
 
@@ -118,16 +137,10 @@ class OnDeviceLlmEngine(
         } catch (e: ExecutionException) {
             val cause = e.cause
             Log.w(TAG, "On-device LLM inference failed: ${cause?.message}", cause)
-            LlmOutcome.Failure(
-                cause?.message?.takeIf { it.isNotBlank() }
-                    ?: if (english) "Local AI execution error." else "Error al ejecutar la IA local."
-            )
+            LlmOutcome.Failure(sanitizeErrorMessage(cause?.message, english))
         } catch (e: Exception) {
             Log.w(TAG, "On-device LLM unexpected error: ${e.message}", e)
-            LlmOutcome.Failure(
-                e.message?.takeIf { it.isNotBlank() }
-                    ?: if (english) "Local AI error." else "Error de IA local."
-            )
+            LlmOutcome.Failure(sanitizeErrorMessage(e.message, english))
         } catch (e: LinkageError) {
             Log.e(TAG, "On-device LLM linkage error: ${e.message}", e)
             LlmOutcome.Failure(
@@ -174,35 +187,79 @@ class OnDeviceLlmEngine(
         }
     }
 
-    private fun runInferenceOnWorkerThread(userText: String, english: Boolean): String {
-        val format = detectModelFormat(modelFile)
-        val systemPrompt = GemmaTextMealParser.buildSystemPrompt(english)
-        val userPrompt = GemmaTextMealParser.buildUserPrompt(userText, english)
-
+    private fun runInferenceOnWorkerThread(activeFile: File, userText: String, english: Boolean): String {
+        val format = detectModelFormat(activeFile)
+        if (format == ModelBinaryFormat.UNKNOWN) {
+            throw IllegalStateException(
+                if (english) "Unsupported or corrupted AI model file format."
+                else "Formato de archivo de IA no compatible o dañado."
+            )
+        }
         return when (format) {
-            ModelBinaryFormat.LITERT_LM -> runWithLiteRtLm(systemPrompt, userPrompt)
-            ModelBinaryFormat.MEDIAPIPE_TASK, ModelBinaryFormat.UNKNOWN ->
-                runWithMediaPipe(systemPrompt, userPrompt)
+            ModelBinaryFormat.LITERT_LM -> {
+                if (!activeFile.name.endsWith(".litertlm", ignoreCase = true)) {
+                    throw IllegalStateException(
+                        if (english) "Model file extension mismatch (.litertlm required)."
+                        else "La extensión del archivo del modelo no coincide (se requiere .litertlm)."
+                    )
+                }
+                val systemPrompt = GemmaTextMealParser.buildSystemPrompt(english)
+                val userPrompt = GemmaTextMealParser.buildUserPrompt(userText, english)
+                runWithLiteRtLm(activeFile, systemPrompt, userPrompt)
+            }
+            ModelBinaryFormat.MEDIAPIPE_TASK -> {
+                if (!activeFile.name.endsWith(".task", ignoreCase = true)) {
+                    throw IllegalStateException(
+                        if (english) "Model file extension mismatch (.task required)."
+                        else "La extensión del archivo del modelo no coincide (se requiere .task)."
+                    )
+                }
+                val systemPrompt = GemmaTextMealParser.buildSystemPrompt(english)
+                val userPrompt = GemmaTextMealParser.buildUserPrompt(userText, english)
+                runWithMediaPipe(activeFile, systemPrompt, userPrompt)
+            }
+            ModelBinaryFormat.UNKNOWN -> throw IllegalStateException("Unsupported model format")
         }
     }
 
-    private fun runWithMediaPipe(systemPrompt: String, userPrompt: String): String {
-        val llm = getOrCreateMediaPipeLlm()
+    private fun runWithMediaPipe(activeFile: File, systemPrompt: String, userPrompt: String): String {
         val combinedPrompt = "<start_of_turn>user\n$systemPrompt\n\n$userPrompt<end_of_turn>\n<start_of_turn>model\n"
-        return llm.generateResponse(combinedPrompt) ?: ""
+        val llm = getOrCreateMediaPipeLlm(activeFile, forceCpu = false)
+        return try {
+            llm.generateResponse(combinedPrompt) ?: ""
+        } catch (e: Exception) {
+            if (activeBackendLabel != "CPU") {
+                Log.w(TAG, "MediaPipe inference failed on $activeBackendLabel (${e.message}); retrying on CPU.")
+                try {
+                    mediaPipeLlm?.close()
+                } catch (_: Exception) {
+                }
+                mediaPipeLlm = null
+                val cpuLlm = getOrCreateMediaPipeLlm(activeFile, forceCpu = true)
+                cpuLlm.generateResponse(combinedPrompt) ?: ""
+            } else {
+                throw e
+            }
+        }
     }
 
-    private fun getOrCreateMediaPipeLlm(): LlmInference {
-        mediaPipeLlm?.let { return it }
+    private fun getOrCreateMediaPipeLlm(activeFile: File, forceCpu: Boolean): LlmInference {
+        if (!forceCpu) {
+            mediaPipeLlm?.let { return it }
+        }
 
-        val preferredOrder = when (capability.recommendedBackend) {
-            RecommendedBackend.NPU, RecommendedBackend.GPU -> listOf(
-                "GPU" to LlmInference.Backend.GPU,
-                "CPU" to LlmInference.Backend.CPU
-            )
-            else -> listOf(
-                "CPU" to LlmInference.Backend.CPU
-            )
+        val preferredOrder = if (forceCpu) {
+            listOf("CPU" to LlmInference.Backend.CPU)
+        } else {
+            when (capability.recommendedBackend) {
+                RecommendedBackend.NPU, RecommendedBackend.GPU -> listOf(
+                    "GPU" to LlmInference.Backend.GPU,
+                    "CPU" to LlmInference.Backend.CPU
+                )
+                else -> listOf(
+                    "CPU" to LlmInference.Backend.CPU
+                )
+            }
         }
 
         var lastError: Exception? = null
@@ -210,7 +267,7 @@ class OnDeviceLlmEngine(
             var candidate: LlmInference? = null
             try {
                 val options = LlmInference.LlmInferenceOptions.builder()
-                    .setModelPath(modelFile.absolutePath)
+                    .setModelPath(activeFile.absolutePath)
                     .setMaxTokens(MAX_TOKENS)
                     .setMaxTopK(40)
                     .setPreferredBackend(backend)
@@ -231,8 +288,8 @@ class OnDeviceLlmEngine(
         throw lastError ?: IllegalStateException("Could not initialize MediaPipe LlmInference.")
     }
 
-    private fun runWithLiteRtLm(systemPrompt: String, userPrompt: String): String {
-        val activeEngine = getOrCreateLiteRtLmEngine()
+    private fun runWithLiteRtLm(activeFile: File, systemPrompt: String, userPrompt: String): String {
+        val activeEngine = getOrCreateLiteRtLmEngine(activeFile)
         val conversationConfig = ConversationConfig(
             systemInstruction = Contents.of(systemPrompt),
             samplerConfig = SamplerConfig(
@@ -257,7 +314,7 @@ class OnDeviceLlmEngine(
         }
     }
 
-    private fun getOrCreateLiteRtLmEngine(): Engine {
+    private fun getOrCreateLiteRtLmEngine(activeFile: File): Engine {
         liteRtLmEngine?.let { return it }
 
         val cacheDir = File(appContext.cacheDir, "litertlm_cache").apply { mkdirs() }
@@ -269,7 +326,7 @@ class OnDeviceLlmEngine(
             var candidate: Engine? = null
             try {
                 val config = EngineConfig(
-                    modelPath = modelFile.absolutePath,
+                    modelPath = activeFile.absolutePath,
                     backend = backend,
                     maxNumTokens = MAX_TOKENS,
                     cacheDir = cacheDir.absolutePath
@@ -319,9 +376,14 @@ class OnDeviceLlmEngine(
         private const val TAG = "OnDeviceLlmEngine"
         private const val INFERENCE_TIMEOUT_SECONDS = 12L
         private const val MAX_TOKENS = 512
+        const val MIN_MODEL_SIZE_BYTES = 10L * 1024L * 1024L
 
         @JvmStatic
-        fun validateModelFile(file: File, english: Boolean): String? {
+        fun validateModelFile(
+            file: File,
+            english: Boolean,
+            minSizeBytes: Long = MIN_MODEL_SIZE_BYTES
+        ): String? {
             if (!file.exists() || !file.isFile) {
                 return if (english) "Local AI model is not downloaded."
                 else "El modelo de IA local no está descargado."
@@ -330,11 +392,42 @@ class OnDeviceLlmEngine(
                 return if (english) "Cannot read local AI model file. Try deleting and downloading it again."
                 else "No se puede leer el archivo del modelo local. Intenta eliminarlo y volver a descargarlo."
             }
-            if (file.length() <= 0L) {
-                return if (english) "Local AI model file is empty or corrupted."
-                else "El archivo del modelo local está vacío o dañado."
+            if (file.length() < minSizeBytes) {
+                return if (english) "Local AI model file is incomplete or corrupted. Delete it and download again."
+                else "El archivo del modelo local está incompleto o dañado. Elimínalo y vuelve a descargarlo."
+            }
+            val format = detectModelFormat(file)
+            if (format == ModelBinaryFormat.UNKNOWN) {
+                return if (english) "Unrecognized AI model header. Delete the file and download again."
+                else "Cabecera de modelo de IA no reconocida. Elimínalo y vuelve a descargarlo."
+            }
+            val nameLower = file.name.lowercase()
+            if (format == ModelBinaryFormat.MEDIAPIPE_TASK && !nameLower.endsWith(".task")) {
+                return if (english) "Model file extension mismatch (.task required)."
+                else "La extensión del archivo del modelo no coincide (se requiere .task)."
+            }
+            if (format == ModelBinaryFormat.LITERT_LM && !nameLower.endsWith(".litertlm")) {
+                return if (english) "Model file extension mismatch (.litertlm required)."
+                else "La extensión del archivo del modelo no coincide (se requiere .litertlm)."
             }
             return null
+        }
+
+        @JvmStatic
+        fun sanitizeErrorMessage(raw: String?, english: Boolean): String {
+            val cleaned = raw
+                ?.replace("%s", "")
+                ?.replace("%d", "")
+                ?.replace(Regex("INVALID_ARGUMENT:\\s*", RegexOption.IGNORE_CASE), "")
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                .orEmpty()
+            return if (cleaned.isNotBlank()) {
+                cleaned
+            } else {
+                if (english) "Could not initialize local AI engine."
+                else "No se pudo inicializar el motor de IA local."
+            }
         }
 
         @JvmStatic
@@ -350,8 +443,19 @@ class OnDeviceLlmEngine(
             }
             if (read < 2) return ModelBinaryFormat.UNKNOWN
 
-            // ZIP magic bytes 'P' 'K' -> MediaPipe .task bundle
+            // Standard ZIP magic bytes 'P' 'K' at offset 0 -> MediaPipe .task bundle
             if (header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()) {
+                return ModelBinaryFormat.MEDIAPIPE_TASK
+            }
+            // MediaPipe padded .task bundle: 00 00 00 00 'P' 'K' at offset 4 (e.g. Gemma3-1B-IT_*.task)
+            if (read >= 6 &&
+                header[0] == 0x00.toByte() &&
+                header[1] == 0x00.toByte() &&
+                header[2] == 0x00.toByte() &&
+                header[3] == 0x00.toByte() &&
+                header[4] == 0x50.toByte() &&
+                header[5] == 0x4B.toByte()
+            ) {
                 return ModelBinaryFormat.MEDIAPIPE_TASK
             }
             // ASCII "LITERTLM" -> LiteRT-LM .litertlm bundle
@@ -361,11 +465,7 @@ class OnDeviceLlmEngine(
                     return ModelBinaryFormat.LITERT_LM
                 }
             }
-            return if (file.name.endsWith(".task", ignoreCase = true)) {
-                ModelBinaryFormat.MEDIAPIPE_TASK
-            } else {
-                ModelBinaryFormat.UNKNOWN
-            }
+            return ModelBinaryFormat.UNKNOWN
         }
     }
 }

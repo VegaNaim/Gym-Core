@@ -374,7 +374,7 @@ class AnalyticsFragment : Fragment() {
         override fun onEditPastSession(sessionId: Long) {
             if (!isAdded) return
             UiHelper.vibrateClick(requireContext())
-            EditPastSessionBottomSheet.newInstance(sessionId)
+            EditPastSessionBottomSheet.newInstance(sessionId, useAnalyticsAccent = true)
                 .show(childFragmentManager, "edit_past_session")
         }
 

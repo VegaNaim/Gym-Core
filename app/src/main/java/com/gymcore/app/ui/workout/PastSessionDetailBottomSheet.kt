@@ -213,9 +213,11 @@ class PastSessionDetailBottomSheet : BottomSheetDialogFragment() {
     private fun openEditor() {
         val id = sessionId
         val fm = parentFragmentManager
+        val fromAnalytics = parentFragment is com.gymcore.app.ui.AnalyticsFragment
         dismiss()
         if (id > 0L) {
-            EditPastSessionBottomSheet.newInstance(id).show(fm, "edit_past_session")
+            EditPastSessionBottomSheet.newInstance(id, useAnalyticsAccent = fromAnalytics)
+                .show(fm, "edit_past_session")
         }
     }
 

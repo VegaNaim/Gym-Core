@@ -55,6 +55,7 @@ import com.gymcore.app.nutrition.GemmaTextMealParser
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import kotlin.math.abs
@@ -121,8 +122,10 @@ object QuickTextMealComposeHost {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             GymCoreTheme {
-                val state by stateFlow.collectAsState()
-                QuickTextMealSheet(state = state, actions = actions)
+                SectionTextSelectionScope(LocalGymCoreAccents.current.nutrition) {
+                    val state by stateFlow.collectAsState()
+                    QuickTextMealSheet(state = state, actions = actions)
+                }
             }
         }
     }
@@ -511,6 +514,7 @@ private fun ResolvedTextMealCard(
                         shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accents.nutrition,
+                            cursorColor = accents.nutrition,
                             unfocusedBorderColor = accents.borderSubtle
                         )
                     )
@@ -575,6 +579,7 @@ private fun ResolvedTextMealCard(
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accents.nutrition,
+                        cursorColor = accents.nutrition,
                         unfocusedBorderColor = accents.borderSubtle
                     )
                 )

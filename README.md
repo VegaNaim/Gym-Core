@@ -6,8 +6,8 @@
 - **ID de aplicación:** `com.gymcore.app`
 - **Compatibilidad Android:** `minSdk 24` (Android 7.0) · `targetSdk 37` / `compileSdk 37`
 - **Base de datos local:** Room `2.6.1` procesado con **KSP `2.3.6`** (`gym_core.db`, esquema **versión 14**, 7 entidades, migraciones aditivas `3 → 14` sin `DROP TABLE` ni `fallbackToDestructiveMigration()`)
-- **Lenguajes e interfaz:** **100 % Kotlin `2.3.10` + Jetpack Compose** (BOM `2024.12.01`, Material 3) — **174 archivos `.kt`** en producción (`0` archivos `.java` restantes)
-- **Pruebas unitarias verificadas:** **39 suites / 174 pruebas JVM** (`testDebugUnitTest`, 0 fallos, 0 errores)
+- **Lenguajes e interfaz:** **100 % Kotlin `2.3.10` + Jetpack Compose** (BOM `2024.12.01`, Material 3) — **175 archivos `.kt`** en producción (`0` archivos `.java` restantes)
+- **Pruebas unitarias verificadas:** **40 suites / 180 pruebas JVM** (`testDebugUnitTest`, 0 fallos, 0 errores)
 - **Identidad visual:** Estética minimalista de alto contraste con acentos **Neón** por módulo, scroll 100 % nativo sin barras visibles, selector **Sistema / Oscuro / Claro** (`ThemePreferences`) e **ícono dinámico de la app** (`AppIconSwitcher`)
 - **Idiomas soportados:** Español (`es`, por defecto) e Inglés (`en`) con cambio dinámico en tiempo real
 
@@ -22,7 +22,7 @@
 | **Ícono dinámico** | `AppIconSwitcher` + `<activity-alias>` (`.MainActivityDark` / `.MainActivityLight` hacia `.SplashActivity`) + íconos adaptativos `ic_launcher_dark` / `ic_launcher_light` con capa `<monochrome>` (Android 13+) |
 | **Arquitectura** | MVVM (`MainViewModel`, `WorkoutViewModel`, `NutritionViewModel`, `AnalyticsViewModel`, `FoodScanViewModel`), patrón `UiState` inmutable + `Actions` + `ComposeHost` (`DisposeOnViewTreeLifecycleDestroyed`) |
 | **Persistencia local** | Room `2.6.1` (`gym_core.db`, v14, KSP), `ActiveWorkoutDraftStore` (SharedPreferences JSON con re-anclaje tras reinicio), `BackupManager` (respaldos JSON y exportación CSV vía SAF) |
-| **IA On-Device** | **LiteRT `2.5.0`** (`litert-ynnpack` + `litert-gpu`) para clasificación de platillos mexicanos en fotos, motor LLM dual (**MediaPipe Tasks GenAI `0.10.35`** para `.task` + **LiteRT-LM `0.21.0`** para `.litertlm`, autodetección por *magic bytes*) para **Gemma 3 1B (INT8)** opcional solo de texto, ML Kit Image Labeling `17.0.9` + perfilado HSV como respaldo, tabla determinista `nutrition_foods` en Room |
+| **IA On-Device** | **Google AIY Vision Classifier Food V1** (`aiy_vision_classifier_food_V1.tflite`, 21.15 MB, 2,024 platillos) + vectorización espacial HSV 3×3/textura con similitud coseno (`FoodVectorClassifierEngine`) sobre **LiteRT `2.5.0`**, motor LLM dual (**MediaPipe Tasks GenAI `0.10.25`** para `.task` + **LiteRT-LM `0.21.0`** para `.litertlm`, con migración automática `gemma3_1b.litertlm` → `gemma3_1b.task`), ML Kit Image Labeling `17.0.9` como último respaldo y tabla determinista `nutrition_foods` en Room |
 | **Nube y Seguridad** | Firebase BoM `35.3.0` (`firebase-auth`, `firebase-firestore`), cursor incremental autoritativo `serverUpdatedAt` (`FieldValue.serverTimestamp()`), reglas `firestore.rules`, `androidx.security:security-crypto:1.1.0-alpha06` |
 | **App Links y Worker** | **Cloudflare Worker** (`cloudflare-worker/`, `gymcore-links` en `https://gymcore-links.gymcore-app.workers.dev`) sirviendo `/.well-known/assetlinks.json` (Android App Links con `autoVerify="true"`) y `/s?d=...` (OpenGraph + redirección a `gymcore://share?d=...`) |
 | **Suscripciones y Pro** | **Google Play Billing `9.2.1`** (`gymcore_pro_monthly`, `gymcore_pro_yearly`, `BillingManager` con `enableAutoServiceReconnection()` y `QueryProductDetailsResult`) + `EntitlementsManager` con override remoto de solo lectura desde Firestore (`users/{uid}/account/entitlement`) |
@@ -38,11 +38,11 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
 1. **Tabla nutricional determinista en Room (Fase 2 · migración `13 → 14`):**
    - `NutritionFoodEntity` + `NutritionFoodDao` (`nutrition_foods`) con **390 alimentos** (`foods_nutrition_db.json`, `version = 2`), índices en `normalizedName`, `category` y `lastUsedAt`.
    - Sembrado fuera del hilo principal (`AppDatabase.databaseWriteExecutor`) con control de versión de catálogo y preservación de `lastUsedAt` para recientes (`seedPreservingRecents`).
-2. **Clasificador ligero LiteRT de platillos mexicanos (Fase 3):**
-   - `LiteRtMexicanFoodEngine.kt` (`EngineType.LITERT_MEXICAN`) sobre **LiteRT `2.5.0`** (`litert-ynnpack` + `litert-gpu` excluyendo el transitivo `litert` para evitar colisiones de namespace/librerías `.so`), ejecución confinada a hilo dedicado con GPU y respaldo automático a CPU.
-   - Manifiesto desacoplado `app/src/main/assets/models/mexican_food_labels.json` con **32 platillos mexicanos** validados 1:1 contra `foods_nutrition_db.json` (`MexicanFoodLabelsManifest.kt`).
-   - Enrutamiento en `FoodVisionRouter.kt`: confianza `>= 0.55` (seguro + Top-3), `0.30..0.55` (incierto con macros en `0` + Top-3), `< 0.30` o `.tflite` ausente → respaldo transparente a `LabelingEngine` (ML Kit + HSV).
-   - Pipeline reproducible de entrenamiento y cuantización INT8: `scripts/ml/train_mexican_food_classifier.py`.
+2. **Clasificador visual vectorial embebido (`FoodVectorClassifierEngine.kt` + AIY Food V1):**
+   - Modelo real embebido `app/src/main/assets/models/aiy_vision_classifier_food_V1.tflite` (`21.15 MB`, 2,024 platillos) + `aiy_food_V1_labelmap.csv` ejecutado sobre **LiteRT `2.5.0`** (`CompiledModel`, GPU con respaldo automático a CPU) con **promedio multi-crop** (cuadro completo + recorte central al 78 %).
+   - **Vectorización visual determinista sin IA** (histograma espacial HSV 3×3 + densidad de bordes/textura + proporciones de salsas roja/verde/crema/tortilla/café) comparada mediante **similitud coseno** para desempate fino de variantes mexicanas (p. ej. *Enchiladas rojas* vs *Enchiladas verdes* vs *Enmoladas*, evitando falsos positivos como sushi) y mapeo directo a los 390 alimentos de `nutrition_foods`.
+   - Umbral estricto de no-comida/baja confianza (`No estoy seguro — búscalo en el catálogo`, `0 kcal`) y badge **`Visión vectorial local`** / **`Local vector vision`**; `LabelingEngine` (ML Kit + HSV) queda únicamente como último respaldo.
+   - También se conserva `LiteRtMexicanFoodEngine.kt` y el pipeline reproducible `scripts/ml/train_mexican_food_classifier.py`.
 3. **Escáner refactorizado a Jetpack Compose (Fase 4):**
    - `FoodScanUiState.kt`, `FoodScanViewModel.kt` y `FoodScanSheet.kt` (con host delgado `FoodScanBottomSheet.kt`, eliminando `bottom_sheet_food_scan.xml`).
    - Confirmación explícita obligatoria antes de guardar: candidatos sugeridos (`Top-3` con porcentaje), buscador en vivo sobre `NutritionFoodDao.searchSync(...)`, lista de recientes, presets de porción (`Pequeña 0.7×`, `Normal 1.0×`, `Grande 1.4×`), slider y gramos exactos, badge de trazabilidad **`Tabla nutricional local · Room`**, y CTA **Confirmar y guardar** deshabilitado si no hay platillo real o gramos ≤ 0.
@@ -55,7 +55,8 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
    - `OnDeviceModelManager.kt`: descarga pública directa desde GitHub Releases (`https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`, `HTTP 200 OK`, `1,073,765,694 bytes` / `~1.07 GB`, sin error `401`), SHA-256 verificado (`e79a6c3fc0fd109f3b2697e7ae0905fcfded68640656d0433ca6276dc8d1b734`), seguimiento manual de redirecciones (`301`/`302`/`303`/`307`/`308`), hasta **2 reintentos automáticos** (`1.2 s`) ante fallos transitorios en Wi-Fi, escritura atómica a `.tmp`, validación SHA-256, `formatReadableSize(...)`, y respaldo offline **`Importar archivo local (.litertlm)`**.
    - `AiModelSettingsSection.kt` en **Cuenta** (`ProScreen.kt`): diseño minimalista en **tipo oración** con encabezado sin truncar (`Asistente IA local`), subtítulo corto (`Opcional · 100 % local`), píldora de estado (`GPU · recomendado` / `NPU · recomendado` / `CPU · disponible` / `No compatible`), 2 minitarjetas simétricas de RAM disponible y espacio libre, nota informativa compacta (`Gemma 3 1B (INT8) · ~1.07 GB · Solo Wi-Fi`) y botón principal dorado.
 5. **LLM opcional Gemma 3 1B para texto libre (Fase 6):**
-   - Motor dual en `OnDeviceLlmEngine.kt` con validación defensiva del archivo (`exists`, `isFile`, `canRead`, `length > 0`) y detección automática por *magic bytes*: **MediaPipe Tasks GenAI `0.10.35`** (`LlmInference`, `GPU` → `CPU`) para paquetes `.task` (`PK`) y **LiteRT-LM `0.21.0`** para `.litertlm` (`LITERTLM`), timeout estricto de `12 s`, candado de concurrencia, cancelación limpia y `close()` inmediato para liberar RAM.
+   - `OnDeviceModelManager.kt` guarda el paquete de GitHub Releases con su extensión real **`gemma3_1b.task`** e incluye **migración automática en disco** (`gemma3_1b.litertlm` con cabecera `PK` → `gemma3_1b.task`) sin volver a descargar 1.07 GB.
+   - Motor dual en `OnDeviceLlmEngine.kt` con validación defensiva (`> 10 MB`, extensión coincidente con *magic bytes*), **MediaPipe Tasks GenAI `0.10.25`** (`LlmInference`, con respaldo automático `GPU` → `CPU` tanto en inicialización como en inferencia) para `.task` y **LiteRT-LM `0.21.0`** para `.litertlm`, sanitización de mensajes de error (sin `%s` literal), timeout estricto de `12 s` y `close()` inmediato.
    - `GemmaTextMealParser.kt`: prompt compacto ES/EN que exige únicamente JSON `[{"term","quantity","unit"}]` (máx. 6 ítems), descarta cualquier caloría/macro inventado por el LLM, normaliza unidades y resuelve estrictamente contra `nutrition_foods` (ítems sin coincidencia quedan en `0 kcal`).
    - `QuickTextMealSheet.kt` + `QuickTextMealBottomSheet.kt`: hoja Compose accesible en **Nutrición** (`Registrar por texto (IA)`) **únicamente cuando el modelo está descargado y listo**, permitiendo editar gramos, reemplazar platillos desde Room o quitar ítems antes de guardar.
 6. **Benchmarks reproducibles solo en Debug (Fase 7):**
@@ -118,8 +119,8 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
 ```powershell
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
-- **Suites y pruebas verificadas en `app/src/test/`:** **39 suites / 174 pruebas JVM** (`0` fallos, `0` errores), incluyendo:
-  - IA On-Device: `LiteRtMexicanFoodEngineTest`, `FoodVisionRouterTest`, `FoodScanViewModelTest`, `DeviceAiCapabilityDetectorTest`, `OnDeviceModelManagerTest`, `GemmaTextMealParserTest`, `AiBenchmarkMetricsTest`.
+- **Suites y pruebas verificadas en `app/src/test/`:** **40 suites / 180 pruebas JVM** (`0` fallos, `0` errores), incluyendo:
+  - IA On-Device: `FoodVectorClassifierEngineTest`, `LiteRtMexicanFoodEngineTest`, `FoodVisionRouterTest`, `FoodScanViewModelTest`, `DeviceAiCapabilityDetectorTest`, `OnDeviceModelManagerTest`, `GemmaTextMealParserTest`, `AiBenchmarkMetricsTest`.
   - Core / Persistencia / Exportación: `RoomMigrationTest`, `EntitlementsManagerTest`, `FirebaseSyncLifecycleTest`, `ReportExportManagerTest`, `DateTimeFormatHelperTest`, `WorkoutTimerControllerTest`, `PastSessionEditorEngineTest`, `BodyFatCalculatorTest`, `MuscleVolumeCalculatorTest`, `WeeklyCrossSummaryEngineTest`, `BackupManagerTest`.
 - **APK Release generado:** `app\build\outputs\apk\release\app-release.apk`
 - **Reportes JUnit XML:** `app\build\test-results\testDebugUnitTest\*.xml`

@@ -128,12 +128,12 @@ fun PrivacyPolicySheet(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(accents.workout.copy(alpha = 0.14f))
+                        .background(accents.pro.copy(alpha = 0.14f))
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_privacy_shield),
                         contentDescription = null,
-                        tint = accents.workout,
+                        tint = accents.pro,
                         modifier = Modifier.size(20.dp)
                     )
                 }

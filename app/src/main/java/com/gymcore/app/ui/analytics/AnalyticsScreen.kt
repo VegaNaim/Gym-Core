@@ -82,6 +82,7 @@ import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 import com.gymcore.app.ui.view.BodyMuscleMapView
 import kotlinx.coroutines.launch
 
@@ -243,9 +244,11 @@ object AnalyticsComposeHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 GymCoreTheme {
-                    val state by stateLiveData.observeAsState(AnalyticsUiState())
-                    val hapticActions = rememberHapticActions(actions)
-                    AnalyticsScreen(state = state, actions = hapticActions)
+                    SectionTextSelectionScope(LocalGymCoreAccents.current.analytics) {
+                        val state by stateLiveData.observeAsState(AnalyticsUiState())
+                        val hapticActions = rememberHapticActions(actions)
+                        AnalyticsScreen(state = state, actions = hapticActions)
+                    }
                 }
             }
         }
@@ -1301,8 +1304,8 @@ private fun ProAnalyticsLockCard(onUnlockPro: () -> Unit) {
                 onClick = onUnlockPro,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = accents.workout,
-                    contentColor = colorScheme.onSecondary
+                    containerColor = accents.analytics,
+                    contentColor = colorScheme.onTertiary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1771,8 +1774,8 @@ private fun BodyMeasurementsCard(
                 onClick = actions::onAddBodyMeasurement,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = accents.workout,
-                    contentColor = colorScheme.onSecondary
+                    containerColor = accents.analytics,
+                    contentColor = colorScheme.onTertiary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

@@ -142,6 +142,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
                 }
             }
             styleNutritionPeriodButtons()
+            stylePrintButton()
         }
 
         UiHelper.attachPressAnimation(
@@ -172,6 +173,28 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
             btn.strokeWidth = if (selected) 0 else strokePx
             btn.strokeColor = idleStroke
         }
+    }
+
+    private fun stylePrintButton() {
+        val ctx = requireContext()
+        val isDark = com.gymcore.app.utils.ThemePreferences.isDarkActive(ctx)
+        val amberMain = if (isDark) 0xFFFBBF24.toInt() else 0xFFD97706.toInt()
+        val amberText = if (isDark) 0xFFFBBF24.toInt() else 0xFFB45309.toInt()
+        val normalBg = if (isDark) 0x26FBBF24 else 0x1FD97706
+        val pressedBg = if (isDark) 0x42FBBF24 else 0x38D97706
+        val borderCol = if (isDark) 0xA6FBBF24.toInt() else 0x99D97706.toInt()
+        val rippleCol = if (isDark) 0x33FBBF24 else 0x29D97706
+
+        val bgStates = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(pressedBg, normalBg)
+        )
+        btnPrintPdf.backgroundTintList = bgStates
+        btnPrintPdf.setTextColor(amberText)
+        btnPrintPdf.iconTint = android.content.res.ColorStateList.valueOf(amberMain)
+        btnPrintPdf.strokeColor = android.content.res.ColorStateList.valueOf(borderCol)
+        btnPrintPdf.strokeWidth = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        btnPrintPdf.rippleColor = android.content.res.ColorStateList.valueOf(rippleCol)
     }
 
     private fun runNutritionPrint() {

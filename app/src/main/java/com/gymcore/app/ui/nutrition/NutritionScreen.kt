@@ -60,6 +60,7 @@ import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 
 data class TagFilterUi(
     val key: String,
@@ -134,11 +135,13 @@ object NutritionComposeHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 GymCoreTheme {
-                    val state by stateLiveData.observeAsState(
-                        initial = stateLiveData.value ?: NutritionUiState()
-                    )
-                    val hapticActions = rememberHapticActions(actions)
-                    NutritionScreen(state = state, actions = hapticActions)
+                    SectionTextSelectionScope(LocalGymCoreAccents.current.nutrition) {
+                        val state by stateLiveData.observeAsState(
+                            initial = stateLiveData.value ?: NutritionUiState()
+                        )
+                        val hapticActions = rememberHapticActions(actions)
+                        NutritionScreen(state = state, actions = hapticActions)
+                    }
                 }
             }
         }

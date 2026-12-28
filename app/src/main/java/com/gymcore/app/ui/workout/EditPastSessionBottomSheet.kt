@@ -89,6 +89,17 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
     private var hasUnsavedChanges = false
     private val exercises = mutableListOf<EditableExerciseModel>()
 
+    private val pickerAccent: com.gymcore.app.ui.components.DatePickerAccent
+        get() {
+            val fromArg = arguments?.getBoolean(ARG_USE_ANALYTICS_ACCENT, false) == true
+            val fromParent = parentFragment is com.gymcore.app.ui.AnalyticsFragment
+            return if (fromArg || fromParent) {
+                com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
+            } else {
+                com.gymcore.app.ui.components.DatePickerAccent.WORKOUT
+            }
+        }
+
     override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
 
     override fun onCreateView(
@@ -160,7 +171,7 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
         override fun onPickStartDate() {
             if (!isAdded) return
             UiHelper.vibrateClick(requireContext())
-            DateTimeFormatHelper.showDatePicker(requireContext(), startTimestamp) { updated ->
+            DateTimeFormatHelper.showDatePicker(requireContext(), startTimestamp, pickerAccent) { updated ->
                 startTimestamp = updated
                 endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
                     startTimestamp, durationSeconds
@@ -173,7 +184,7 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
         override fun onPickStartTime() {
             if (!isAdded) return
             UiHelper.vibrateClick(requireContext())
-            DateTimeFormatHelper.showTimePicker(requireContext(), startTimestamp) { updated ->
+            DateTimeFormatHelper.showTimePicker(requireContext(), startTimestamp, pickerAccent) { updated ->
                 startTimestamp = updated
                 endTimestamp = PastSessionEditorEngine.computeEndTimestampFromStart(
                     startTimestamp, durationSeconds
@@ -192,7 +203,7 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
         override fun onPickEndTime() {
             if (!isAdded) return
             UiHelper.vibrateClick(requireContext())
-            DateTimeFormatHelper.showTimePicker(requireContext(), endTimestamp) { pickedEnd ->
+            DateTimeFormatHelper.showTimePicker(requireContext(), endTimestamp, pickerAccent) { pickedEnd ->
                 endTimestamp = pickedEnd
                 durationSeconds = PastSessionEditorEngine.computeDurationSecondsFromEnd(
                     startTimestamp, endTimestamp
@@ -460,7 +471,8 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
             getString(R.string.past_session_end_time_btn, DateTimeFormatHelper.formatTimeOnly(endTimestamp)),
             blockUis,
             sessionNotes,
-            isSaving
+            isSaving,
+            useAnalyticsAccent = pickerAccent == com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
         )
     }
 
@@ -549,8 +561,13 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
             }
             .create()
         dialog.show()
+        val accentRes = if (pickerAccent == com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS) {
+            R.color.accent_analytics
+        } else {
+            R.color.accent_workout
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(
-            ContextCompat.getColor(context, R.color.text_primary)
+            ContextCompat.getColor(context, accentRes)
         )
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(
             ContextCompat.getColor(context, R.color.text_primary)
@@ -829,13 +846,16 @@ class EditPastSessionBottomSheet : BottomSheetDialogFragment() {
 
     companion object {
         private const val ARG_SESSION_ID = "arg_session_id"
+        private const val ARG_USE_ANALYTICS_ACCENT = "arg_use_analytics_accent"
         private const val PREFS_SESSION_NOTES = "past_session_notes_prefs"
 
         @JvmStatic
-        fun newInstance(sessionId: Long): EditPastSessionBottomSheet =
+        @JvmOverloads
+        fun newInstance(sessionId: Long, useAnalyticsAccent: Boolean = false): EditPastSessionBottomSheet =
             EditPastSessionBottomSheet().apply {
                 arguments = Bundle().apply {
                     putLong(ARG_SESSION_ID, sessionId)
+                    putBoolean(ARG_USE_ANALYTICS_ACCENT, useAnalyticsAccent)
                 }
             }
 

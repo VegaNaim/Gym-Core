@@ -13,6 +13,19 @@ object FoodVisionEngineFactory {
     private const val TAG = "FoodVisionFactory"
 
     @JvmStatic
+    fun createFoodVectorClassifierEngineOrNull(appContext: Context): FoodVisionEngine? {
+        return try {
+            FoodVectorClassifierEngine(appContext)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to create FoodVectorClassifierEngine: ${e.message}", e)
+            null
+        } catch (e: LinkageError) {
+            Log.e(TAG, "Linkage error creating FoodVectorClassifierEngine: ${e.message}", e)
+            null
+        }
+    }
+
+    @JvmStatic
     fun createLiteRtMexicanFoodEngineOrNull(appContext: Context): FoodVisionEngine? {
         return try {
             LiteRtMexicanFoodEngine(appContext)

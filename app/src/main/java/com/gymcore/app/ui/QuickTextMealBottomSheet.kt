@@ -260,7 +260,8 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
             val locale = if (english) Locale.US else Locale.forLanguageTag("es-MX")
             DateTimeFormatHelper.showTimePicker(
                 requireContext(),
-                uiState.value.targetDateEpoch
+                uiState.value.targetDateEpoch,
+                DatePickerAccent.NUTRITION
             ) { updated ->
                 uiState.update {
                     it.copy(

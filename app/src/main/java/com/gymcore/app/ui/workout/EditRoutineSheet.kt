@@ -289,6 +289,7 @@ fun EditRoutineSheet(
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accents.workout,
+                                cursorColor = accents.workout,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -470,6 +471,7 @@ fun EditRoutineSheet(
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accents.workout,
+                                cursorColor = accents.workout,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,

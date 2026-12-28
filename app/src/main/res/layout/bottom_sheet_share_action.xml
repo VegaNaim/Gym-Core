@@ -338,11 +338,11 @@
                 android:visibility="gone"
                 app:backgroundTint="@color/btn_secondary_bg"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_file_pdf"
+                app:icon="@drawable/ic_print"
                 app:iconGravity="start"
                 app:iconPadding="10dp"
                 app:iconSize="20dp"
-                app:iconTint="@color/accent_nutrition"
+                app:iconTint="@color/accent_pro"
                 app:strokeColor="@color/btn_secondary_stroke"
                 app:strokeWidth="1dp" />
 

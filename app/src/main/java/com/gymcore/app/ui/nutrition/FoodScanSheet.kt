@@ -44,15 +44,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,7 @@ import com.gymcore.app.nutrition.FoodColorProfile
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 import kotlin.math.abs
@@ -93,13 +97,21 @@ object FoodScanComposeHost {
     fun createComposeView(
         context: Context,
         stateFlow: StateFlow<FoodScanUiState>,
-        actions: FoodScanActions
+        actions: FoodScanActions,
+        onScrollTopChanged: (Boolean) -> Unit = {}
     ): ComposeView = ComposeView(context).apply {
+        isNestedScrollingEnabled = true
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             GymCoreTheme {
-                val state by stateFlow.collectAsState()
-                FoodScanSheet(state = state, actions = actions)
+                SectionTextSelectionScope(LocalGymCoreAccents.current.nutrition) {
+                    val state by stateFlow.collectAsState()
+                    FoodScanSheet(
+                        state = state,
+                        actions = actions,
+                        onScrollTopChanged = onScrollTopChanged
+                    )
+                }
             }
         }
     }
@@ -110,12 +122,20 @@ object FoodScanComposeHost {
 fun FoodScanSheet(
     state: FoodScanUiState,
     actions: FoodScanActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onScrollTopChanged: (Boolean) -> Unit = {}
 ) {
     val accents = LocalGymCoreAccents.current
     val cs = MaterialTheme.colorScheme
     val english = state.english
     val searchFocusRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    val nestedScrollInterop = rememberNestedScrollInteropConnection()
+
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value == 0 }
+            .collect { atTop -> onScrollTopChanged(atTop) }
+    }
 
     LaunchedEffect(state.phase) {
         if (state.phase == FoodScanPhase.UNCERTAIN) {
@@ -132,7 +152,8 @@ fun FoodScanSheet(
             .background(cs.surface)
             .navigationBarsPadding()
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .nestedScroll(nestedScrollInterop)
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp)
             .padding(top = 4.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -559,7 +580,7 @@ private fun PortionSection(
                 color = cs.onSurface
             )
             Text(
-                text = "${selectedFood.getLocalizedServing(english)} (${selectedFood.servingGrams} g)",
+                text = formatServingWithoutDuplicateGrams(selectedFood.getLocalizedServing(english), selectedFood.servingGrams),
                 style = GymCoreTextStyles.CaptionMuted.copy(fontFeatureSettings = "tnum"),
                 color = accents.textMuted,
                 maxLines = 1,
@@ -889,7 +910,7 @@ private fun SearchResultRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${item.getLocalizedServing(english)} · ${item.servingGrams} g",
+                text = formatServingRowMeta(item.getLocalizedServing(english), item.servingGrams),
                 style = GymCoreTextStyles.CaptionMuted.copy(fontFeatureSettings = "tnum"),
                 color = accents.textMuted,
                 maxLines = 1,
@@ -939,6 +960,30 @@ private fun formatMacro(value: Double): String {
         return value.roundToInt().toString()
     }
     return String.format(Locale.US, "%.1f", value)
+}
+
+private val GRAMS_PAREN_REGEX = Regex("\\(\\s*\\d+\\s*(?:g|gr|ml)\\s*\\)", RegexOption.IGNORE_CASE)
+
+internal fun formatServingWithoutDuplicateGrams(serving: String, grams: Int): String {
+    val clean = serving.trim()
+    if (clean.isEmpty()) return if (grams > 0) "$grams g" else ""
+    if (grams <= 0) return clean
+    return if (GRAMS_PAREN_REGEX.containsMatchIn(clean)) {
+        GRAMS_PAREN_REGEX.replace(clean, "($grams g)")
+    } else {
+        "$clean ($grams g)"
+    }
+}
+
+internal fun formatServingRowMeta(serving: String, grams: Int): String {
+    val clean = serving.trim()
+    if (clean.isEmpty()) return if (grams > 0) "$grams g" else ""
+    if (grams <= 0) return clean
+    return if (GRAMS_PAREN_REGEX.containsMatchIn(clean)) {
+        clean
+    } else {
+        "$clean · $grams g"
+    }
 }
 
 private val previewSampleFood = FoodCatalogItem(

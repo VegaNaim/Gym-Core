@@ -184,13 +184,17 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         }
 
         btnDate.setOnClickListener {
-            DateTimeFormatHelper.showDatePicker(this, dateEpochMillis) { updated ->
+            DateTimeFormatHelper.showDatePicker(
+                this, dateEpochMillis, com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
+            ) { updated ->
                 dateEpochMillis = updated
                 refreshDateTimeLabels()
             }
         }
         btnTime.setOnClickListener {
-            DateTimeFormatHelper.showTimePicker(this, dateEpochMillis) { updated ->
+            DateTimeFormatHelper.showTimePicker(
+                this, dateEpochMillis, com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
+            ) { updated ->
                 dateEpochMillis = updated
                 refreshDateTimeLabels()
             }

@@ -74,10 +74,10 @@ fun AiModelSettingsSection(
     val accents = LocalGymCoreAccents.current
     val isDark = colors.surface.luminance() < 0.5f
 
-    // Harmonized colors matching Cuenta / ProScreen (refined emerald status + gold CTA)
+    // Harmonized gold identity matching Cuenta / ProScreen
     val metricBg = if (isDark) Color(0xFF1C1C21) else Color(0xFFF4F4F5)
     val metricBorder = if (isDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val statusEmerald = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val proAccent = accents.pro
     val ctaContainer = accents.pro
     val ctaContent = Color(0xFF09090B)
     val formattedBadge = formatBadgeLabel(state.backendBadgeLabel)
@@ -120,7 +120,7 @@ fun AiModelSettingsSection(
 
                 if (formattedBadge.isNotBlank()) {
                     Spacer(modifier = Modifier.width(10.dp))
-                    val badgeColor = if (state.isSupported) statusEmerald else accents.textMuted
+                    val badgeColor = if (state.isSupported) proAccent else accents.textMuted
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = badgeColor.copy(alpha = if (isDark) 0.14f else 0.10f),
@@ -328,13 +328,13 @@ fun AiModelSettingsSection(
                             Text(
                                 text = stringResource(R.string.ai_model_verifying_label),
                                 style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                                color = statusEmerald
+                                color = proAccent
                             )
                             LinearProgressIndicator(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(7.dp),
-                                color = statusEmerald,
+                                color = proAccent,
                                 trackColor = metricBorder,
                                 strokeCap = StrokeCap.Round
                             )
@@ -347,8 +347,8 @@ fun AiModelSettingsSection(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = statusEmerald.copy(alpha = if (isDark) 0.12f else 0.09f),
-                        border = BorderStroke(1.dp, statusEmerald.copy(alpha = if (isDark) 0.30f else 0.25f))
+                        color = proAccent.copy(alpha = if (isDark) 0.14f else 0.10f),
+                        border = BorderStroke(1.dp, proAccent.copy(alpha = if (isDark) 0.35f else 0.28f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -365,12 +365,12 @@ fun AiModelSettingsSection(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(statusEmerald)
+                                        .background(proAccent)
                                 )
                                 Text(
                                     text = stringResource(R.string.ai_model_installed_status),
                                     style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                                    color = statusEmerald
+                                    color = proAccent
                                 )
                             }
                             Text(

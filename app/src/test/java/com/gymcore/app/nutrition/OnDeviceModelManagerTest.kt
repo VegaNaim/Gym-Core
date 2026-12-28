@@ -251,11 +251,77 @@ class OnDeviceModelManagerTest {
             OnDeviceLlmEngine.detectModelFormat(taskFile)
         )
 
+        val paddedTaskFile = File(dir, "gemma3_1b_padded.task")
+        // Exact header from Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task: 00 00 00 00 PK\x03\x04
+        paddedTaskFile.writeBytes(
+            byteArrayOf(0x00, 0x00, 0x00, 0x00, 0x50, 0x4B, 0x03, 0x04, 0x14, 0x00)
+        )
+        assertEquals(
+            OnDeviceLlmEngine.ModelBinaryFormat.MEDIAPIPE_TASK,
+            OnDeviceLlmEngine.detectModelFormat(paddedTaskFile)
+        )
+
         val liteRtFile = File(dir, "native.litertlm")
         liteRtFile.writeBytes("LITERTLM\u0001\u0000".toByteArray(Charsets.US_ASCII))
         assertEquals(
             OnDeviceLlmEngine.ModelBinaryFormat.LITERT_LM,
             OnDeviceLlmEngine.detectModelFormat(liteRtFile)
         )
+    }
+
+    @Test
+    fun migratesLegacyLitertlmWithPkMagicBytesToTaskExtensionAutomatically() {
+        val dir = tempFolder.newFolder("ai_models_migrate_pk")
+        val legacy = File(dir, OnDeviceModelSpec.LEGACY_LITERTLM_FILE_NAME)
+        legacy.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08))
+
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        val expectedTask = File(dir, OnDeviceModelSpec.DEFAULT_TASK_FILE_NAME)
+        assertTrue("Expected legacy PK file to be renamed to gemma3_1b.task", expectedTask.exists())
+        assertFalse("Legacy gemma3_1b.litertlm should no longer exist after migration", legacy.exists())
+        assertEquals(expectedTask.absolutePath, manager.modelFile.absolutePath)
+        assertTrue(manager.state.value is ModelDownloadState.Ready)
+        assertEquals(expectedTask.absolutePath, (manager.state.value as ModelDownloadState.Ready).filePath)
+    }
+
+    @Test
+    fun selectsTargetExtensionMatchingMagicBytesAndSanitizesCppFormatErrors() {
+        val dir = tempFolder.newFolder("ai_models_ext_select")
+        val manager = OnDeviceModelManager(
+            modelsDir = dir,
+            spec = OnDeviceModelSpec(),
+            wifiChecker = WifiConnectivityChecker { true },
+            capabilityProvider = { supportedCapability },
+            ioExecutor = directExecutor,
+            english = false
+        )
+
+        val pkSample = File(dir, "sample_pk.bin").apply {
+            writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00))
+        }
+        val litertSample = File(dir, "sample_litert.bin").apply {
+            writeBytes("LITERTLM\u0001\u0000\u0000\u0000".toByteArray(Charsets.US_ASCII))
+        }
+
+        assertTrue(manager.resolveTargetFileForBinary(pkSample).name.endsWith(".task"))
+        assertTrue(manager.resolveTargetFileForBinary(litertSample).name.endsWith(".litertlm"))
+
+        val smallError = OnDeviceLlmEngine.validateModelFile(pkSample, english = false)
+        assertTrue("Small file (<10MB) must be rejected", smallError != null)
+
+        val sanitized = OnDeviceLlmEngine.sanitizeErrorMessage(
+            "Failed to initialize engine: %sINVALID_ARGUMENT: Invalid magic number",
+            english = false
+        )
+        assertFalse("Sanitized message must not contain literal %s", sanitized.contains("%s"))
+        assertFalse("Sanitized message must not contain raw INVALID_ARGUMENT:", sanitized.contains("INVALID_ARGUMENT:"))
     }
 }

@@ -114,7 +114,9 @@ class WeeklyMealPlanBottomSheet : BottomSheetDialogFragment() {
         }
 
         btnWeeklyPickDate.setOnClickListener {
-            DateTimeFormatHelper.showDatePicker(context, targetApplyDate) { picked ->
+            DateTimeFormatHelper.showDatePicker(
+                context, targetApplyDate, com.gymcore.app.ui.components.DatePickerAccent.NUTRITION
+            ) { picked ->
                 targetApplyDate = picked
                 renderTargetDateButton()
                 renderPresets()

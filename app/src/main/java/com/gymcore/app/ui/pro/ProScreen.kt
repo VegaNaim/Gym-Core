@@ -60,6 +60,7 @@ import com.gymcore.app.ui.components.rememberHapticActions
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 
 @Immutable
 data class ProUiState(
@@ -115,11 +116,13 @@ object ProComposeHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 GymCoreTheme {
-                    val state by stateLiveData.observeAsState(
-                        initial = stateLiveData.value ?: ProUiState()
-                    )
-                    val hapticActions = rememberHapticActions(actions)
-                    ProScreen(state = state, actions = hapticActions)
+                    SectionTextSelectionScope(LocalGymCoreAccents.current.pro) {
+                        val state by stateLiveData.observeAsState(
+                            initial = stateLiveData.value ?: ProUiState()
+                        )
+                        val hapticActions = rememberHapticActions(actions)
+                        ProScreen(state = state, actions = hapticActions)
+                    }
                 }
             }
         }
@@ -261,7 +264,7 @@ fun ProScreen(
                             },
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = accents.workout,
+                            color = accents.pro,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -421,7 +424,7 @@ fun ProScreen(
         ProSectionCard(
             title = stringResource(R.string.pro_backups_section_title),
             iconRes = R.drawable.ic_cloud_sync,
-            iconTint = accents.workout
+            iconTint = accents.pro
         ) {
             Text(
                 text = stringResource(R.string.pro_backups_section_desc),

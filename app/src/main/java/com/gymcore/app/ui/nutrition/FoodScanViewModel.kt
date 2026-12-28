@@ -416,6 +416,8 @@ class FoodScanViewModel(
 
     private fun formatEngineBadge(engineType: FoodVisionEngine.EngineType, english: Boolean): String =
         when (engineType) {
+            FoodVisionEngine.EngineType.VECTOR_FOOD_CLASSIFIER ->
+                if (english) "Local vector vision" else "Visión vectorial local"
             FoodVisionEngine.EngineType.LITERT_MEXICAN ->
                 if (english) "LiteRT (Local AI)" else "LiteRT (IA local)"
             FoodVisionEngine.EngineType.GEMINI_NANO ->

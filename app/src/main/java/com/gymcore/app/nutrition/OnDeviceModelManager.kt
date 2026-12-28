@@ -26,13 +26,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 data class OnDeviceModelSpec(
     val id: String = "gemma3_1b_it",
     val displayName: String = "Gemma 3 1B (INT8)",
-    val fileName: String = "gemma3_1b.litertlm",
+    val fileName: String = DEFAULT_TASK_FILE_NAME,
     val estimatedSizeBytes: Long = 1_073_765_694L,
     val downloadUrl: String = DEFAULT_GEMMA3_1B_URL,
     val expectedSha256: String? = DEFAULT_GEMMA3_1B_SHA256,
     val isNpuCompiledArtifact: Boolean = false
 ) {
     companion object {
+        const val DEFAULT_TASK_FILE_NAME = "gemma3_1b.task"
+        const val LEGACY_LITERTLM_FILE_NAME = "gemma3_1b.litertlm"
         const val DEFAULT_GEMMA3_1B_URL =
             "https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task"
         const val DEFAULT_GEMMA3_1B_SHA256 =
@@ -103,19 +105,79 @@ class OnDeviceModelManager(
         get() = spec
 
     val modelFile: File
-        get() = File(modelsDir, spec.fileName)
+        get() {
+            migrateLegacyModelFileIfNeeded()
+            val primary = File(modelsDir, spec.fileName)
+            if (primary.exists() && primary.isFile && primary.length() > 0L) {
+                return primary
+            }
+            val legacy = File(modelsDir, OnDeviceModelSpec.LEGACY_LITERTLM_FILE_NAME)
+            if (legacy.exists() && legacy.isFile && legacy.length() > 0L) {
+                return legacy
+            }
+            return primary
+        }
 
     private val tempFile: File
         get() = File(modelsDir, "${spec.fileName}.tmp")
 
     init {
+        migrateLegacyModelFileIfNeeded()
         refreshState()
+    }
+
+    /**
+     * Automatically migrates an already-downloaded `gemma3_1b.litertlm` whose header is
+     * MediaPipe ZIP (`PK`) to `gemma3_1b.task`, so MediaPipe `LlmInference` selects the
+     * `.task` parser without requiring the user to re-download 1.07 GB.
+     */
+    fun migrateLegacyModelFileIfNeeded(): File? {
+        if (!modelsDir.exists() || !modelsDir.isDirectory) return null
+        val legacyFile = File(modelsDir, OnDeviceModelSpec.LEGACY_LITERTLM_FILE_NAME)
+        val taskFile = File(modelsDir, OnDeviceModelSpec.DEFAULT_TASK_FILE_NAME)
+        if (!legacyFile.exists() || !legacyFile.isFile || legacyFile.length() <= 0L) {
+            return if (taskFile.exists() && taskFile.isFile) taskFile else null
+        }
+        val format = OnDeviceLlmEngine.detectModelFormat(legacyFile)
+        if (format == OnDeviceLlmEngine.ModelBinaryFormat.MEDIAPIPE_TASK) {
+            if (!taskFile.exists() || taskFile.length() <= 0L) {
+                try {
+                    moveAtomically(legacyFile, taskFile)
+                    return taskFile
+                } catch (_: Exception) {
+                    return legacyFile
+                }
+            } else {
+                deleteFileQuietly(legacyFile)
+                return taskFile
+            }
+        }
+        return legacyFile
+    }
+
+    fun resolveTargetFileForBinary(sourceFile: File): File {
+        val detected = OnDeviceLlmEngine.detectModelFormat(sourceFile)
+        val targetName = when (detected) {
+            OnDeviceLlmEngine.ModelBinaryFormat.MEDIAPIPE_TASK ->
+                replaceExtension(spec.fileName, ".task")
+            OnDeviceLlmEngine.ModelBinaryFormat.LITERT_LM ->
+                replaceExtension(spec.fileName, ".litertlm")
+            OnDeviceLlmEngine.ModelBinaryFormat.UNKNOWN -> spec.fileName
+        }
+        return File(modelsDir, targetName)
+    }
+
+    private fun replaceExtension(fileName: String, newExt: String): String {
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        return base + newExt
     }
 
     fun getCapability(): DeviceAiCapability = capabilityProvider()
 
     fun refreshState() {
         if (downloadActive.get()) return
+        migrateLegacyModelFileIfNeeded()
         cleanupOrphanedTempFiles()
         val capability = capabilityProvider()
         if (!capability.supported && !isModelReadyOnDisk()) {
@@ -138,6 +200,7 @@ class OnDeviceModelManager(
     }
 
     fun isModelReadyOnDisk(): Boolean {
+        migrateLegacyModelFileIfNeeded()
         val f = modelFile
         return f.exists() && f.isFile && f.length() > 0L
     }
@@ -193,7 +256,9 @@ class OnDeviceModelManager(
         cancelRequested.set(true)
         ioExecutor.execute {
             deleteFileQuietly(tempFile)
-            deleteFileQuietly(modelFile)
+            deleteFileQuietly(File(modelsDir, spec.fileName))
+            deleteFileQuietly(File(modelsDir, OnDeviceModelSpec.DEFAULT_TASK_FILE_NAME))
+            deleteFileQuietly(File(modelsDir, OnDeviceModelSpec.LEGACY_LITERTLM_FILE_NAME))
             cleanupOrphanedTempFiles()
             downloadActive.set(false)
             refreshState()
@@ -338,11 +403,12 @@ class OnDeviceModelManager(
                 }
             }
 
-            moveAtomically(tempFile, modelFile)
+            val targetFile = resolveTargetFileForBinary(tempFile)
+            moveAtomically(tempFile, targetFile)
             cleanupOrphanedTempFiles()
             _state.value = ModelDownloadState.Ready(
-                sizeBytes = modelFile.length(),
-                filePath = modelFile.absolutePath
+                sizeBytes = targetFile.length(),
+                filePath = targetFile.absolutePath
             )
         } catch (e: Exception) {
             deleteFileQuietly(tempFile)
@@ -466,11 +532,12 @@ class OnDeviceModelManager(
                         }
                     }
 
-                    moveAtomically(tempFile, modelFile)
+                    val targetFile = resolveTargetFileForBinary(tempFile)
+                    moveAtomically(tempFile, targetFile)
                     cleanupOrphanedTempFiles()
                     _state.value = ModelDownloadState.Ready(
-                        sizeBytes = modelFile.length(),
-                        filePath = modelFile.absolutePath
+                        sizeBytes = targetFile.length(),
+                        filePath = targetFile.absolutePath
                     )
                     return
                 } catch (e: Exception) {

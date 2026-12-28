@@ -59,7 +59,8 @@ class FoodPhotoAnalyzer {
     private fun getOrCreateRouter(appContext: Context): FoodVisionRouter {
         var current = router
         if (current == null) {
-            val primary = FoodVisionEngineFactory.createLiteRtMexicanFoodEngineOrNull(appContext)
+            val primary = FoodVisionEngineFactory.createFoodVectorClassifierEngineOrNull(appContext)
+                ?: FoodVisionEngineFactory.createLiteRtMexicanFoodEngineOrNull(appContext)
             val fallback = FoodVisionEngineFactory.createLabelingEngine()
             current = FoodVisionRouter(primary, fallback)
             router = current

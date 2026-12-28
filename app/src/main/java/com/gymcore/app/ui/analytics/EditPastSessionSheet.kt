@@ -77,6 +77,7 @@ import com.gymcore.app.ui.components.resolveSetTypeColor
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
 import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 
 @Immutable
 data class EditPastSessionCategoryUi(
@@ -118,7 +119,8 @@ data class EditPastSessionUiState(
     val endTimeButtonText: String = "",
     val exercises: List<EditableExerciseBlockUi> = emptyList(),
     val sessionNotes: String = "",
-    val isSaving: Boolean = false
+    val isSaving: Boolean = false,
+    val useAnalyticsAccent: Boolean = false
 )
 
 interface EditPastSessionActions {
@@ -178,6 +180,8 @@ fun EditPastSessionSheet(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val accents = LocalGymCoreAccents.current
+    val sectionAccent = if (state.useAnalyticsAccent) accents.analytics else accents.workout
+    val onSectionAccent = if (state.useAnalyticsAccent) colorScheme.onTertiary else colorScheme.onSecondary
     val toggleUnitCd = stringResource(R.string.cd_toggle_weight_unit)
     val listState = rememberLazyListState()
     val nestedScrollInterop = rememberNestedScrollInteropConnection()
@@ -185,6 +189,7 @@ fun EditPastSessionSheet(
     val isDarkSheet = colorScheme.background.luminance() < 0.5f
     val sheetBg = if (isDarkSheet) Color(0xFF0C0C0E) else Color(0xFFFFFFFF)
 
+    SectionTextSelectionScope(sectionAccent) {
     Surface(
         color = sheetBg,
         modifier = modifier
@@ -299,7 +304,8 @@ fun EditPastSessionSheet(
                             ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accents.workout,
+                                focusedBorderColor = sectionAccent,
+                                cursorColor = sectionAccent,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -329,7 +335,7 @@ fun EditPastSessionSheet(
                                     Surface(
                                         onClick = { actions.onSelectCategory(cat.key) },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (cat.selected) accents.workout else colorScheme.surfaceVariant,
+                                        color = if (cat.selected) sectionAccent else colorScheme.surfaceVariant,
                                         border = if (cat.selected) null else BorderStroke(1.dp, colorScheme.outlineVariant),
                                         modifier = Modifier.height(34.dp)
                                     ) {
@@ -341,7 +347,7 @@ fun EditPastSessionSheet(
                                                 text = cat.label,
                                                 fontSize = 12.sp,
                                                 fontWeight = if (cat.selected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (cat.selected) colorScheme.onSecondary else colorScheme.onSurface,
+                                                color = if (cat.selected) onSectionAccent else colorScheme.onSurface,
                                                 maxLines = 1
                                             )
                                         }
@@ -450,10 +456,10 @@ fun EditPastSessionSheet(
                                 OutlinedButton(
                                     onClick = actions::onPickEndTime,
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, accents.analytics),
+                                    border = BorderStroke(1.dp, sectionAccent),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         containerColor = colorScheme.surfaceVariant,
-                                        contentColor = accents.analytics
+                                        contentColor = sectionAccent
                                     ),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier
@@ -505,6 +511,7 @@ fun EditPastSessionSheet(
                         EditableExerciseCard(
                             block = block,
                             unitLabel = state.unitLabel,
+                            sectionAccent = sectionAccent,
                             onRename = { actions.onRenameExercise(exIndex, it) },
                             onEditMuscles = { actions.onEditExerciseMuscles(exIndex) },
                             onMoveUp = { actions.onMoveExerciseUp(exIndex) },
@@ -527,10 +534,10 @@ fun EditPastSessionSheet(
                     OutlinedButton(
                         onClick = actions::onAddExercise,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, accents.workout),
+                        border = BorderStroke(1.dp, sectionAccent),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = colorScheme.surfaceVariant,
-                            contentColor = accents.workout
+                            contentColor = sectionAccent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -569,7 +576,8 @@ fun EditPastSessionSheet(
                             ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accents.workout,
+                                focusedBorderColor = sectionAccent,
+                                cursorColor = sectionAccent,
                                 unfocusedBorderColor = colorScheme.outlineVariant,
                                 focusedContainerColor = colorScheme.surfaceVariant,
                                 unfocusedContainerColor = colorScheme.surfaceVariant,
@@ -616,8 +624,8 @@ fun EditPastSessionSheet(
                     enabled = !state.isSaving,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = accents.workout,
-                        contentColor = colorScheme.onSecondary
+                        containerColor = sectionAccent,
+                        contentColor = onSectionAccent
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -633,12 +641,14 @@ fun EditPastSessionSheet(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun EditableExerciseCard(
     block: EditableExerciseBlockUi,
     unitLabel: String,
+    sectionAccent: Color,
     onRename: (String) -> Unit,
     onEditMuscles: () -> Unit,
     onMoveUp: () -> Unit,
@@ -715,7 +725,7 @@ private fun EditableExerciseCard(
                                 fontSize = 14.sp,
                                 color = colorScheme.onSurface
                             ),
-                            cursorBrush = SolidColor(accents.workout),
+                            cursorBrush = SolidColor(sectionAccent),
                             maxLines = 2,
                             modifier = Modifier.fillMaxWidth(),
                             decorationBox = { inner ->
@@ -788,6 +798,7 @@ private fun EditableExerciseCard(
                 block.sets.forEachIndexed { setIndex, setRow ->
                     EditableSetRowItem(
                         setRow = setRow,
+                        sectionAccent = sectionAccent,
                         onPickType = { onPickSetType(setIndex) },
                         onWeightChange = { onWeightChange(setIndex, it) },
                         onRepsChange = { onRepsChange(setIndex, it) },
@@ -827,6 +838,7 @@ private fun EditableExerciseCard(
 @Composable
 private fun EditableSetRowItem(
     setRow: EditableSetRowUi,
+    sectionAccent: Color,
     onPickType: () -> Unit,
     onWeightChange: (String) -> Unit,
     onRepsChange: (String) -> Unit,
@@ -881,6 +893,7 @@ private fun EditableSetRowItem(
                     value = setRow.weightText,
                     onValueChange = onWeightChange,
                     keyboardType = KeyboardType.Decimal,
+                    sectionAccent = sectionAccent,
                     modifier = Modifier
                         .weight(1.05f)
                         .padding(horizontal = 3.dp)
@@ -891,6 +904,7 @@ private fun EditableSetRowItem(
                     value = setRow.repsText,
                     onValueChange = onRepsChange,
                     keyboardType = KeyboardType.Number,
+                    sectionAccent = sectionAccent,
                     modifier = Modifier
                         .weight(0.85f)
                         .padding(horizontal = 3.dp)
@@ -933,7 +947,7 @@ private fun EditableSetRowItem(
                     fontSize = 11.5.sp,
                     color = colorScheme.onSurfaceVariant
                 ),
-                cursorBrush = SolidColor(accents.workout),
+                cursorBrush = SolidColor(sectionAccent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -957,6 +971,7 @@ private fun CompactNumericCell(
     value: String,
     onValueChange: (String) -> Unit,
     keyboardType: KeyboardType,
+    sectionAccent: Color,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -983,7 +998,7 @@ private fun CompactNumericCell(
                     color = colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 ),
-                cursorBrush = SolidColor(accents.workout),
+                cursorBrush = SolidColor(sectionAccent),
                 modifier = Modifier.fillMaxWidth(),
                 decorationBox = { inner ->
                     Box(

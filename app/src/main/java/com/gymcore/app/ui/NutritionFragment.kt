@@ -663,13 +663,17 @@ class NutritionFragment : Fragment() {
         }
 
         btnDate.setOnClickListener {
-            DateTimeFormatHelper.showDatePicker(context, pickedEpoch) { updated ->
+            DateTimeFormatHelper.showDatePicker(
+                context, pickedEpoch, DatePickerAccent.NUTRITION
+            ) { updated ->
                 pickedEpoch = updated
                 btnDate.text = DateTimeFormatHelper.formatDateOnly(updated)
             }
         }
         btnTime.setOnClickListener {
-            DateTimeFormatHelper.showTimePicker(context, pickedEpoch) { updated ->
+            DateTimeFormatHelper.showTimePicker(
+                context, pickedEpoch, DatePickerAccent.NUTRITION
+            ) { updated ->
                 pickedEpoch = updated
                 btnTime.text = DateTimeFormatHelper.formatTimeOnly(updated)
             }

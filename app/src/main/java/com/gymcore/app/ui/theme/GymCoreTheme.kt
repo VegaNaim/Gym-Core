@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -130,8 +132,15 @@ fun GymCoreTheme(
 
     val colorScheme = if (resolvedDark) DarkColorScheme else LightColorScheme
     val accents = if (resolvedDark) DarkSemanticAccents else LightSemanticAccents
+    val defaultSelectionColors = TextSelectionColors(
+        handleColor = accents.workout,
+        backgroundColor = accents.workout.copy(alpha = 0.28f)
+    )
 
-    CompositionLocalProvider(LocalGymCoreAccents provides accents) {
+    CompositionLocalProvider(
+        LocalGymCoreAccents provides accents,
+        LocalTextSelectionColors provides defaultSelectionColors
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = GymCoreTypography,
@@ -139,6 +148,21 @@ fun GymCoreTheme(
             content = content
         )
     }
+}
+
+@Composable
+fun SectionTextSelectionScope(
+    accent: Color,
+    content: @Composable () -> Unit
+) {
+    val selectionColors = TextSelectionColors(
+        handleColor = accent,
+        backgroundColor = accent.copy(alpha = 0.28f)
+    )
+    CompositionLocalProvider(
+        LocalTextSelectionColors provides selectionColors,
+        content = content
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

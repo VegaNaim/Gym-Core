@@ -14,6 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModelProvider
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.gymcore.app.NutritionViewModel
 import com.gymcore.app.R
@@ -44,6 +46,10 @@ class FoodScanBottomSheet : BottomSheetDialogFragment() {
 
     private lateinit var nutritionViewModel: NutritionViewModel
     private lateinit var scanViewModel: FoodScanViewModel
+
+    private var sheetBehavior: BottomSheetBehavior<View>? = null
+    private var isContentAtTop: Boolean = true
+    private var dragHandleView: View? = null
 
     private var pendingCameraUri: Uri? = null
     private lateinit var takePictureLauncher: ActivityResultLauncher<Uri>
@@ -96,9 +102,31 @@ class FoodScanBottomSheet : BottomSheetDialogFragment() {
         val composeView = FoodScanComposeHost.createComposeView(
             context = context,
             stateFlow = scanViewModel.uiState,
-            actions = buildActions()
+            actions = buildActions(),
+            onScrollTopChanged = { atTop ->
+                isContentAtTop = atTop
+                sheetBehavior?.isDraggable = atTop
+            }
         )
-        return GymBottomSheetHelper.wrapComposeWithDragHandle(context, composeView)
+        val wrapped = GymBottomSheetHelper.wrapComposeWithDragHandle(context, composeView)
+        if (wrapped is ViewGroup && wrapped.childCount > 0) {
+            dragHandleView = wrapped.getChildAt(0).also { handle ->
+                handle.setOnTouchListener { _, event ->
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN,
+                        android.view.MotionEvent.ACTION_MOVE -> {
+                            sheetBehavior?.isDraggable = true
+                        }
+                        android.view.MotionEvent.ACTION_UP,
+                        android.view.MotionEvent.ACTION_CANCEL -> {
+                            sheetBehavior?.isDraggable = isContentAtTop
+                        }
+                    }
+                    false
+                }
+            }
+        }
+        return wrapped
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -140,6 +168,13 @@ class FoodScanBottomSheet : BottomSheetDialogFragment() {
     override fun onStart() {
         super.onStart()
         GymBottomSheetHelper.configure(dialog, null)
+        val bsd = dialog as? BottomSheetDialog
+        val sheet = bsd?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+        if (sheet != null) {
+            sheetBehavior = BottomSheetBehavior.from(sheet).also { behavior ->
+                behavior.isDraggable = isContentAtTop
+            }
+        }
     }
 
     override fun onResume() {
@@ -209,7 +244,8 @@ class FoodScanBottomSheet : BottomSheetDialogFragment() {
             if (!isAdded) return
             DateTimeFormatHelper.showTimePicker(
                 requireContext(),
-                scanViewModel.uiState.value.targetDateEpoch
+                scanViewModel.uiState.value.targetDateEpoch,
+                DatePickerAccent.NUTRITION
             ) { updatedEpoch ->
                 scanViewModel.updateDateTime(updatedEpoch)
             }

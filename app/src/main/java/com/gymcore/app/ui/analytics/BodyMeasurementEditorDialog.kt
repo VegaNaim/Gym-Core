@@ -118,14 +118,18 @@ object BodyMeasurementEditorDialog {
 
         btnDate.setOnClickListener {
             UiHelper.vibrateClick(context)
-            DateTimeFormatHelper.showDatePicker(context, epochHolder) { updated ->
+            DateTimeFormatHelper.showDatePicker(
+                context, epochHolder, com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
+            ) { updated ->
                 epochHolder = updated
                 btnDate.text = DateTimeFormatHelper.formatDateOnly(updated)
             }
         }
         btnTime.setOnClickListener {
             UiHelper.vibrateClick(context)
-            DateTimeFormatHelper.showTimePicker(context, epochHolder) { updated ->
+            DateTimeFormatHelper.showTimePicker(
+                context, epochHolder, com.gymcore.app.ui.components.DatePickerAccent.ANALYTICS
+            ) { updated ->
                 epochHolder = updated
                 btnTime.text = DateTimeFormatHelper.formatTimeOnly(updated)
             }

@@ -146,7 +146,7 @@ object DateTimeFormatHelper {
         currentEpochMillis: Long,
         onTimePicked: LongConsumer
     ) {
-        showTimePicker(context, currentEpochMillis, false, onTimePicked)
+        showTimePicker(context, currentEpochMillis, DatePickerAccent.WORKOUT, onTimePicked)
     }
 
     @JvmStatic
@@ -156,6 +156,21 @@ object DateTimeFormatHelper {
         useAnalyticsAccent: Boolean,
         onTimePicked: LongConsumer
     ) {
+        showTimePicker(
+            context,
+            currentEpochMillis,
+            if (useAnalyticsAccent) DatePickerAccent.ANALYTICS else DatePickerAccent.WORKOUT,
+            onTimePicked
+        )
+    }
+
+    @JvmStatic
+    fun showTimePicker(
+        context: Context,
+        currentEpochMillis: Long,
+        accent: DatePickerAccent,
+        onTimePicked: LongConsumer
+    ) {
         val cal = Calendar.getInstance().apply {
             timeInMillis = if (currentEpochMillis > 0) currentEpochMillis else System.currentTimeMillis()
         }
@@ -163,7 +178,7 @@ object DateTimeFormatHelper {
             context = context,
             initialHour = cal.get(Calendar.HOUR_OF_DAY),
             initialMinute = cal.get(Calendar.MINUTE),
-            useAnalyticsAccent = useAnalyticsAccent
+            accent = accent
         ) { hourOfDay, minute ->
             val updated = Calendar.getInstance().apply {
                 timeInMillis = cal.timeInMillis

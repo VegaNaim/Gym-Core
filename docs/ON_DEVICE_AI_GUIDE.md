@@ -22,9 +22,9 @@ El flujo de datos separa estrictamente la **percepción/extracción** (modelos l
 ```mermaid
 flowchart TD
     A["Usuario: Foto (FoodScanSheet)"] --> B["FoodVisionRouter"]
-    B -->|"1. Primario (si .tflite existe)"| C["LiteRtMexicanFoodEngine\n(LiteRT 2.5.0 · GPU/CPU)"]
-    B -->|"2. Respaldo (<0.30 o no disponible)"| D["LabelingEngine\n(ML Kit + perfil HSV)"]
-    C -->|"foodId + Top-3"| E["FoodCatalogResolver"]
+    B -->|"1. Primario (embebido 21.15 MB)"| C["FoodVectorClassifierEngine\n(AIY Food V1 · 2,024 clases + HSV 3×3 Coseno)"]
+    B -->|"2. Último respaldo"| D["LabelingEngine\n(ML Kit + perfil HSV)"]
+    C -->|"Top-5 mapeados a Room"| E["FoodCatalogResolver"]
     D -->|"Etiquetas visuales"| E
 
     F["Usuario: Texto libre (QuickTextMealSheet)"] --> G["OnDeviceLlmEngine\n(Gemma 3 1B · MediaPipe .task / LiteRT-LM)"]
@@ -78,10 +78,14 @@ La migración aditiva `MIGRATION_13_14` en `Migrations.kt` introduce la tabla `n
 
 ---
 
-## 4. Clasificador Visual LiteRT 2.5.0 (Platillos Mexicanos)
+## 4. Motor Visual Vectorial Embebido (`FoodVectorClassifierEngine` + AIY Food V1)
 
-### Dependencias sin colisiones nativas (`app/build.gradle`)
-Se utiliza **Google AI Edge LiteRT `2.5.0`** con exclusión explícita del módulo transitivo duplicado para evitar conflictos de namespace y librerías `.so` junto a `litertlm-android:0.21.0`:
+### Modelo especializado embebido y dependencias sin colisiones (`app/build.gradle`)
+Se embebe el clasificador cuantizado **Google AIY Vision Classifier Food V1** directamente en el APK:
+- `app/src/main/assets/models/aiy_vision_classifier_food_V1.tflite` (`21,151,551` bytes / `21.15 MB`, `TFL3`, entrada `192×192×3` `UINT8`, **2,024 clases de platillos**).
+- `app/src/main/assets/models/aiy_food_V1_labelmap.csv` (`34,210` bytes, `id,name`, índices `0..2023` con `__background__` en `0`).
+
+Se ejecuta sobre **Google AI Edge LiteRT `2.5.0`** (`CompiledModel`, `GPU` con respaldo automático a `CPU`), excluyendo el módulo transitivo `litert` en `litert-gpu` para evitar colisiones de `.so` con `litertlm-android:0.21.0` y `tasks-genai:0.10.25`:
 
 ```gradle
 implementation("com.google.ai.edge.litert:litert-ynnpack:2.5.0")
@@ -90,7 +94,12 @@ implementation("com.google.ai.edge.litert:litert-gpu:2.5.0") {
 }
 ```
 
-### Contrato desacoplado (`mexican_food_labels.json`)
+### Multi-crop + Vectorización HSV 3×3 y similitud coseno
+- **Promedio multi-crop:** evalúa cuadro completo (`0.45`) y recorte central al 78 % (`0.55`) para estabilizar la predicción frente a mesas o cubiertos.
+- **Vector visual determinista (60 dimensiones):** histograma espacial HSV de **3×3 zonas** (54 dims) + densidad de bordes/textura (1 dim) + proporciones globales de salsas roja, verde, crema/queso, dorado/tortilla y café/carne (5 dims), comparado por **similitud coseno** contra perfiles de referencia para desempatar variantes mexicanas (p. ej. *Enchiladas rojas* vs *Enchiladas verdes* vs *Enmoladas* vs *Chilaquiles*) y evitar confusiones con platillos incompatibles como *Sushi de salmón*.
+- **Umbral estricto de no-comida / baja confianza:** si `__background__ >= 0.42` o `topFoodProb < 0.22`, devuelve estado incierto (`No estoy seguro — búscalo en el catálogo`, `0 kcal`) sin inventar porcentajes ni macros. En UI se muestra el badge **`Visión vectorial local`** / **`Local vector vision`**, y `LabelingEngine` queda solo como último respaldo.
+
+### Contrato mexicano personalizado y script de entrenamiento (`LiteRtMexicanFoodEngine.kt`)
 `MexicanFoodLabelsManifest.kt` lee `app/src/main/assets/models/mexican_food_labels.json` (`inputSize = 224`, `inputType = UINT8`, `mean = 127.5`, `std = 127.5`), que mapea **32 platillos mexicanos** por índice de salida directamente a `foodId` reales verificados en `foods_nutrition_db.json`.
 
 Esto permite reentrenar y reemplazar `mexican_food_classifier.tflite` y `mexican_food_labels.json` sin modificar el código Kotlin de inferencia.
@@ -135,7 +144,7 @@ La evaluación es pura y testeable en JVM (`HardwareSpec` → `DeviceAiCapabilit
 | **`UNSUPPORTED`** | No-ARM64 | < 6.0 GB | < 1.8 GB | < 2.0 GB | Muestra motivo claro ES/EN (`UnsupportedReason`). |
 
 ### Descarga pública Wi-Fi segura (`OnDeviceModelManager.kt`)
-- **Ubicación local:** `filesDir/ai_models/gemma3_1b.litertlm`.
+- **Ubicación local y migración automática:** `filesDir/ai_models/gemma3_1b.task`. Si ya existe un archivo previo `filesDir/ai_models/gemma3_1b.litertlm` cuya cabecera binaria es `PK` (`0x50 0x4B`), `migrateLegacyModelFileIfNeeded()` lo renombra automáticamente a `gemma3_1b.task` sin volver a descargar 1.07 GB (MediaPipe `LlmInference` selecciona el parser según la extensión `.task`).
 - **Modelo y release público (sin error `HTTP 401`):** `Gemma 3 1B (INT8)` (`Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`, **`1,073,765,694 bytes`** / **`~1.07 GB`**).
   - Release: `https://github.com/VegaNaim/Gym-Core/releases/tag/ai-models-v1`
   - URL directa verificada (`HTTP 200 OK`): `https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`
@@ -155,15 +164,15 @@ Si se desea probar sin conexión o con otro archivo compatible en almacenamiento
 
 ---
 
-## 6. LLM Opcional Gemma 3 1B (Motor Dual: MediaPipe Tasks GenAI `0.10.35` + LiteRT-LM `0.21.0`)
+## 6. LLM Opcional Gemma 3 1B (Motor Dual: MediaPipe Tasks GenAI `0.10.25` + LiteRT-LM `0.21.0`)
 
 Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** habilita automáticamente la acción **`Registrar por texto (IA)`**:
 
 - **Motor de inferencia dual (`OnDeviceLlmEngine.kt`):**
-  - Valida defensivamente el archivo local (`exists`, `isFile`, `canRead`, `length > 0`) e inspecciona los *magic bytes* de cabecera (`detectModelFormat`):
-    - **`PK` (`0x50 0x4B`) → MediaPipe `.task`:** ejecuta `Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task` directamente mediante **`com.google.mediapipe:tasks-genai:0.10.35`** (`LlmInference.createFromOptions(...)`, intentando `GPU` con respaldo automático a `CPU`). Esto resuelve de raíz el error `INVALID_ARGUMENT: Invalid magic number` que ocurría al pasar un paquete `.task` al runtime de LiteRT-LM, reutilizando cualquier archivo ya descargado en `filesDir/ai_models/gemma3_1b.litertlm`.
+  - Valida defensivamente el archivo local (`exists`, `isFile`, `canRead`, `length >= 10 MB` y extensión coincidente con *magic bytes*) e inspecciona la cabecera (`detectModelFormat`):
+    - **`PK` (`0x50 0x4B`) → `.task`:** ejecuta `Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task` directamente mediante **`com.google.mediapipe:tasks-genai:0.10.25`** (`LlmInference.createFromOptions(...)`), con respaldo automático `GPU` → `CPU` tanto en inicialización como durante `generateResponse(...)`.
     - **`LITERTLM` → `.litertlm`:** ejecuta paquetes nativos `.litertlm` mediante **`litertlm-android:0.21.0`** (`Backend.NPU` en Tensor G5/G6 con artefacto NPU, o `Backend.GPU()` con respaldo a `Backend.CPU()`).
-  - Timeout estricto de **`12 s`**, candado de concurrencia (`AtomicBoolean`), cancelación limpia y cierre garantizado (`close()`) en ambos runtimes para liberar memoria nativa inmediatamente.
+  - Sanitización de errores C++ (`sanitizeErrorMessage`, eliminando `%s` / `INVALID_ARGUMENT:` literales en UI), timeout estricto de **`12 s`**, candado de concurrencia (`AtomicBoolean`), cancelación limpia y cierre garantizado (`close()`) en ambos runtimes.
   - Aislamiento con capturas explícitas de `Exception` y `LinkageError` (nunca `catch (Throwable)`), preservando compatibilidad desde `minSdk 24`.
 - **Parser estricto (`GemmaTextMealParser.kt`):**
   - Prompt compacto ES/EN que ordena responder **únicamente** un arreglo JSON con claves `term`, `quantity`, `unit`.
@@ -181,8 +190,9 @@ Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** 
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
 
-- **Resultado actual verificado en disco:** **39 suites / 174 pruebas JVM** (`0` fallos, `0` errores).
+- **Resultado actual verificado en disco:** **40 suites / 180 pruebas JVM** (`0` fallos, `0` errores).
 - Suites principales del módulo de IA On-Device:
+  - `FoodVectorClassifierEngineTest` (validación de assets AIY Food V1 embebidos, desempate vectorial HSV de *Enchiladas rojas* vs *Enchiladas verdes*, mapeo de *Taco*/*Hamburger*/*Sushi*, similitud coseno y rechazo estricto de baja confianza/no-comida).
   - `LiteRtMexicanFoodEngineTest` (validación 100 % de `mexican_food_labels.json` contra `foods_nutrition_db.json`, `softmax`, dequantización y 3 bandas de confianza).
   - `FoodVisionRouterTest` (enrutamiento primario `LITERT_MEXICAN`, respaldo por baja confianza/indisponibilidad, concurrencia y cancelación).
   - `FoodScanViewModelTest` (escalado exacto `0.7×` / `1.0×` / `1.4×` / gramos, estado incierto en `0 kcal` y botón guardar deshabilitado hasta confirmar platillo real).

@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import com.gymcore.app.R
 import com.gymcore.app.ui.theme.GymCoreTextStyles
 import com.gymcore.app.ui.theme.GymCoreTheme
+import com.gymcore.app.ui.theme.LocalGymCoreAccents
+import com.gymcore.app.ui.theme.SectionTextSelectionScope
 import java.util.Locale
 
 object GymTimePickerDialog {
@@ -69,6 +71,23 @@ object GymTimePickerDialog {
         useAnalyticsAccent: Boolean = false,
         onTimeSelected: (hour: Int, minute: Int) -> Unit
     ) {
+        show(
+            context = context,
+            initialHour = initialHour,
+            initialMinute = initialMinute,
+            accent = if (useAnalyticsAccent) DatePickerAccent.ANALYTICS else DatePickerAccent.WORKOUT,
+            onTimeSelected = onTimeSelected
+        )
+    }
+
+    @JvmStatic
+    fun show(
+        context: Context,
+        initialHour: Int,
+        initialMinute: Int,
+        accent: DatePickerAccent,
+        onTimeSelected: (hour: Int, minute: Int) -> Unit
+    ) {
         val safeHour = initialHour.coerceIn(0, 23)
         val safeMinute = initialMinute.coerceIn(0, 59)
         val dialog = ComponentDialog(context)
@@ -80,7 +99,7 @@ object GymTimePickerDialog {
                     GymTimePickerDialogContent(
                         initialHour = safeHour,
                         initialMinute = safeMinute,
-                        useAnalyticsAccent = useAnalyticsAccent,
+                        accent = accent,
                         onDismiss = { dialog.dismiss() },
                         onConfirm = { h, m ->
                             dialog.dismiss()
@@ -113,11 +132,12 @@ object GymTimePickerDialog {
 private fun GymTimePickerDialogContent(
     initialHour: Int,
     initialMinute: Int,
-    useAnalyticsAccent: Boolean,
+    accent: DatePickerAccent,
     onDismiss: () -> Unit,
     onConfirm: (Int, Int) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
     val isDark = colorScheme.background.luminance() < 0.5f
     val haptics = rememberGymHaptics()
 
@@ -126,13 +146,15 @@ private fun GymTimePickerDialogContent(
     val dialBg = if (isDark) Color(0xFF0E0E11) else Color(0xFFF4F4F5)
     val primaryText = if (isDark) Color(0xFFFAFAFA) else Color(0xFF09090B)
     val mutedText = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
-    val neonAccent = when {
-        useAnalyticsAccent && isDark -> Color(0xFFA78BFA)
-        useAnalyticsAccent -> Color(0xFF7C2AE8)
-        isDark -> Color(0xFF38BDF8)
-        else -> Color(0xFF0070F3)
+    val neonAccent = when (accent) {
+        DatePickerAccent.NUTRITION -> accents.nutrition
+        DatePickerAccent.ANALYTICS -> accents.analytics
+        DatePickerAccent.WORKOUT -> accents.workout
     }
-    val onAccent = if (isDark) Color(0xFF09090B) else Color(0xFFFFFFFF)
+    val onAccent = when (accent) {
+        DatePickerAccent.NUTRITION -> accents.onNutrition
+        else -> if (isDark) Color(0xFF09090B) else Color(0xFFFFFFFF)
+    }
 
     var digitalMode by remember { mutableStateOf(false) }
     var hourText by remember { mutableStateOf(String.format(Locale.US, "%02d", initialHour)) }
@@ -159,6 +181,7 @@ private fun GymTimePickerDialogContent(
         if (digitalMode) (minuteText.toIntOrNull() ?: pickerState.minute).coerceIn(0, 59)
         else pickerState.minute
 
+    SectionTextSelectionScope(neonAccent) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = containerBg,
@@ -338,9 +361,9 @@ private fun GymTimePickerDialogContent(
                         digitalMode = !digitalMode
                     },
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, borderCol),
+                    border = BorderStroke(1.dp, neonAccent.copy(alpha = 0.45f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = dialBg,
+                        containerColor = neonAccent.copy(alpha = 0.10f),
                         contentColor = neonAccent
                     ),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
@@ -394,5 +417,6 @@ private fun GymTimePickerDialogContent(
                 }
             }
         }
+    }
     }
 }
