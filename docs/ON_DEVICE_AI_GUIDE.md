@@ -169,17 +169,17 @@ Si se desea probar sin conexión o con otro archivo compatible en almacenamiento
 Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** habilita automáticamente la acción **`Registrar por texto (IA)`**:
 
 - **Motor de inferencia dual (`OnDeviceLlmEngine.kt`):**
-  - Valida defensivamente el archivo local (`exists`, `isFile`, `canRead`, `length >= 10 MB` y extensión coincidente con *magic bytes*) e inspecciona la cabecera (`detectModelFormat`):
-    - **`PK` (`0x50 0x4B`) → `.task`:** ejecuta `Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task` directamente mediante **`com.google.mediapipe:tasks-genai:0.10.25`** (`LlmInference.createFromOptions(...)`), con respaldo automático `GPU` → `CPU` tanto en inicialización como durante `generateResponse(...)`.
+  - Valida defensivamente el archivo local (`exists`, `isFile`, `canRead`, `length >= 10 MB` y extensión coincidente con *magic bytes*) antes de invocar JNI e inspecciona la cabecera (`detectModelFormat`):
+    - **`00 00 00 00 PK` / `PK` → `.task`:** ejecuta `Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task` directamente mediante **`com.google.mediapipe:tasks-genai:0.10.25`** (`LlmInference.createFromOptions(...)`, sin `litert_lm_loader.cc`), con respaldo automático `GPU` → `CPU` tanto en inicialización como durante `generateResponse(...)`.
     - **`LITERTLM` → `.litertlm`:** ejecuta paquetes nativos `.litertlm` mediante **`litertlm-android:0.21.0`** (`Backend.NPU` en Tensor G5/G6 con artefacto NPU, o `Backend.GPU()` con respaldo a `Backend.CPU()`).
-  - Sanitización de errores C++ (`sanitizeErrorMessage`, eliminando `%s` / `INVALID_ARGUMENT:` literales en UI), timeout estricto de **`12 s`**, candado de concurrencia (`AtomicBoolean`), cancelación limpia y cierre garantizado (`close()`) en ambos runtimes.
+  - Sanitización de errores C++ (`sanitizeErrorMessage`, eliminando `%s` / `INVALID_ARGUMENT:` literales en UI), log de diagnóstico bajo tag `OnDeviceLlmEngine`, timeout estricto de **`12 s`**, candado de concurrencia (`AtomicBoolean`), cancelación limpia y cierre garantizado (`close()`) en ambos runtimes.
   - Aislamiento con capturas explícitas de `Exception` y `LinkageError` (nunca `catch (Throwable)`), preservando compatibilidad desde `minSdk 24`.
-- **Parser estricto (`GemmaTextMealParser.kt`):**
-  - Prompt compacto ES/EN que ordena responder **únicamente** un arreglo JSON con claves `term`, `quantity`, `unit`.
-  - Limpia bloques ` ```json `, aplica tope máximo de **`6` ítems**, normaliza unidades comunes (`pieza`, `taco`, `plato`, `taza`, `vaso`, `cucharada`, `g`, `ml`, `oz`, `porcion`, etc.) y **descarta cualquier caloría o macro inventado**.
-  - Resuelve cada platillo contra `NutritionFoodDao.searchSync(...)`. Si no hay coincidencia real, queda marcado como **`Sin coincidencia en catálogo · 0 kcal`**.
+- **Parser tolerante y respaldo de catálogo (`GemmaTextMealParser.kt`):**
+  - Prompt compacto 2-shot ES/EN afinado para Gemma 3 1B (`"taco"` → `[{"term":"taco","quantity":1,"unit":"taco"}]` y ejemplo multi-alimento).
+  - Limpia bloques ` ```json `, extrae el primer bloque balanceado `[...]` o `{...}` rodeado de texto, acepta alias de claves (`term`/`name`/`dish`/`food`/`platillo`/`alimento`, `quantity`/`qty`/`cantidad`, `unit`/`unidad`, `grams`/`gramos`), aplica tope máximo de **`6` ítems** y **descarta cualquier caloría o macro inventado**.
+  - Resuelve cada platillo contra `NutritionFoodDao.searchSync(...)`; si Gemma devuelve salida vacía o no parseable, `extractFallbackDishesFromUserText(...)` realiza respaldo directo contra `nutrition_foods` en Room.
 - **UI de confirmación (`QuickTextMealSheet.kt` + `QuickTextMealBottomSheet.kt`):**
-  - Permite editar gramos por ítem, reemplazar cualquier platillo mediante buscador en vivo sobre `nutrition_foods` o quitar ítems antes de guardar en `NutritionViewModel.addMeal(...)` y actualizar `lastUsedAt`.
+  - `TextFieldValue` local estable, scroll anidado firme (`rememberNestedScrollInteropConnection` + `isDraggable` dinámico), ocultado suave del teclado al llegar resultados y limpieza inmediata de foco al analizar o desplazar para evitar gotas de cursor huérfanas.
 
 ---
 
@@ -190,7 +190,7 @@ Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** 
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
 
-- **Resultado actual verificado en disco:** **40 suites / 180 pruebas JVM** (`0` fallos, `0` errores).
+- **Resultado actual verificado en disco:** **40 suites / 182 pruebas JVM** (`0` fallos, `0` errores).
 - Suites principales del módulo de IA On-Device:
   - `FoodVectorClassifierEngineTest` (validación de assets AIY Food V1 embebidos, desempate vectorial HSV de *Enchiladas rojas* vs *Enchiladas verdes*, mapeo de *Taco*/*Hamburger*/*Sushi*, similitud coseno y rechazo estricto de baja confianza/no-comida).
   - `LiteRtMexicanFoodEngineTest` (validación 100 % de `mexican_food_labels.json` contra `foods_nutrition_db.json`, `softmax`, dequantización y 3 bandas de confianza).
@@ -198,7 +198,7 @@ Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** 
   - `FoodScanViewModelTest` (escalado exacto `0.7×` / `1.0×` / `1.4×` / gramos, estado incierto en `0 kcal` y botón guardar deshabilitado hasta confirmar platillo real).
   - `DeviceAiCapabilityDetectorTest` (matriz `NPU` / `GPU` / `CPU` / `UNSUPPORTED`, incluyendo Tensor G5/G6 con y sin artefacto NPU).
   - `OnDeviceModelManagerTest` (bloqueo fuera de Wi-Fi, SHA-256 válido/corrupto, HTTP `404`/`401`, importación local atómica, autodetección de *magic bytes* `.task`/`LITERTLM` y borrado de temporales).
-  - `GemmaTextMealParserTest` (JSON limpio/markdown, descarte total de macros alucinados, tope de 6 ítems y resolución contra Room).
+  - `GemmaTextMealParserTest` (JSON limpio/markdown, objeto único `{...}`, alias de claves ES/EN, descarte total de macros alucinados, tope de 6 ítems y respaldo directo contra Room para `"taco"`, `"pizza"` y `"enchiladas verdes"`).
   - `AiBenchmarkMetricsTest` (percentiles `p50`/`p95`, Top-1/Top-3, banco de 20 frases mexicanas y exportación CSV/JSON).
 
 ### Benchmarks reproducibles (solo `BuildConfig.DEBUG`)

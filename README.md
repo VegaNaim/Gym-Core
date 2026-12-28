@@ -7,7 +7,7 @@
 - **Compatibilidad Android:** `minSdk 24` (Android 7.0) · `targetSdk 37` / `compileSdk 37`
 - **Base de datos local:** Room `2.6.1` procesado con **KSP `2.3.6`** (`gym_core.db`, esquema **versión 14**, 7 entidades, migraciones aditivas `3 → 14` sin `DROP TABLE` ni `fallbackToDestructiveMigration()`)
 - **Lenguajes e interfaz:** **100 % Kotlin `2.3.10` + Jetpack Compose** (BOM `2024.12.01`, Material 3) — **175 archivos `.kt`** en producción (`0` archivos `.java` restantes)
-- **Pruebas unitarias verificadas:** **40 suites / 180 pruebas JVM** (`testDebugUnitTest`, 0 fallos, 0 errores)
+- **Pruebas unitarias verificadas:** **40 suites / 182 pruebas JVM** (`testDebugUnitTest`, 0 fallos, 0 errores)
 - **Identidad visual:** Estética minimalista de alto contraste con acentos **Neón** por módulo, scroll 100 % nativo sin barras visibles, selector **Sistema / Oscuro / Claro** (`ThemePreferences`) e **ícono dinámico de la app** (`AppIconSwitcher`)
 - **Idiomas soportados:** Español (`es`, por defecto) e Inglés (`en`) con cambio dinámico en tiempo real
 
@@ -18,7 +18,7 @@
 | Capa | Tecnologías y versiones reales en disco |
 | :--- | :--- |
 | **Lenguajes y Build** | **100 % Kotlin `2.3.10`** (JVM 11), Android Gradle Plugin `9.4.1`, `org.jetbrains.kotlin.plugin.compose`, **KSP `2.3.6`** (`ksp libs.room.compiler`) |
-| **UI Declarativa y Tema** | Jetpack Compose BOM `2024.12.01` (`ui`, `material3`, `runtime-livedata`, `ui-tooling`), `GymCoreTheme` + `LocalGymCoreAccents` sincronizados con `colors.xml` / `values-night/colors.xml`, `ThemePreferences`, `GymHaptics`, `GymOverflowMenu`, `GymBottomSheetHelper`, `GymDatePickerDialog`, `GymTimePickerDialog` |
+| **UI Declarativa y Tema** | Jetpack Compose BOM `2024.12.01` (`ui`, `material3`, `runtime-livedata`, `ui-tooling`), `GymCoreTheme` + `LocalGymCoreAccents` + `SectionTextSelectionScope` sincronizados con `colors.xml` / `values-night/colors.xml`, `ThemePreferences`, `GymHaptics`, `GymOverflowMenu`, `GymBottomSheetHelper`, `DialogInsetsHelper` (`windowIsFloating="false"` + `SOFT_INPUT_ADJUST_RESIZE`), `GymDatePickerDialog`, `GymTimePickerDialog` (`PixelExactClockDial`) |
 | **Ícono dinámico** | `AppIconSwitcher` + `<activity-alias>` (`.MainActivityDark` / `.MainActivityLight` hacia `.SplashActivity`) + íconos adaptativos `ic_launcher_dark` / `ic_launcher_light` con capa `<monochrome>` (Android 13+) |
 | **Arquitectura** | MVVM (`MainViewModel`, `WorkoutViewModel`, `NutritionViewModel`, `AnalyticsViewModel`, `FoodScanViewModel`), patrón `UiState` inmutable + `Actions` + `ComposeHost` (`DisposeOnViewTreeLifecycleDestroyed`) |
 | **Persistencia local** | Room `2.6.1` (`gym_core.db`, v14, KSP), `ActiveWorkoutDraftStore` (SharedPreferences JSON con re-anclaje tras reinicio), `BackupManager` (respaldos JSON y exportación CSV vía SAF) |
@@ -53,12 +53,12 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
      - **`CPU`:** ARM64 + RAM total ≥ 6 GB + disponible ≥ 1.8 GB + almacenamiento ≥ 2.0 GB.
      - **`UNSUPPORTED`:** motivo claro ES/EN aclarando que Gym Core y el escáner LiteRT funcionan completos sin descargar el LLM.
    - `OnDeviceModelManager.kt`: descarga pública directa desde GitHub Releases (`https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`, `HTTP 200 OK`, `1,073,765,694 bytes` / `~1.07 GB`, sin error `401`), SHA-256 verificado (`e79a6c3fc0fd109f3b2697e7ae0905fcfded68640656d0433ca6276dc8d1b734`), seguimiento manual de redirecciones (`301`/`302`/`303`/`307`/`308`), hasta **2 reintentos automáticos** (`1.2 s`) ante fallos transitorios en Wi-Fi, escritura atómica a `.tmp`, validación SHA-256, `formatReadableSize(...)`, y respaldo offline **`Importar archivo local (.litertlm)`**.
-   - `AiModelSettingsSection.kt` en **Cuenta** (`ProScreen.kt`): diseño minimalista en **tipo oración** con encabezado sin truncar (`Asistente IA local`), subtítulo corto (`Opcional · 100 % local`), píldora de estado (`GPU · recomendado` / `NPU · recomendado` / `CPU · disponible` / `No compatible`), 2 minitarjetas simétricas de RAM disponible y espacio libre, nota informativa compacta (`Gemma 3 1B (INT8) · ~1.07 GB · Solo Wi-Fi`) y botón principal dorado.
+   - `AiModelSettingsSection.kt` en **Cuenta** (`ProScreen.kt`): diseño minimalista en **tipo oración** con identidad visual 100 % dorada (`accents.pro`: píldora `GPU · recomendado` / `NPU · recomendado` / `CPU · disponible`, estado `Instalado localmente`, barra de verificación y botón principal dorado), 2 minitarjetas simétricas de RAM disponible y espacio libre, y nota informativa compacta (`Gemma 3 1B (INT8) · ~1.07 GB · Solo Wi-Fi`).
 5. **LLM opcional Gemma 3 1B para texto libre (Fase 6):**
-   - `OnDeviceModelManager.kt` guarda el paquete de GitHub Releases con su extensión real **`gemma3_1b.task`** e incluye **migración automática en disco** (`gemma3_1b.litertlm` con cabecera `PK` → `gemma3_1b.task`) sin volver a descargar 1.07 GB.
-   - Motor dual en `OnDeviceLlmEngine.kt` con validación defensiva (`> 10 MB`, extensión coincidente con *magic bytes*), **MediaPipe Tasks GenAI `0.10.25`** (`LlmInference`, con respaldo automático `GPU` → `CPU` tanto en inicialización como en inferencia) para `.task` y **LiteRT-LM `0.21.0`** para `.litertlm`, sanitización de mensajes de error (sin `%s` literal), timeout estricto de `12 s` y `close()` inmediato.
-   - `GemmaTextMealParser.kt`: prompt compacto ES/EN que exige únicamente JSON `[{"term","quantity","unit"}]` (máx. 6 ítems), descarta cualquier caloría/macro inventado por el LLM, normaliza unidades y resuelve estrictamente contra `nutrition_foods` (ítems sin coincidencia quedan en `0 kcal`).
-   - `QuickTextMealSheet.kt` + `QuickTextMealBottomSheet.kt`: hoja Compose accesible en **Nutrición** (`Registrar por texto (IA)`) **únicamente cuando el modelo está descargado y listo**, permitiendo editar gramos, reemplazar platillos desde Room o quitar ítems antes de guardar.
+   - `OnDeviceModelManager.kt` guarda el paquete de GitHub Releases con su extensión real **`gemma3_1b.task`** e incluye **migración automática en disco** (`gemma3_1b.litertlm` con cabecera `PK` / `00 00 00 00 PK` → `gemma3_1b.task`) sin volver a descargar 1.07 GB.
+   - Motor dual en `OnDeviceLlmEngine.kt` con validación defensiva previa a JNI (`> 10 MB`, verificación de cabecera `00 00 00 00 PK` / `PK` para `.task` y `LITERTLM` para `.litertlm`), **MediaPipe Tasks GenAI `0.10.25`** (`LlmInference`, con respaldo automático `GPU` → `CPU` tanto en inicialización como en inferencia) y **LiteRT-LM `0.21.0`**, sanitización de mensajes de error (sin `%s` literal), timeout estricto de `12 s` y `close()` inmediato.
+   - `GemmaTextMealParser.kt`: prompt compacto 2-shot ES/EN optimizado para modelos 1B, parser tolerante a Markdown (```` ```json ````), texto extra, objetos `{...}` individuales y alias de claves (`term`/`name`/`dish`/`food`/`platillo`/`alimento`, `quantity`/`qty`/`cantidad`, `unit`/`unidad`, `grams`/`gramos`), descarte estricto de macros inventados y **respaldo directo contra el catálogo local en Room** (`extractFallbackDishesFromUserText`) si Gemma devuelve vacío o no parseable.
+   - `QuickTextMealSheet.kt` + `QuickTextMealBottomSheet.kt`: hoja Compose accesible en **Nutrición** (`Registrar por texto (IA)`) **únicamente cuando el modelo está descargado y listo**, con `TextFieldValue` estable, scroll anidado firme sin cierre accidental y ocultado suave del teclado al mostrar resultados.
 6. **Benchmarks reproducibles solo en Debug (Fase 7):**
    - `AiBenchmarkMetrics.kt`, `MexicanMealBenchmarkDataset.kt` (banco fijo de 20 frases mexicanas cotidianas) y `OnDeviceAiBenchmarkRunner.kt`: miden latencia (`min`, `mean`, `p50`, `p95`, `max`), precisión (`top1Accuracy`, `top3Accuracy`, `roomResolutionRate`, `hallucinationRejectionRate`), RAM (`PSS` pico/tras cierre, `Java Heap`), batería (`chargeCounterDeltaUah`) y temperatura.
    - `AiBenchmarkBottomSheet.kt`: panel Compose **estrictamente oculto detrás de `BuildConfig.DEBUG`** con exportación directa a **CSV** y **JSON** vía `FileProvider`.
@@ -73,6 +73,10 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
   - Acentos semánticos por módulo: **Entrenar** (`#00B4FF` / `#0070F3`), **Nutrición** (`#00F59B` / `#00B86B`), **Análisis** (`#B55CFF` / `#7C2AE8`), **Cuenta / Pro** (`#FFD600` / `#E6A800`) y **Alerta / Destructivo** (`#FF2E54` / `#E11D48`).
 - **Colores por tipo de serie (`SetTypeColors.kt`):**
   - **`Efectiva`** → Azul · **`Drop set`** → Morado · **`Calentamiento`** → Verde · **`Al fallo`** → Naranja.
+- **Consistencia visual y UX por módulo (`SectionTextSelectionScope`, `DialogInsetsHelper`, `GymBottomSheetHelper`):**
+  - Cursores, bordes enfocados y selección de texto (`LocalTextSelectionColors` y `cursor_nutrition.xml` / `cursor_analytics.xml` / `cursor_pro.xml`) alineados automáticamente al color del módulo activo (Entrenar azul, Nutrición verde, Análisis morado, Cuenta dorado).
+  - Selector de hora `PixelExactClockDial` (`GymTimePickerDialog.kt`) en `Canvas` + `TextMeasurer` con alineación exacta al píxel entre círculo, manecilla y dígitos (`00..23` y `00..55`) y acento dinámico por módulo.
+  - `BottomSheetDialog` configurado con `android:windowIsFloating="false"`, `MATCH_PARENT × MATCH_PARENT` y `SOFT_INPUT_ADJUST_RESIZE` (`DialogInsetsHelper.kt`), sin `imePadding()` duplicado y con limpieza automática de foco en `GymBottomSheetHelper.kt` al arrastrar o desplazar la hoja.
 - **Scroll limpio y háptica selectiva:** Scroll 100 % nativo sin scrollbars visibles, cierre deslizable en un solo intento (`GymBottomSheetHelper`), flechas digitales sin recuadro (`GymDigitalArrowButton`), menús contextuales `⋮` (`GymOverflowMenu`), placeholders limpios sin ejemplos `(ej. ...)` y **háptica exclusiva en controles de tiempo y fecha** (cronómetro, temporizador, hora y fecha).
 
 ---
@@ -119,7 +123,7 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
 ```powershell
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
-- **Suites y pruebas verificadas en `app/src/test/`:** **40 suites / 180 pruebas JVM** (`0` fallos, `0` errores), incluyendo:
+- **Suites y pruebas verificadas en `app/src/test/`:** **40 suites / 182 pruebas JVM** (`0` fallos, `0` errores), incluyendo:
   - IA On-Device: `FoodVectorClassifierEngineTest`, `LiteRtMexicanFoodEngineTest`, `FoodVisionRouterTest`, `FoodScanViewModelTest`, `DeviceAiCapabilityDetectorTest`, `OnDeviceModelManagerTest`, `GemmaTextMealParserTest`, `AiBenchmarkMetricsTest`.
   - Core / Persistencia / Exportación: `RoomMigrationTest`, `EntitlementsManagerTest`, `FirebaseSyncLifecycleTest`, `ReportExportManagerTest`, `DateTimeFormatHelperTest`, `WorkoutTimerControllerTest`, `PastSessionEditorEngineTest`, `BodyFatCalculatorTest`, `MuscleVolumeCalculatorTest`, `WeeklyCrossSummaryEngineTest`, `BackupManagerTest`.
 - **APK Release generado:** `app\build\outputs\apk\release\app-release.apk`
