@@ -1,9 +1,9 @@
 package com.gymcore.app.util
 
-import android.app.DatePickerDialog
 import android.content.Context
+import com.gymcore.app.ui.components.DatePickerAccent
+import com.gymcore.app.ui.components.GymDatePickerDialog
 import com.gymcore.app.ui.components.GymTimePickerDialog
-import com.gymcore.app.utils.HapticFeedbackHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -12,18 +12,65 @@ import java.util.function.LongConsumer
 
 object DateTimeFormatHelper {
 
+    private val EN_MONTHS = arrayOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    )
+    private val EN_WEEKDAYS = arrayOf(
+        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+    )
+    private val ES_MONTHS = arrayOf(
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+    )
+    private val ES_WEEKDAYS = arrayOf(
+        "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"
+    )
+
     @JvmStatic
-    @JvmOverloads
-    fun formatDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
-        val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
-        return SimpleDateFormat("d MMMM yyyy · HH:mm", locale).format(Date(safe))
+    fun englishOrdinal(day: Int): String {
+        val mod100 = day % 100
+        if (mod100 in 11..13) return "${day}th"
+        return when (day % 10) {
+            1 -> "${day}st"
+            2 -> "${day}nd"
+            3 -> "${day}rd"
+            else -> "${day}th"
+        }
     }
+
+    private fun isEnglishLocale(locale: Locale): Boolean =
+        locale.language.equals("en", ignoreCase = true)
 
     @JvmStatic
     @JvmOverloads
     fun formatDateOnly(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
         val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
-        return SimpleDateFormat("d MMMM yyyy", locale).format(Date(safe))
+        val cal = Calendar.getInstance().apply { timeInMillis = safe }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
+        val year = cal.get(Calendar.YEAR)
+        return if (isEnglishLocale(locale)) {
+            "${EN_MONTHS[monthIdx]} ${englishOrdinal(day)} $year"
+        } else {
+            "$day de ${ES_MONTHS[monthIdx]} de $year"
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun formatFullDateWithWeekday(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
+        val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply { timeInMillis = safe }
+        val dayOfWeekIdx = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
+        val year = cal.get(Calendar.YEAR)
+        return if (isEnglishLocale(locale)) {
+            "${EN_WEEKDAYS[dayOfWeekIdx]} ${EN_MONTHS[monthIdx]} ${englishOrdinal(day)} $year"
+        } else {
+            "${ES_WEEKDAYS[dayOfWeekIdx]}, $day de ${ES_MONTHS[monthIdx]} de $year"
+        }
     }
 
     @JvmStatic
@@ -31,6 +78,13 @@ object DateTimeFormatHelper {
     fun formatTimeOnly(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
         val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
         return SimpleDateFormat("HH:mm", locale).format(Date(safe))
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun formatDateTime(epochMillis: Long, locale: Locale = Locale.getDefault()): String {
+        val safe = if (epochMillis > 0) epochMillis else System.currentTimeMillis()
+        return "${formatDateOnly(safe, locale)} · ${formatTimeOnly(safe, locale)}"
     }
 
     @JvmStatic
@@ -59,28 +113,31 @@ object DateTimeFormatHelper {
     }
 
     @JvmStatic
-    fun showDatePicker(context: Context, currentEpochMillis: Long, onDatePicked: LongConsumer) {
+    @JvmOverloads
+    fun showDatePicker(
+        context: Context,
+        currentEpochMillis: Long,
+        accent: DatePickerAccent = DatePickerAccent.WORKOUT,
+        onDatePicked: LongConsumer
+    ) {
         val cal = Calendar.getInstance().apply {
             timeInMillis = if (currentEpochMillis > 0) currentEpochMillis else System.currentTimeMillis()
         }
-        DatePickerDialog(
-            context,
-            { _, year, month, dayOfMonth ->
-                HapticFeedbackHelper.timeControlPulse(context)
-                val updated = Calendar.getInstance().apply {
-                    timeInMillis = cal.timeInMillis
-                    set(Calendar.YEAR, year)
-                    set(Calendar.MONTH, month)
-                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                onDatePicked.accept(updated.timeInMillis)
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        GymDatePickerDialog.show(
+            context = context,
+            initialEpochMillis = cal.timeInMillis,
+            accent = accent
+        ) { year, month, dayOfMonth ->
+            val updated = Calendar.getInstance().apply {
+                timeInMillis = cal.timeInMillis
+                set(Calendar.YEAR, year)
+                set(Calendar.MONTH, month)
+                set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            onDatePicked.accept(updated.timeInMillis)
+        }
     }
 
     @JvmStatic

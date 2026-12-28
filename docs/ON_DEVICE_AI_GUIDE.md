@@ -27,7 +27,7 @@ flowchart TD
     C -->|"foodId + Top-3"| E["FoodCatalogResolver"]
     D -->|"Etiquetas visuales"| E
 
-    F["Usuario: Texto libre (QuickTextMealSheet)"] --> G["OnDeviceLlmEngine\n(Gemma 3 1B · LiteRT-LM 0.21.0)"]
+    F["Usuario: Texto libre (QuickTextMealSheet)"] --> G["OnDeviceLlmEngine\n(Gemma 3 1B · MediaPipe .task / LiteRT-LM)"]
     G -->|"JSON estricto: term, qty, unit"| H["GemmaTextMealParser\n(Descarta macros inventados)"]
     H --> E
 
@@ -155,13 +155,15 @@ Si se desea probar sin conexión o con otro archivo compatible en almacenamiento
 
 ---
 
-## 6. LLM Opcional Gemma 3 1B (`litertlm-android:0.21.0`)
+## 6. LLM Opcional Gemma 3 1B (Motor Dual: MediaPipe Tasks GenAI `0.10.35` + LiteRT-LM `0.21.0`)
 
 Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** habilita automáticamente la acción **`Registrar por texto (IA)`**:
 
-- **Motor de inferencia (`OnDeviceLlmEngine.kt`):**
-  - Selecciona `Backend.NPU` (solo si Tensor G5/G6 + artefacto compilado NPU), o `Backend.GPU()` con respaldo automático a `Backend.CPU()`.
-  - Timeout estricto de **`12 s`**, candado de concurrencia (`AtomicBoolean`), cancelación limpia y cierre garantizado (`engine.close()`) en `onDestroy()` para liberar memoria nativa inmediatamente.
+- **Motor de inferencia dual (`OnDeviceLlmEngine.kt`):**
+  - Valida defensivamente el archivo local (`exists`, `isFile`, `canRead`, `length > 0`) e inspecciona los *magic bytes* de cabecera (`detectModelFormat`):
+    - **`PK` (`0x50 0x4B`) → MediaPipe `.task`:** ejecuta `Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task` directamente mediante **`com.google.mediapipe:tasks-genai:0.10.35`** (`LlmInference.createFromOptions(...)`, intentando `GPU` con respaldo automático a `CPU`). Esto resuelve de raíz el error `INVALID_ARGUMENT: Invalid magic number` que ocurría al pasar un paquete `.task` al runtime de LiteRT-LM, reutilizando cualquier archivo ya descargado en `filesDir/ai_models/gemma3_1b.litertlm`.
+    - **`LITERTLM` → `.litertlm`:** ejecuta paquetes nativos `.litertlm` mediante **`litertlm-android:0.21.0`** (`Backend.NPU` en Tensor G5/G6 con artefacto NPU, o `Backend.GPU()` con respaldo a `Backend.CPU()`).
+  - Timeout estricto de **`12 s`**, candado de concurrencia (`AtomicBoolean`), cancelación limpia y cierre garantizado (`close()`) en ambos runtimes para liberar memoria nativa inmediatamente.
   - Aislamiento con capturas explícitas de `Exception` y `LinkageError` (nunca `catch (Throwable)`), preservando compatibilidad desde `minSdk 24`.
 - **Parser estricto (`GemmaTextMealParser.kt`):**
   - Prompt compacto ES/EN que ordena responder **únicamente** un arreglo JSON con claves `term`, `quantity`, `unit`.
@@ -179,13 +181,13 @@ Cuando el modelo está listo en disco y el equipo es compatible, **Nutrición** 
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
 
-- **Resultado actual verificado en disco:** **38 suites / 169 pruebas JVM** (`0` fallos, `0` errores).
+- **Resultado actual verificado en disco:** **39 suites / 174 pruebas JVM** (`0` fallos, `0` errores).
 - Suites principales del módulo de IA On-Device:
   - `LiteRtMexicanFoodEngineTest` (validación 100 % de `mexican_food_labels.json` contra `foods_nutrition_db.json`, `softmax`, dequantización y 3 bandas de confianza).
   - `FoodVisionRouterTest` (enrutamiento primario `LITERT_MEXICAN`, respaldo por baja confianza/indisponibilidad, concurrencia y cancelación).
   - `FoodScanViewModelTest` (escalado exacto `0.7×` / `1.0×` / `1.4×` / gramos, estado incierto en `0 kcal` y botón guardar deshabilitado hasta confirmar platillo real).
   - `DeviceAiCapabilityDetectorTest` (matriz `NPU` / `GPU` / `CPU` / `UNSUPPORTED`, incluyendo Tensor G5/G6 con y sin artefacto NPU).
-  - `OnDeviceModelManagerTest` (bloqueo fuera de Wi-Fi, SHA-256 válido/corrupto, HTTP `404`/`401`, importación local atómica y borrado de temporales).
+  - `OnDeviceModelManagerTest` (bloqueo fuera de Wi-Fi, SHA-256 válido/corrupto, HTTP `404`/`401`, importación local atómica, autodetección de *magic bytes* `.task`/`LITERTLM` y borrado de temporales).
   - `GemmaTextMealParserTest` (JSON limpio/markdown, descarte total de macros alucinados, tope de 6 ítems y resolución contra Room).
   - `AiBenchmarkMetricsTest` (percentiles `p50`/`p95`, Top-1/Top-3, banco de 20 frases mexicanas y exportación CSV/JSON).
 

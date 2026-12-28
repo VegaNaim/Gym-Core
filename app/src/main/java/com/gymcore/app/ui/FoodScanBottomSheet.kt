@@ -21,6 +21,7 @@ import com.gymcore.app.data.local.MealGroupEntity
 import com.gymcore.app.data.local.MealTag
 import com.gymcore.app.data.local.MealType
 import com.gymcore.app.nutrition.FoodCatalogItem
+import com.gymcore.app.ui.components.DatePickerAccent
 import com.gymcore.app.ui.nutrition.FoodMealGroupOption
 import com.gymcore.app.ui.nutrition.FoodMealTagOption
 import com.gymcore.app.ui.nutrition.FoodScanActions
@@ -197,7 +198,8 @@ class FoodScanBottomSheet : BottomSheetDialogFragment() {
             if (!isAdded) return
             DateTimeFormatHelper.showDatePicker(
                 requireContext(),
-                scanViewModel.uiState.value.targetDateEpoch
+                scanViewModel.uiState.value.targetDateEpoch,
+                DatePickerAccent.NUTRITION
             ) { updatedEpoch ->
                 scanViewModel.updateDateTime(updatedEpoch)
             }

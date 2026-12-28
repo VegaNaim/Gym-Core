@@ -461,4 +461,71 @@ class ReportExportManagerTest {
             return baos.toByteArray()
         }
     }
+
+    @Test
+    fun buildsAndExportsNutritionReportsForWeekMonthAndYear() {
+        val anchor = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 27, 13, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        fun mealOn(month: Int, day: Int, name: String, kcal: Double, p: Double, c: Double, f: Double): MealLogEntity {
+            val cal = java.util.Calendar.getInstance().apply {
+                set(2026, month, day, 12, 0, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            return MealLogEntity().apply {
+                id = (month * 100 + day).toLong()
+                foodName = name
+                calories = kcal
+                proteinGrams = p
+                carbsGrams = c
+                fatGrams = f
+                dateEpochMillis = cal.timeInMillis
+            }
+        }
+
+        val meals = listOf(
+            mealOn(java.util.Calendar.DECEMBER, 25, "Tacos al pastor", 600.0, 36.0, 48.0, 26.0),
+            mealOn(java.util.Calendar.DECEMBER, 27, "Chilaquiles", 500.0, 28.0, 44.0, 22.0),
+            mealOn(java.util.Calendar.DECEMBER, 5, "Pozole", 450.0, 30.0, 42.0, 12.0),
+            mealOn(java.util.Calendar.MARCH, 10, "Avena", 350.0, 14.0, 56.0, 8.0)
+        )
+        val goals = NutritionGoals(2200.0, 160.0, 230.0, 70.0)
+
+        // Week: Dec 21 - Dec 27 -> 2 meals (2 days)
+        val weekReport = ReportExportManager.buildNutritionPeriodReport(
+            meals, anchor, ReportExportManager.NutritionExportPeriod.WEEK, english = true
+        )
+        assertEquals(2, weekReport.totalDaysWithLogs)
+        assertEquals(1100.0, weekReport.totalCalories, 0.01)
+        assertEquals(550.0, weekReport.avgDailyCalories, 0.01)
+        assertTrue(weekReport.rangeLabel.contains("December 27th 2026"))
+
+        val weekPdf = tempFolder.newFile("nutrition_week.pdf")
+        ReportExportManager.writeNutritionPeriodPdf(weekPdf, weekReport, goals, english = true, isDarkTheme = false)
+        assertValidPdf(weekPdf, "December 27th 2026")
+
+        val weekXlsx = tempFolder.newFile("nutrition_week.xlsx")
+        ReportExportManager.writeNutritionPeriodXlsx(weekXlsx, weekReport, goals, english = true)
+        val weekEntries = readAndValidateXlsx(weekXlsx, 2)
+        assertTrue(weekEntries["xl/worksheets/sheet2.xml"]!!.contains("December 25th 2026"))
+
+        // Month: Dec 1 - Dec 31 -> 3 meals (3 days)
+        val monthReport = ReportExportManager.buildNutritionPeriodReport(
+            meals, anchor, ReportExportManager.NutritionExportPeriod.MONTH, english = false
+        )
+        assertEquals(3, monthReport.totalDaysWithLogs)
+        assertEquals(1550.0, monthReport.totalCalories, 0.01)
+
+        // Year: Jan 1 - Dec 31 -> 4 meals (4 days)
+        val yearReport = ReportExportManager.buildNutritionPeriodReport(
+            meals, anchor, ReportExportManager.NutritionExportPeriod.YEAR, english = false
+        )
+        assertEquals(4, yearReport.totalDaysWithLogs)
+        assertEquals(1900.0, yearReport.totalCalories, 0.01)
+        val yearXlsx = tempFolder.newFile("nutrition_year.xlsx")
+        ReportExportManager.writeNutritionPeriodXlsx(yearXlsx, yearReport, goals, english = false)
+        readAndValidateXlsx(yearXlsx, 2)
+    }
 }

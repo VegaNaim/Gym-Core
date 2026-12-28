@@ -733,7 +733,8 @@ private fun TopRestTimerCard(
                     Surface(
                         onClick = { selectedTab = 0 },
                         shape = RoundedCornerShape(8.dp),
-                        color = if (timerTabSelected) colorScheme.surface else Color.Transparent,
+                        color = if (timerTabSelected) accents.workout.copy(alpha = 0.16f) else Color.Transparent,
+                        border = if (timerTabSelected) BorderStroke(1.dp, accents.workout.copy(alpha = 0.65f)) else null,
                         modifier = Modifier
                             .weight(1f)
                             .height(28.dp)
@@ -755,7 +756,7 @@ private fun TopRestTimerCard(
                                 text = stringResource(R.string.timer_label),
                                 fontSize = 11.5.sp,
                                 fontWeight = if (timerTabSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (timerTabSelected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                                color = if (timerTabSelected) accents.workout else colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
                         }
@@ -840,10 +841,10 @@ private fun TopRestTimerCard(
                     OutlinedButton(
                         onClick = onSoundOptions,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.45f)),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = colorScheme.surfaceVariant,
-                            contentColor = colorScheme.onSurface
+                            contentColor = accents.workout
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
@@ -1218,11 +1219,11 @@ private fun ActiveExerciseCard(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SetTableHeaderCell(stringResource(R.string.col_set), Modifier.weight(0.92f))
-                SetTableHeaderCell(stringResource(R.string.col_previous_short), Modifier.weight(0.94f))
-                SetTableHeaderCell(unitLabel, Modifier.weight(0.98f))
-                SetTableHeaderCell(stringResource(R.string.col_reps), Modifier.weight(0.86f))
-                SetTableHeaderCell("✓", Modifier.weight(0.65f))
+                SetTableHeaderCell(stringResource(R.string.col_set), Modifier.weight(0.86f))
+                SetTableHeaderCell(stringResource(R.string.col_previous_short), Modifier.weight(1.10f))
+                SetTableHeaderCell(unitLabel, Modifier.weight(0.92f))
+                SetTableHeaderCell(stringResource(R.string.col_reps), Modifier.weight(0.84f))
+                SetTableHeaderCell("✓", Modifier.weight(0.63f))
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -1275,11 +1276,13 @@ private fun SetTableHeaderCell(
     val accents = LocalGymCoreAccents.current
     Text(
         text = text,
-        fontSize = 11.sp,
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold,
         color = accents.textMuted,
         textAlign = TextAlign.Center,
         maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
 }
@@ -1319,7 +1322,7 @@ private fun ActiveSetRowItem(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .weight(0.92f)
+                        .weight(0.86f)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onPickType)
                         .padding(vertical = 2.dp)
@@ -1360,7 +1363,7 @@ private fun ActiveSetRowItem(
                     )
                 }
 
-                // Col 2: Anterior (Ant.)
+                // Col 2: Anterior (Previous)
                 Text(
                     text = row.previousText,
                     style = GymCoreTextStyles.TabularMetric.copy(
@@ -1372,7 +1375,7 @@ private fun ActiveSetRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(0.94f)
+                        .weight(1.10f)
                         .padding(horizontal = 2.dp)
                 )
 
@@ -1382,7 +1385,7 @@ private fun ActiveSetRowItem(
                     onValueChange = onWeightChange,
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier
-                        .weight(0.98f)
+                        .weight(0.92f)
                         .padding(horizontal = 2.dp)
                 )
 
@@ -1392,14 +1395,14 @@ private fun ActiveSetRowItem(
                     onValueChange = onRepsChange,
                     keyboardType = KeyboardType.Number,
                     modifier = Modifier
-                        .weight(0.86f)
+                        .weight(0.84f)
                         .padding(horizontal = 2.dp)
                 )
 
                 // Col 5: ✓
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.weight(0.65f)
+                    modifier = Modifier.weight(0.63f)
                 ) {
                     Surface(
                         onClick = onToggleCompleted,

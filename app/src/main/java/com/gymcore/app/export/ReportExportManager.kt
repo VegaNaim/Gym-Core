@@ -10,8 +10,17 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
 import android.provider.MediaStore
+import com.gymcore.app.data.local.MealLogEntity
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -38,6 +47,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.LinkedHashMap
 import java.util.Locale
@@ -2801,5 +2811,528 @@ object ReportExportManager {
                 .append(" · ").append(c.formattedRestMmSs).append(")")
         }
         return sb.toString()
+    }
+
+    // ==================== REPORTES NUTRICIONALES POR PERIODO E IMPRESIÓN ====================
+
+    enum class NutritionExportPeriod {
+        DAY,
+        WEEK,
+        MONTH,
+        YEAR
+    }
+
+    data class NutritionDaySummary(
+        val dayEpochMillis: Long,
+        val dateLabel: String,
+        val mealCount: Int,
+        val calories: Double,
+        val proteinGrams: Double,
+        val carbsGrams: Double,
+        val fatGrams: Double
+    )
+
+    data class NutritionPeriodReport(
+        val period: NutritionExportPeriod,
+        val periodTitle: String,
+        val rangeLabel: String,
+        val totalDaysWithLogs: Int,
+        val totalMeals: Int,
+        val totalCalories: Double,
+        val totalProtein: Double,
+        val totalCarbs: Double,
+        val totalFat: Double,
+        val avgDailyCalories: Double,
+        val avgDailyProtein: Double,
+        val avgDailyCarbs: Double,
+        val avgDailyFat: Double,
+        val dailyBreakdown: List<NutritionDaySummary>,
+        val meals: List<MealLogEntity>
+    )
+
+    @JvmStatic
+    fun computeNutritionPeriodBounds(
+        anchorEpochMillis: Long,
+        period: NutritionExportPeriod
+    ): Pair<Long, Long> {
+        val safe = if (anchorEpochMillis > 0L) anchorEpochMillis else System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = safe
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return when (period) {
+            NutritionExportPeriod.DAY -> {
+                val start = cal.timeInMillis
+                cal.add(Calendar.DAY_OF_MONTH, 1)
+                start to cal.timeInMillis
+            }
+            NutritionExportPeriod.WEEK -> {
+                val endCal = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+                cal.add(Calendar.DAY_OF_MONTH, -6)
+                cal.timeInMillis to endCal.timeInMillis
+            }
+            NutritionExportPeriod.MONTH -> {
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                val start = cal.timeInMillis
+                cal.add(Calendar.MONTH, 1)
+                start to cal.timeInMillis
+            }
+            NutritionExportPeriod.YEAR -> {
+                cal.set(Calendar.MONTH, Calendar.JANUARY)
+                cal.set(Calendar.DAY_OF_MONTH, 1)
+                val start = cal.timeInMillis
+                cal.add(Calendar.YEAR, 1)
+                start to cal.timeInMillis
+            }
+        }
+    }
+
+    @JvmStatic
+    fun buildNutritionPeriodReport(
+        meals: List<MealLogEntity>,
+        anchorEpochMillis: Long,
+        period: NutritionExportPeriod,
+        english: Boolean
+    ): NutritionPeriodReport {
+        val (startMs, endMs) = computeNutritionPeriodBounds(anchorEpochMillis, period)
+        val locale = if (english) Locale.US else Locale.forLanguageTag("es-MX")
+        val filtered = meals
+            .filter { !it.isDeleted && it.dateEpochMillis in startMs until endMs }
+            .sortedWith(compareBy<MealLogEntity> { it.dateEpochMillis }.thenBy { it.id })
+
+        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val byDay = LinkedHashMap<String, MutableList<MealLogEntity>>()
+        for (m in filtered) {
+            val key = dayFmt.format(Date(m.dateEpochMillis))
+            byDay.getOrPut(key) { ArrayList() }.add(m)
+        }
+
+        val dailySummaries = ArrayList<NutritionDaySummary>(byDay.size)
+        var totalCal = 0.0
+        var totalP = 0.0
+        var totalC = 0.0
+        var totalF = 0.0
+
+        for ((_, dayMeals) in byDay) {
+            var dCal = 0.0
+            var dP = 0.0
+            var dC = 0.0
+            var dF = 0.0
+            for (m in dayMeals) {
+                dCal += m.calories
+                dP += m.proteinGrams
+                dC += m.carbsGrams
+                dF += m.fatGrams
+            }
+            totalCal += dCal
+            totalP += dP
+            totalC += dC
+            totalF += dF
+            val sampleEpoch = dayMeals[0].dateEpochMillis
+            dailySummaries.add(
+                NutritionDaySummary(
+                    dayEpochMillis = sampleEpoch,
+                    dateLabel = DateTimeFormatHelper.formatDateOnly(sampleEpoch, locale),
+                    mealCount = dayMeals.size,
+                    calories = dCal,
+                    proteinGrams = round1(dP),
+                    carbsGrams = round1(dC),
+                    fatGrams = round1(dF)
+                )
+            )
+        }
+
+        val activeDays = dailySummaries.size
+        val div = max(1, activeDays).toDouble()
+        val lastIncludedDayMs = endMs - 1L
+        val rangeLabel = if (period == NutritionExportPeriod.DAY) {
+            DateTimeFormatHelper.formatDateOnly(startMs, locale)
+        } else {
+            "${DateTimeFormatHelper.formatDateOnly(startMs, locale)} – ${DateTimeFormatHelper.formatDateOnly(lastIncludedDayMs, locale)}"
+        }
+        val periodTitle = when (period) {
+            NutritionExportPeriod.DAY -> if (english) "Nutrition report · Day" else "Reporte nutricional · Día"
+            NutritionExportPeriod.WEEK -> if (english) "Nutrition report · Week" else "Reporte nutricional · Semana"
+            NutritionExportPeriod.MONTH -> if (english) "Nutrition report · Month" else "Reporte nutricional · Mes"
+            NutritionExportPeriod.YEAR -> if (english) "Nutrition report · Year" else "Reporte nutricional · Año"
+        }
+
+        return NutritionPeriodReport(
+            period = period,
+            periodTitle = periodTitle,
+            rangeLabel = rangeLabel,
+            totalDaysWithLogs = activeDays,
+            totalMeals = filtered.size,
+            totalCalories = totalCal,
+            totalProtein = round1(totalP),
+            totalCarbs = round1(totalC),
+            totalFat = round1(totalF),
+            avgDailyCalories = if (activeDays > 0) totalCal / div else 0.0,
+            avgDailyProtein = if (activeDays > 0) round1(totalP / div) else 0.0,
+            avgDailyCarbs = if (activeDays > 0) round1(totalC / div) else 0.0,
+            avgDailyFat = if (activeDays > 0) round1(totalF / div) else 0.0,
+            dailyBreakdown = dailySummaries,
+            meals = filtered
+        )
+    }
+
+    private fun formatOneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun exportNutritionPeriodToPdf(
+        context: Context,
+        report: NutritionPeriodReport,
+        goals: NutritionGoals?,
+        english: Boolean,
+        isDarkTheme: Boolean = false
+    ): File {
+        val dir = getExportsDir(context)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        val file = File(dir, "gymcore_nutrition_${report.period.name.lowercase(Locale.US)}_$stamp.pdf")
+        writeNutritionPeriodPdf(file, report, goals, english, isDarkTheme)
+        return file
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun writeNutritionPeriodPdf(
+        outputFile: File,
+        report: NutritionPeriodReport,
+        goals: NutritionGoals?,
+        english: Boolean,
+        isDarkTheme: Boolean = false
+    ) {
+        try {
+            writeAndroidNutritionPeriodPdf(outputFile, report, goals, english, isDarkTheme)
+        } catch (_: RuntimeException) {
+            writeFallbackNutritionPeriodPdf(outputFile, report, goals, english, isDarkTheme)
+        } catch (_: LinkageError) {
+            writeFallbackNutritionPeriodPdf(outputFile, report, goals, english, isDarkTheme)
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun writeAndroidNutritionPeriodPdf(
+        outputFile: File,
+        report: NutritionPeriodReport,
+        @Suppress("UNUSED_PARAMETER") goals: NutritionGoals?,
+        english: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val doc = PdfDocument()
+        try {
+            val accent = if (isDarkTheme) DARK_GREEN else COLOR_GREEN
+            val totalW = PAGE_WIDTH - MARGIN * 2f
+            val cur = PdfCursor(doc, report.periodTitle, report.rangeLabel, accent, english, isDarkTheme)
+            cur.drawKpiRow(
+                if (english) arrayOf("Calories", "Protein", "Carbs", "Fat")
+                else arrayOf("Calorías", "Proteína", "Carbs", "Grasas"),
+                arrayOf(
+                    "${report.totalCalories.roundToInt()} kcal",
+                    "${formatOneDecimal(report.totalProtein)} g",
+                    "${formatOneDecimal(report.totalCarbs)} g",
+                    "${formatOneDecimal(report.totalFat)} g"
+                ),
+                accent
+            )
+            cur.drawSectionTitle(
+                if (english) "Period summary (${report.totalDaysWithLogs} logged days)"
+                else "Resumen del periodo (${report.totalDaysWithLogs} días registrados)"
+            )
+            val summaryHeaders = if (english) arrayOf("Metric", "Total", "Daily average")
+            else arrayOf("Métrica", "Total", "Promedio diario")
+            val summaryWidths = floatArrayOf(totalW * 0.40f, totalW * 0.30f, totalW * 0.30f)
+            val summaryAlign = booleanArrayOf(false, true, true)
+            cur.drawTableHeader(summaryHeaders, summaryWidths, accent, summaryAlign)
+            cur.drawTableRow(
+                arrayOf(
+                    if (english) "Calories" else "Calorías",
+                    "${report.totalCalories.roundToInt()} kcal",
+                    "${report.avgDailyCalories.roundToInt()} kcal"
+                ),
+                summaryWidths, false, summaryHeaders, accent, summaryAlign
+            )
+            cur.drawTableRow(
+                arrayOf(
+                    if (english) "Protein" else "Proteína",
+                    "${formatOneDecimal(report.totalProtein)} g",
+                    "${formatOneDecimal(report.avgDailyProtein)} g"
+                ),
+                summaryWidths, true, summaryHeaders, accent, summaryAlign
+            )
+            cur.drawTableRow(
+                arrayOf(
+                    if (english) "Carbs" else "Carbohidratos",
+                    "${formatOneDecimal(report.totalCarbs)} g",
+                    "${formatOneDecimal(report.avgDailyCarbs)} g"
+                ),
+                summaryWidths, false, summaryHeaders, accent, summaryAlign
+            )
+            cur.drawTableRow(
+                arrayOf(
+                    if (english) "Fat" else "Grasas",
+                    "${formatOneDecimal(report.totalFat)} g",
+                    "${formatOneDecimal(report.avgDailyFat)} g"
+                ),
+                summaryWidths, true, summaryHeaders, accent, summaryAlign
+            )
+
+            if (report.dailyBreakdown.isNotEmpty()) {
+                cur.drawSectionTitle(if (english) "Daily breakdown" else "Desglose por día")
+                val cols = if (english) arrayOf("Date", "Meals", "Calories", "P / C / F (g)")
+                else arrayOf("Fecha", "Comidas", "Calorías", "P / C / G (g)")
+                val widths = floatArrayOf(totalW * 0.36f, totalW * 0.14f, totalW * 0.20f, totalW * 0.30f)
+                val align = booleanArrayOf(false, true, true, true)
+                cur.drawTableHeader(cols, widths, accent, align)
+                report.dailyBreakdown.forEachIndexed { idx, d ->
+                    cur.drawTableRow(
+                        arrayOf(
+                            d.dateLabel,
+                            d.mealCount.toString(),
+                            "${d.calories.roundToInt()} kcal",
+                            "${formatOneDecimal(d.proteinGrams)} / ${formatOneDecimal(d.carbsGrams)} / ${formatOneDecimal(d.fatGrams)}"
+                        ),
+                        widths, idx % 2 == 1, cols, accent, align
+                    )
+                }
+            }
+            cur.finish()
+            FileOutputStream(outputFile).use { fos -> doc.writeTo(fos) }
+        } finally {
+            doc.close()
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun writeFallbackNutritionPeriodPdf(
+        outputFile: File,
+        report: NutritionPeriodReport,
+        @Suppress("UNUSED_PARAMETER") goals: NutritionGoals?,
+        english: Boolean,
+        isDarkTheme: Boolean
+    ) {
+        val lines = ArrayList<String>()
+        lines.add(report.periodTitle)
+        lines.add(report.rangeLabel)
+        lines.add(
+            String.format(
+                Locale.US,
+                "Totals: %.0f kcal | P %.1fg | C %.1fg | F %.1fg",
+                report.totalCalories, report.totalProtein, report.totalCarbs, report.totalFat
+            )
+        )
+        lines.add(
+            String.format(
+                Locale.US,
+                "Daily avg (%d days): %.0f kcal | P %.1fg | C %.1fg | F %.1fg",
+                report.totalDaysWithLogs,
+                report.avgDailyCalories, report.avgDailyProtein, report.avgDailyCarbs, report.avgDailyFat
+            )
+        )
+        for (d in report.dailyBreakdown) {
+            lines.add(
+                "${d.dateLabel} | ${d.mealCount} meals | ${d.calories.roundToInt()} kcal | " +
+                    "P ${formatOneDecimal(d.proteinGrams)}g C ${formatOneDecimal(d.carbsGrams)}g F ${formatOneDecimal(d.fatGrams)}g"
+            )
+        }
+        val bgStream = if (isDarkTheme) "0.04 0.04 0.05 rg 0 0 595 842 re f\n" else "1 1 1 rg 0 0 595 842 re f\n"
+        val textRgb = if (isDarkTheme) "1 1 1 rg\n" else "0.05 0.05 0.07 rg\n"
+        val stream = StringBuilder(bgStream).append(textRgb).append("BT /F1 11 Tf 42 790 Td 16 TL\n")
+        for (line in lines) {
+            val safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            stream.append("(").append(safe).append(") Tj T*\n")
+        }
+        stream.append("ET\n")
+        val contentBytes = stream.toString().toByteArray(StandardCharsets.ISO_8859_1)
+        val out = ByteArrayOutputStream()
+        fun w(s: String) = out.write(s.toByteArray(StandardCharsets.ISO_8859_1))
+        val offsets = IntArray(6)
+        w("%PDF-1.4\n")
+        offsets[1] = out.size(); w("1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n")
+        offsets[2] = out.size(); w("2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n")
+        offsets[3] = out.size(); w("3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n")
+        offsets[4] = out.size(); w("4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n")
+        offsets[5] = out.size(); w("5 0 obj << /Length ${contentBytes.size} >> stream\n"); out.write(contentBytes); w("endstream endobj\n")
+        val xrefPos = out.size()
+        w("xref\n0 6\n0000000000 65535 f \n")
+        for (i in 1..5) w(String.format(Locale.US, "%010d 00000 n \n", offsets[i]))
+        w("trailer << /Size 6 /Root 1 0 R >>\nstartxref\n$xrefPos\n%%EOF\n")
+        FileOutputStream(outputFile).use { it.write(out.toByteArray()) }
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun exportNutritionPeriodToXlsx(
+        context: Context,
+        report: NutritionPeriodReport,
+        goals: NutritionGoals?,
+        english: Boolean
+    ): File {
+        val dir = getExportsDir(context)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        val file = File(dir, "gymcore_nutrition_${report.period.name.lowercase(Locale.US)}_$stamp.xlsx")
+        writeNutritionPeriodXlsx(file, report, goals, english)
+        return file
+    }
+
+    @JvmStatic
+    @Throws(IOException::class)
+    fun writeNutritionPeriodXlsx(
+        outputFile: File,
+        report: NutritionPeriodReport,
+        goals: NutritionGoals?,
+        english: Boolean
+    ) {
+        val sheets = ArrayList<ExcelSheet>()
+
+        val summary = ExcelSheet(
+            if (english) "Summary" else "Resumen",
+            doubleArrayOf(28.0, 20.0, 20.0, 20.0)
+        )
+        summary.addBannerRow(listOf("Gym Core · ${report.periodTitle} (${report.rangeLabel})"))
+        summary.addEmptyRow()
+        summary.addHeaderRow(
+            if (english) listOf("Metric", "Period total", "Daily average", "Daily goal")
+            else listOf("Métrica", "Total del periodo", "Promedio diario", "Meta diaria")
+        )
+        summary.addRow(
+            listOf(
+                ExcelCell.str(if (english) "Logged days" else "Días registrados"),
+                ExcelCell.num(report.totalDaysWithLogs.toDouble()),
+                ExcelCell.str("-"),
+                ExcelCell.str("-")
+            ),
+            0
+        )
+        summary.addRow(
+            listOf(
+                ExcelCell.str(if (english) "Total meals" else "Comidas registradas"),
+                ExcelCell.num(report.totalMeals.toDouble()),
+                ExcelCell.str("-"),
+                ExcelCell.str("-")
+            ),
+            3
+        )
+        summary.addRow(
+            listOf(
+                ExcelCell.str(if (english) "Calories (kcal)" else "Calorías (kcal)"),
+                ExcelCell.num(round1(report.totalCalories)),
+                ExcelCell.num(round1(report.avgDailyCalories)),
+                if (goals != null) ExcelCell.num(round1(goals.calories)) else ExcelCell.str("-")
+            ),
+            0
+        )
+        summary.addRow(
+            listOf(
+                ExcelCell.str(if (english) "Protein (g)" else "Proteína (g)"),
+                ExcelCell.num(report.totalProtein),
+                ExcelCell.num(report.avgDailyProtein),
+                if (goals != null) ExcelCell.num(round1(goals.proteinGrams)) else ExcelCell.str("-")
+            ),
+            3
+        )
+        summary.addRow(
+            listOf(
+                ExcelCell.str(if (english) "Carbs (g)" else "Carbohidratos (g)"),
+                ExcelCell.num(report.totalCarbs),
+                ExcelCell.num(report.avgDailyCarbs),
+                if (goals != null) ExcelCell.num(round1(goals.carbsGrams)) else ExcelCell.str("-")
+            ),
+            0
+        )
+        summary.addRow(
+            listOf(
+                ExcelCell.str(if (english) "Fat (g)" else "Grasas (g)"),
+                ExcelCell.num(report.totalFat),
+                ExcelCell.num(report.avgDailyFat),
+                if (goals != null) ExcelCell.num(round1(goals.fatGrams)) else ExcelCell.str("-")
+            ),
+            3
+        )
+        sheets.add(summary)
+
+        val daily = ExcelSheet(
+            if (english) "Daily Breakdown" else "Desglose Diario",
+            doubleArrayOf(28.0, 14.0, 16.0, 14.0, 14.0, 14.0)
+        )
+        daily.addBannerRow(listOf("Gym Core · ${report.periodTitle}"))
+        daily.addEmptyRow()
+        daily.addHeaderRow(
+            if (english) listOf("Date", "Meals", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)")
+            else listOf("Fecha", "Comidas", "Calorías", "Proteína (g)", "Carbos (g)", "Grasas (g)")
+        )
+        report.dailyBreakdown.forEachIndexed { idx, d ->
+            daily.addRow(
+                listOf(
+                    ExcelCell.str(d.dateLabel),
+                    ExcelCell.num(d.mealCount.toDouble()),
+                    ExcelCell.num(round1(d.calories)),
+                    ExcelCell.num(d.proteinGrams),
+                    ExcelCell.num(d.carbsGrams),
+                    ExcelCell.num(d.fatGrams)
+                ),
+                if (idx % 2 == 1) 3 else 0
+            )
+        }
+        sheets.add(daily)
+
+        writeXlsxWorkbook(outputFile, sheets)
+    }
+
+    @JvmStatic
+    fun printPdfFile(context: Context, pdfFile: File, jobName: String) {
+        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
+        val adapter = object : PrintDocumentAdapter() {
+            override fun onLayout(
+                oldAttributes: PrintAttributes?,
+                newAttributes: PrintAttributes,
+                cancellationSignal: CancellationSignal?,
+                callback: LayoutResultCallback,
+                extras: Bundle?
+            ) {
+                if (cancellationSignal?.isCanceled == true) {
+                    callback.onLayoutCancelled()
+                    return
+                }
+                val info = PrintDocumentInfo.Builder(pdfFile.name)
+                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                    .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                    .build()
+                callback.onLayoutFinished(info, true)
+            }
+
+            override fun onWrite(
+                pages: Array<out PageRange>?,
+                destination: ParcelFileDescriptor,
+                cancellationSignal: CancellationSignal?,
+                callback: WriteResultCallback
+            ) {
+                try {
+                    FileInputStream(pdfFile).use { input ->
+                        FileOutputStream(destination.fileDescriptor).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                if (cancellationSignal?.isCanceled == true) {
+                                    callback.onWriteCancelled()
+                                    return
+                                }
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                output.write(buf, 0, read)
+                            }
+                            output.flush()
+                        }
+                    }
+                    callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                } catch (e: Exception) {
+                    callback.onWriteFailed(e.message)
+                }
+            }
+        }
+        printManager.print(jobName, adapter, PrintAttributes.Builder().build())
     }
 }

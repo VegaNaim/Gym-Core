@@ -106,6 +106,7 @@ dependencies {
         exclude group: "com.google.ai.edge.litert", module: "litert"
     }
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    implementation("com.google.mediapipe:tasks-genai:0.10.35")
     implementation("com.google.guava:guava:33.3.1-android")
     ksp libs.room.compiler
     testImplementation libs.junit

@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -48,9 +49,12 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
 
     private lateinit var payload: ShareLinkCodec.SharePayload
     private var routineId = -1L
+    private var anchorDateEpoch = 0L
+    private var selectedNutritionPeriod = ReportExportManager.NutritionExportPeriod.DAY
     private var nutritionGoals: NutritionGoals? = null
     private var sessionVolumes: List<AnalyticsData.SessionVolume>? = null
 
+    private lateinit var tvSubtitle: TextView
     private lateinit var tvBusyStatus: TextView
     private lateinit var btnShareLink: MaterialButton
     private lateinit var btnCopyLink: MaterialButton
@@ -58,6 +62,8 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
     private lateinit var btnDownloadPdf: MaterialButton
     private lateinit var btnExportExcel: MaterialButton
     private lateinit var btnDownloadExcel: MaterialButton
+    private lateinit var btnPrintPdf: MaterialButton
+    private var periodButtons: List<Pair<ReportExportManager.NutritionExportPeriod, MaterialButton>> = emptyList()
 
     override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
 
@@ -82,6 +88,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         val args = arguments
         val token = args?.getString(ARG_TOKEN)
         routineId = args?.getLong(ARG_ROUTINE_ID, -1L) ?: -1L
+        anchorDateEpoch = args?.getLong(ARG_ANCHOR_DATE_EPOCH, System.currentTimeMillis()) ?: System.currentTimeMillis()
         if (token.isNullOrEmpty()) {
             dismiss()
             return
@@ -106,7 +113,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
             sessionVolumes = deserializeVolumes(it)
         }
 
-        val tvSubtitle = view.findViewById<TextView>(R.id.tvShareActionSubtitle)
+        tvSubtitle = view.findViewById(R.id.tvShareActionSubtitle)
         tvBusyStatus = view.findViewById(R.id.tvShareBusyStatus)
         btnShareLink = view.findViewById(R.id.btnShareInteractiveLink)
         btnCopyLink = view.findViewById(R.id.btnCopyInteractiveLink)
@@ -114,11 +121,31 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnDownloadPdf = view.findViewById(R.id.btnDownloadPdf)
         btnExportExcel = view.findViewById(R.id.btnExportExcel)
         btnDownloadExcel = view.findViewById(R.id.btnDownloadExcel)
+        btnPrintPdf = view.findViewById(R.id.btnPrintPdf)
 
         tvSubtitle.text = args.getString(ARG_SUBTITLE, "")
 
+        if (payload.type == ShareLinkCodec.PayloadType.NUTRITION) {
+            val periodRow = view.findViewById<View>(R.id.layoutNutritionPeriodSelector)
+            periodRow.visibility = View.VISIBLE
+            btnPrintPdf.visibility = View.VISIBLE
+            periodButtons = listOf(
+                ReportExportManager.NutritionExportPeriod.DAY to view.findViewById(R.id.btnPeriodDay),
+                ReportExportManager.NutritionExportPeriod.WEEK to view.findViewById(R.id.btnPeriodWeek),
+                ReportExportManager.NutritionExportPeriod.MONTH to view.findViewById(R.id.btnPeriodMonth),
+                ReportExportManager.NutritionExportPeriod.YEAR to view.findViewById(R.id.btnPeriodYear)
+            )
+            for ((period, btn) in periodButtons) {
+                btn.setOnClickListener {
+                    selectedNutritionPeriod = period
+                    styleNutritionPeriodButtons()
+                }
+            }
+            styleNutritionPeriodButtons()
+        }
+
         UiHelper.attachPressAnimation(
-            btnShareLink, btnCopyLink, btnExportPdf, btnDownloadPdf, btnExportExcel, btnDownloadExcel
+            btnShareLink, btnCopyLink, btnExportPdf, btnDownloadPdf, btnExportExcel, btnDownloadExcel, btnPrintPdf
         )
 
         btnShareLink.setOnClickListener { sendInteractiveLink() }
@@ -127,6 +154,56 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnDownloadPdf.setOnClickListener { showPdfThemeChooserAndExport(saveToDownloadsOnly = true) }
         btnExportExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = false) }
         btnDownloadExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = true) }
+        btnPrintPdf.setOnClickListener { runNutritionPrint() }
+    }
+
+    private fun styleNutritionPeriodButtons() {
+        val ctx = requireContext()
+        val activeBg = ContextCompat.getColorStateList(ctx, R.color.accent_nutrition)
+        val activeText = ContextCompat.getColor(ctx, R.color.on_accent_nutrition)
+        val idleBg = ContextCompat.getColorStateList(ctx, R.color.btn_secondary_bg)
+        val idleText = ContextCompat.getColor(ctx, R.color.btn_secondary_text)
+        val idleStroke = ContextCompat.getColorStateList(ctx, R.color.btn_secondary_stroke)
+        val strokePx = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        for ((period, btn) in periodButtons) {
+            val selected = period == selectedNutritionPeriod
+            btn.backgroundTintList = if (selected) activeBg else idleBg
+            btn.setTextColor(if (selected) activeText else idleText)
+            btn.strokeWidth = if (selected) 0 else strokePx
+            btn.strokeColor = idleStroke
+        }
+    }
+
+    private fun runNutritionPrint() {
+        val appContext = requireContext().applicationContext
+        val english = LocaleHelper.isEnglish(appContext)
+        setBusy(true)
+        EXPORT_EXECUTOR.execute {
+            try {
+                val (startMs, endMs) = ReportExportManager.computeNutritionPeriodBounds(
+                    anchorDateEpoch, selectedNutritionPeriod
+                )
+                val meals = AppDatabase.getInstance(appContext).mealLogDao().getForRangeSync(startMs, endMs)
+                val report = ReportExportManager.buildNutritionPeriodReport(
+                    meals, anchorDateEpoch, selectedNutritionPeriod, english
+                )
+                val pdfFile = ReportExportManager.exportNutritionPeriodToPdf(
+                    appContext, report, nutritionGoals, english, isDarkTheme = false
+                )
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    setBusy(false)
+                    ReportExportManager.printPdfFile(requireContext(), pdfFile, report.periodTitle)
+                    dismiss()
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    if (!isAdded) return@post
+                    setBusy(false)
+                    UiHelper.showToast(requireContext(), getString(R.string.share_error_export))
+                }
+            }
+        }
     }
 
     private fun showPdfThemeChooserAndExport(saveToDownloadsOnly: Boolean) {
@@ -257,15 +334,36 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
 
         EXPORT_EXECUTOR.execute {
             try {
-                val freshPayload = resolveFreshPayload(appContext)
-                val file = if (isPdf) {
-                    ReportExportManager.exportPayloadToPdf(
-                        appContext, freshPayload, nutritionGoals, sessionVolumes, english, isDarkPdf
+                val file = if (payload.type == ShareLinkCodec.PayloadType.NUTRITION &&
+                    selectedNutritionPeriod != ReportExportManager.NutritionExportPeriod.DAY
+                ) {
+                    val (startMs, endMs) = ReportExportManager.computeNutritionPeriodBounds(
+                        anchorDateEpoch, selectedNutritionPeriod
                     )
+                    val meals = AppDatabase.getInstance(appContext).mealLogDao().getForRangeSync(startMs, endMs)
+                    val report = ReportExportManager.buildNutritionPeriodReport(
+                        meals, anchorDateEpoch, selectedNutritionPeriod, english
+                    )
+                    if (isPdf) {
+                        ReportExportManager.exportNutritionPeriodToPdf(
+                            appContext, report, nutritionGoals, english, isDarkPdf
+                        )
+                    } else {
+                        ReportExportManager.exportNutritionPeriodToXlsx(
+                            appContext, report, nutritionGoals, english
+                        )
+                    }
                 } else {
-                    ReportExportManager.exportPayloadToXlsx(
-                        appContext, freshPayload, nutritionGoals, sessionVolumes, english
-                    )
+                    val freshPayload = resolveFreshPayload(appContext)
+                    if (isPdf) {
+                        ReportExportManager.exportPayloadToPdf(
+                            appContext, freshPayload, nutritionGoals, sessionVolumes, english, isDarkPdf
+                        )
+                    } else {
+                        ReportExportManager.exportPayloadToXlsx(
+                            appContext, freshPayload, nutritionGoals, sessionVolumes, english
+                        )
+                    }
                 }
                 val mime = if (isPdf) ReportExportManager.MIME_PDF else ReportExportManager.MIME_XLSX
 
@@ -310,11 +408,13 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnDownloadPdf.isEnabled = !busy
         btnExportExcel.isEnabled = !busy
         btnDownloadExcel.isEnabled = !busy
+        btnPrintPdf.isEnabled = !busy
     }
 
     companion object {
         private const val ARG_TOKEN = "arg_token"
         private const val ARG_ROUTINE_ID = "arg_routine_id"
+        private const val ARG_ANCHOR_DATE_EPOCH = "arg_anchor_date_epoch"
         private const val ARG_SUBTITLE = "arg_subtitle"
         private const val ARG_HAS_GOALS = "arg_has_goals"
         private const val ARG_GOAL_CAL = "arg_goal_cal"
@@ -324,6 +424,16 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         private const val ARG_VOLUMES_JSON = "arg_volumes_json"
 
         private val EXPORT_EXECUTOR = Executors.newSingleThreadExecutor()
+
+        @JvmStatic
+        fun newInstanceForNutrition(
+            payload: ShareLinkCodec.SharePayload,
+            subtitle: String,
+            goals: NutritionGoals?,
+            anchorDateEpoch: Long
+        ): ShareActionBottomSheet = newInstanceForRoutine(-1L, payload, subtitle, goals, null).apply {
+            arguments?.putLong(ARG_ANCHOR_DATE_EPOCH, anchorDateEpoch)
+        }
 
         @JvmStatic
         fun newInstance(

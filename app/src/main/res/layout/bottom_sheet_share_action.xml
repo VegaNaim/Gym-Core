@@ -66,10 +66,83 @@
                 android:id="@+id/tvShareActionSubtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 android:lineSpacingMultiplier="1.15"
                 android:textColor="@color/text_secondary"
                 android:textSize="13.5sp" />
+
+            <!-- Selector de periodo nutricional (solo visible para Nutrición) -->
+            <LinearLayout
+                android:id="@+id/layoutNutritionPeriodSelector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPeriodDay"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/share_period_day"
+                    android:textAllCaps="false"
+                    android:textSize="12.5sp"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPeriodWeek"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/share_period_week"
+                    android:textAllCaps="false"
+                    android:textSize="12.5sp"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPeriodMonth"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/share_period_month"
+                    android:textAllCaps="false"
+                    android:textSize="12.5sp"
+                    app:cornerRadius="10dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPeriodYear"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="@string/share_period_year"
+                    android:textAllCaps="false"
+                    android:textSize="12.5sp"
+                    app:cornerRadius="10dp" />
+            </LinearLayout>
 
             <!-- Opción 1: Copiar / Enviar enlace interactivo -->
             <LinearLayout
@@ -243,6 +316,35 @@
                     app:strokeColor="@color/btn_secondary_stroke"
                     app:strokeWidth="1dp" />
             </LinearLayout>
+
+            <!-- Opción 4: Imprimir PDF directamente (Android PrintManager) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPrintPdf"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="start|center_vertical"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:minHeight="48dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/share_action_print"
+                android:textAllCaps="false"
+                android:textColor="@color/btn_secondary_text"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:backgroundTint="@color/btn_secondary_bg"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_file_pdf"
+                app:iconGravity="start"
+                app:iconPadding="10dp"
+                app:iconSize="20dp"
+                app:iconTint="@color/accent_nutrition"
+                app:strokeColor="@color/btn_secondary_stroke"
+                app:strokeWidth="1dp" />
 
             <TextView
                 android:id="@+id/tvShareBusyStatus"

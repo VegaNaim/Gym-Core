@@ -2,7 +2,6 @@ package com.gymcore.app.ui
 
 import android.Manifest
 import android.app.AlertDialog
-import android.app.DatePickerDialog
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
@@ -33,6 +32,8 @@ import com.gymcore.app.data.local.MealType
 import com.gymcore.app.models.NutritionGoals
 import com.gymcore.app.nutrition.OnDeviceModelManager
 import com.gymcore.app.share.ShareLinkCodec
+import com.gymcore.app.ui.components.DatePickerAccent
+import com.gymcore.app.ui.components.GymDatePickerDialog
 import com.gymcore.app.ui.nutrition.MealEntryUi
 import com.gymcore.app.ui.nutrition.MealGroupUi
 import com.gymcore.app.ui.nutrition.NutritionActions
@@ -321,7 +322,7 @@ class NutritionFragment : Fragment() {
         return when {
             sameDay(selected, today) -> getString(R.string.nutrition_today)
             sameDay(selected, yesterday) -> getString(R.string.nutrition_yesterday)
-            else -> SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(selected.time)
+            else -> DateTimeFormatHelper.formatFullDateWithWeekday(selectedDate, Locale.getDefault())
         }
     }
 
@@ -342,7 +343,7 @@ class NutritionFragment : Fragment() {
             R.string.share_subtitle_nutrition,
             dateLabel, totals.calories.roundToLong(), sharedMeals.size
         )
-        ShareActionBottomSheet.newInstance(payload, subtitle, goals, null)
+        ShareActionBottomSheet.newInstanceForNutrition(payload, subtitle, goals, selectedDate)
             .show(childFragmentManager, "share_nutrition_sheet")
     }
 
@@ -429,20 +430,17 @@ class NutritionFragment : Fragment() {
     }
 
     private fun showDatePicker() {
-        val calendar = Calendar.getInstance().apply { timeInMillis = selectedDate }
-        DatePickerDialog(
-            requireContext(),
-            { _, year, month, dayOfMonth ->
-                val picked = Calendar.getInstance().apply {
-                    set(year, month, dayOfMonth, 12, 0, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                viewModel.setSelectedDate(picked.timeInMillis)
-            },
-            calendar.get(Calendar.YEAR),
-            calendar.get(Calendar.MONTH),
-            calendar.get(Calendar.DAY_OF_MONTH)
-        ).show()
+        GymDatePickerDialog.show(
+            context = requireContext(),
+            initialEpochMillis = selectedDate,
+            accent = DatePickerAccent.NUTRITION
+        ) { year, month, dayOfMonth ->
+            val picked = Calendar.getInstance().apply {
+                set(year, month, dayOfMonth, 12, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            viewModel.setSelectedDate(picked.timeInMillis)
+        }
     }
 
     private fun getEffectiveGroups(): List<MealGroupEntity> {

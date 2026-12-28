@@ -137,7 +137,7 @@
     <string name="dialog_remove_exercise_message">¿Quitar "%1$s" de esta sesión?</string>
     <string name="label_exercise_rest_seconds">Descanso:</string>
     <string name="col_set">Serie</string>
-    <string name="col_previous_short">Ant.</string>
+    <string name="col_previous_short">Anterior</string>
     <string name="col_reps">Reps</string>
     <string name="toast_enter_weight_reps">Ingresa peso y reps</string>
     <string name="toast_invalid_number">Número inválido</string>
@@ -993,4 +993,9 @@
     <string name="ai_model_deleted_toast">Modelo local eliminado y espacio liberado.</string>
     <string name="nutrition_quick_text_ai_btn">Registrar por texto (IA)</string>
     <string name="ai_benchmark_open_btn">Ejecutar benchmarks IA (debug)</string>
+    <string name="share_period_day">Día</string>
+    <string name="share_period_week">Semana</string>
+    <string name="share_period_month">Mes</string>
+    <string name="share_period_year">Año</string>
+    <string name="share_action_print">Imprimir reporte</string>
 </resources>

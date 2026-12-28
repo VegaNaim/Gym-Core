@@ -17,6 +17,7 @@ import com.gymcore.app.nutrition.GemmaTextMealParser
 import com.gymcore.app.nutrition.OfflineFoodMatcher
 import com.gymcore.app.nutrition.OnDeviceLlmEngine
 import com.gymcore.app.nutrition.OnDeviceModelManager
+import com.gymcore.app.ui.components.DatePickerAccent
 import com.gymcore.app.ui.nutrition.FoodMealGroupOption
 import com.gymcore.app.ui.nutrition.FoodScanMacroCalculator
 import com.gymcore.app.ui.nutrition.QuickTextMealActions
@@ -240,7 +241,8 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
             val locale = if (english) Locale.US else Locale.forLanguageTag("es-MX")
             DateTimeFormatHelper.showDatePicker(
                 requireContext(),
-                uiState.value.targetDateEpoch
+                uiState.value.targetDateEpoch,
+                DatePickerAccent.NUTRITION
             ) { updated ->
                 uiState.update {
                     it.copy(

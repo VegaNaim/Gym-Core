@@ -137,7 +137,7 @@
     <string name="dialog_remove_exercise_message">Remove "%1$s" from this session?</string>
     <string name="label_exercise_rest_seconds">Rest:</string>
     <string name="col_set">Set</string>
-    <string name="col_previous_short">Prev.</string>
+    <string name="col_previous_short">Previous</string>
     <string name="col_reps">Reps</string>
     <string name="toast_enter_weight_reps">Enter weight and reps</string>
     <string name="toast_invalid_number">Invalid number</string>
@@ -993,4 +993,9 @@
     <string name="ai_model_deleted_toast">Local model deleted and storage freed.</string>
     <string name="nutrition_quick_text_ai_btn">Log by text (AI)</string>
     <string name="ai_benchmark_open_btn">Run AI benchmarks (debug)</string>
+    <string name="share_period_day">Day</string>
+    <string name="share_period_week">Week</string>
+    <string name="share_period_month">Month</string>
+    <string name="share_period_year">Year</string>
+    <string name="share_action_print">Print report</string>
 </resources>

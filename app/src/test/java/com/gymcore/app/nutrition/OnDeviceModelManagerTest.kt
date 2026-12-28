@@ -239,4 +239,23 @@ class OnDeviceModelManagerTest {
         assertTrue("Expected Ready after retry, got ${manager.state.value}", manager.state.value is ModelDownloadState.Ready)
         assertEquals("1.07 GB", OnDeviceModelManager.formatReadableSize(1_073_765_694L))
     }
+
+    @Test
+    fun detectsMediaPipeTaskAndLiteRtLmFormatsByMagicBytes() {
+        val dir = tempFolder.newFolder("ai_models_magic")
+        val taskFile = File(dir, "gemma3_1b.litertlm")
+        // ZIP header "PK\x03\x04" as used by MediaPipe .task bundles even when saved as .litertlm
+        taskFile.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08))
+        assertEquals(
+            OnDeviceLlmEngine.ModelBinaryFormat.MEDIAPIPE_TASK,
+            OnDeviceLlmEngine.detectModelFormat(taskFile)
+        )
+
+        val liteRtFile = File(dir, "native.litertlm")
+        liteRtFile.writeBytes("LITERTLM\u0001\u0000".toByteArray(Charsets.US_ASCII))
+        assertEquals(
+            OnDeviceLlmEngine.ModelBinaryFormat.LITERT_LM,
+            OnDeviceLlmEngine.detectModelFormat(liteRtFile)
+        )
+    }
 }

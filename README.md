@@ -6,8 +6,8 @@
 - **ID de aplicación:** `com.gymcore.app`
 - **Compatibilidad Android:** `minSdk 24` (Android 7.0) · `targetSdk 37` / `compileSdk 37`
 - **Base de datos local:** Room `2.6.1` procesado con **KSP `2.3.6`** (`gym_core.db`, esquema **versión 14**, 7 entidades, migraciones aditivas `3 → 14` sin `DROP TABLE` ni `fallbackToDestructiveMigration()`)
-- **Lenguajes e interfaz:** **100 % Kotlin `2.3.10` + Jetpack Compose** (BOM `2024.12.01`, Material 3) — **173 archivos `.kt`** en producción (`0` archivos `.java` restantes)
-- **Pruebas unitarias verificadas:** **38 suites / 169 pruebas JVM** (`testDebugUnitTest`, 0 fallos, 0 errores)
+- **Lenguajes e interfaz:** **100 % Kotlin `2.3.10` + Jetpack Compose** (BOM `2024.12.01`, Material 3) — **174 archivos `.kt`** en producción (`0` archivos `.java` restantes)
+- **Pruebas unitarias verificadas:** **39 suites / 174 pruebas JVM** (`testDebugUnitTest`, 0 fallos, 0 errores)
 - **Identidad visual:** Estética minimalista de alto contraste con acentos **Neón** por módulo, scroll 100 % nativo sin barras visibles, selector **Sistema / Oscuro / Claro** (`ThemePreferences`) e **ícono dinámico de la app** (`AppIconSwitcher`)
 - **Idiomas soportados:** Español (`es`, por defecto) e Inglés (`en`) con cambio dinámico en tiempo real
 
@@ -18,16 +18,16 @@
 | Capa | Tecnologías y versiones reales en disco |
 | :--- | :--- |
 | **Lenguajes y Build** | **100 % Kotlin `2.3.10`** (JVM 11), Android Gradle Plugin `9.4.1`, `org.jetbrains.kotlin.plugin.compose`, **KSP `2.3.6`** (`ksp libs.room.compiler`) |
-| **UI Declarativa y Tema** | Jetpack Compose BOM `2024.12.01` (`ui`, `material3`, `runtime-livedata`, `ui-tooling`), `GymCoreTheme` + `LocalGymCoreAccents` sincronizados con `colors.xml` / `values-night/colors.xml`, `ThemePreferences`, `GymHaptics`, `GymOverflowMenu`, `GymBottomSheetHelper` |
+| **UI Declarativa y Tema** | Jetpack Compose BOM `2024.12.01` (`ui`, `material3`, `runtime-livedata`, `ui-tooling`), `GymCoreTheme` + `LocalGymCoreAccents` sincronizados con `colors.xml` / `values-night/colors.xml`, `ThemePreferences`, `GymHaptics`, `GymOverflowMenu`, `GymBottomSheetHelper`, `GymDatePickerDialog`, `GymTimePickerDialog` |
 | **Ícono dinámico** | `AppIconSwitcher` + `<activity-alias>` (`.MainActivityDark` / `.MainActivityLight` hacia `.SplashActivity`) + íconos adaptativos `ic_launcher_dark` / `ic_launcher_light` con capa `<monochrome>` (Android 13+) |
 | **Arquitectura** | MVVM (`MainViewModel`, `WorkoutViewModel`, `NutritionViewModel`, `AnalyticsViewModel`, `FoodScanViewModel`), patrón `UiState` inmutable + `Actions` + `ComposeHost` (`DisposeOnViewTreeLifecycleDestroyed`) |
 | **Persistencia local** | Room `2.6.1` (`gym_core.db`, v14, KSP), `ActiveWorkoutDraftStore` (SharedPreferences JSON con re-anclaje tras reinicio), `BackupManager` (respaldos JSON y exportación CSV vía SAF) |
-| **IA On-Device** | **LiteRT `2.5.0`** (`litert-ynnpack` + `litert-gpu`) para clasificación de platillos mexicanos en fotos, **LiteRT-LM `0.21.0`** (`litertlm-android`) para **Gemma 3 1B (INT8)** opcional solo de texto, ML Kit Image Labeling `17.0.9` + perfilado HSV como respaldo, tabla determinista `nutrition_foods` en Room |
+| **IA On-Device** | **LiteRT `2.5.0`** (`litert-ynnpack` + `litert-gpu`) para clasificación de platillos mexicanos en fotos, motor LLM dual (**MediaPipe Tasks GenAI `0.10.35`** para `.task` + **LiteRT-LM `0.21.0`** para `.litertlm`, autodetección por *magic bytes*) para **Gemma 3 1B (INT8)** opcional solo de texto, ML Kit Image Labeling `17.0.9` + perfilado HSV como respaldo, tabla determinista `nutrition_foods` en Room |
 | **Nube y Seguridad** | Firebase BoM `35.3.0` (`firebase-auth`, `firebase-firestore`), cursor incremental autoritativo `serverUpdatedAt` (`FieldValue.serverTimestamp()`), reglas `firestore.rules`, `androidx.security:security-crypto:1.1.0-alpha06` |
 | **App Links y Worker** | **Cloudflare Worker** (`cloudflare-worker/`, `gymcore-links` en `https://gymcore-links.gymcore-app.workers.dev`) sirviendo `/.well-known/assetlinks.json` (Android App Links con `autoVerify="true"`) y `/s?d=...` (OpenGraph + redirección a `gymcore://share?d=...`) |
 | **Suscripciones y Pro** | **Google Play Billing `9.2.1`** (`gymcore_pro_monthly`, `gymcore_pro_yearly`, `BillingManager` con `enableAutoServiceReconnection()` y `QueryProductDetailsResult`) + `EntitlementsManager` con override remoto de solo lectura desde Firestore (`users/{uid}/account/entitlement`) |
 | **Gráficas y Media** | `MPAndroidChart v3.1.0` (`LineChart`, `BarChart`, `RadarChart`), `BodyMuscleMapView`, `ExerciseVectorMotionView`, `Lottie 6.4.0`, `Glide 4.16.0` |
-| **Exportación** | Reportes PDF vectoriales nativos (`PdfDocument`, Modo Claro y Modo Oscuro neón), Excel `.xlsx` multi-hoja formal (OpenXML) y tarjetas verticales PNG `1080×1920` (`StoryShareCardGenerator`) |
+| **Exportación** | Reportes PDF vectoriales nativos (`PdfDocument`, Modo Claro y Modo Oscuro neón) con impresión directa (`PrintManager`), Excel `.xlsx` multi-hoja formal (OpenXML) para entrenamiento y nutrición (Día/Semana/Mes/Año) y tarjetas verticales PNG `1080×1920` (`StoryShareCardGenerator`) |
 
 ---
 
@@ -55,7 +55,7 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
    - `OnDeviceModelManager.kt`: descarga pública directa desde GitHub Releases (`https://github.com/VegaNaim/Gym-Core/releases/download/ai-models-v1/Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task`, `HTTP 200 OK`, `1,073,765,694 bytes` / `~1.07 GB`, sin error `401`), SHA-256 verificado (`e79a6c3fc0fd109f3b2697e7ae0905fcfded68640656d0433ca6276dc8d1b734`), seguimiento manual de redirecciones (`301`/`302`/`303`/`307`/`308`), hasta **2 reintentos automáticos** (`1.2 s`) ante fallos transitorios en Wi-Fi, escritura atómica a `.tmp`, validación SHA-256, `formatReadableSize(...)`, y respaldo offline **`Importar archivo local (.litertlm)`**.
    - `AiModelSettingsSection.kt` en **Cuenta** (`ProScreen.kt`): diseño minimalista en **tipo oración** con encabezado sin truncar (`Asistente IA local`), subtítulo corto (`Opcional · 100 % local`), píldora de estado (`GPU · recomendado` / `NPU · recomendado` / `CPU · disponible` / `No compatible`), 2 minitarjetas simétricas de RAM disponible y espacio libre, nota informativa compacta (`Gemma 3 1B (INT8) · ~1.07 GB · Solo Wi-Fi`) y botón principal dorado.
 5. **LLM opcional Gemma 3 1B para texto libre (Fase 6):**
-   - **LiteRT-LM `0.21.0`** (`OnDeviceLlmEngine.kt`) con selección automática de backend (`NPU`/`GPU`/`CPU`), timeout estricto de `12 s`, candado de concurrencia, cancelación limpia y `close()` inmediato para liberar RAM.
+   - Motor dual en `OnDeviceLlmEngine.kt` con validación defensiva del archivo (`exists`, `isFile`, `canRead`, `length > 0`) y detección automática por *magic bytes*: **MediaPipe Tasks GenAI `0.10.35`** (`LlmInference`, `GPU` → `CPU`) para paquetes `.task` (`PK`) y **LiteRT-LM `0.21.0`** para `.litertlm` (`LITERTLM`), timeout estricto de `12 s`, candado de concurrencia, cancelación limpia y `close()` inmediato para liberar RAM.
    - `GemmaTextMealParser.kt`: prompt compacto ES/EN que exige únicamente JSON `[{"term","quantity","unit"}]` (máx. 6 ítems), descarta cualquier caloría/macro inventado por el LLM, normaliza unidades y resuelve estrictamente contra `nutrition_foods` (ítems sin coincidencia quedan en `0 kcal`).
    - `QuickTextMealSheet.kt` + `QuickTextMealBottomSheet.kt`: hoja Compose accesible en **Nutrición** (`Registrar por texto (IA)`) **únicamente cuando el modelo está descargado y listo**, permitiendo editar gramos, reemplazar platillos desde Room o quitar ítems antes de guardar.
 6. **Benchmarks reproducibles solo en Debug (Fase 7):**
@@ -81,8 +81,8 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
 ### 1. Entrenamiento, temporizador y cronómetro en vivo
 - **`WorkoutHomeScreen.kt` + `WorkoutFragment.kt`:** Botón protagonista **Sesión libre**, resumen de actividad en `tnum`, **Explorar rutinas** (`ExploreRoutinesScreen.kt` + `preset_routines.json`), **Nueva rutina**, **Guía** e **Importar enlace**, filtros por categoría y tarjetas con menú **`⋮`**. Hojas de detalle de solo lectura (`RoutineDetailBottomSheet.kt`, `PastSessionDetailBottomSheet.kt`) con acceso directo a editar, iniciar o compartir.
 - **`EditRoutineBottomSheet.kt` + `EditRoutineSheet.kt`:** Auto-scroll automático al añadir ejercicios (`LazyListState.animateScrollToItem` + `BringIntoViewRequester`), **temporizador de descanso** limpio sin pestaña de cronómetro en edición de rutinas.
-- **`ActiveWorkoutScreen.kt` + `WorkoutActivity.kt`:** Cronómetro de sesión visible en el encabezado superior (editable manualmente `hh:mm:ss`), botón **`Editar rutina`** siempre disponible en la barra inferior, **`TopRestTimerCard`** con selector compacto **`Temporizador | Cronómetro`** (punto indicador si la otra pestaña está corriendo y **Cronómetro** siempre visible y usable desde `00:00.00` con `Iniciar`/`Pausar`/`Reanudar`/`Reiniciar`, `tnum` y **acento azul de entrenamiento** `#00B4FF` oscuro / `#0070F3` claro en pestaña, dígitos, botones y notificación `ActiveSessionNotificationHelper`, sin desplazar ejercicios), calculadora de discos (`PlateCalculator`), selector `kg`/`lb`, editor en vivo (`LiveRoutineEditorDialog.kt`), persistencia ante reinicios (`ActiveWorkoutDraftStore.kt`) y tabla de series alineada con detección de PR (`PrCalculator`).
-- **`WorkoutDialogsHelper.kt` + `WorkoutTimerController.kt` + `RestTimerService.kt`:** Selector de hora neón centrado (`GymTimePickerDialog.kt`), temporizador sincronizado en vivo con ajustes `-15`, `-5`, `+5`, `+15`, `+30` y controles `Pausar`/`Reanudar`/`Reiniciar`, cronómetro en centésimas (`00:00.00`) y notificaciones en vivo (`ActiveSessionNotificationHelper.kt`, API 36+ Live Updates / HyperIsland / Now Bar / Fluid Cloud).
+- **`ActiveWorkoutScreen.kt` + `WorkoutActivity.kt`:** Cronómetro de sesión visible en el encabezado superior (editable manualmente `hh:mm:ss`), botón **`Editar rutina`** siempre disponible en la barra inferior, **`TopRestTimerCard`** con selector compacto **`Temporizador | Cronómetro`** con **acento azul unificado de entrenamiento** (`#00B4FF` oscuro / `#0070F3` claro) en ambas pestañas activas, dígitos (`tnum`), botones (`Iniciar`/`Pausar`/`Reanudar`/`Reiniciar`/`Sonido`) y notificación `ActiveSessionNotificationHelper`, calculadora de discos (`PlateCalculator`), selector `kg`/`lb`, editor en vivo (`LiveRoutineEditorDialog.kt`), persistencia ante reinicios (`ActiveWorkoutDraftStore.kt`) y tabla de series alineada sin abreviaturas (**`Serie | Anterior | kg | Reps | ✓`** / **`Set | Previous | kg | Reps | ✓`**) con detección de PR (`PrCalculator`).
+- **`WorkoutDialogsHelper.kt` + `WorkoutTimerController.kt` + `RestTimerService.kt`:** Selectores minimalistas digitales en Compose (`GymTimePickerDialog.kt` y `GymDatePickerDialog.kt` con meses completos sin abreviaturas y acento verde en Nutrición), formato de fechas completo en español y ordinal en inglés de EE. UU. (`DateTimeFormatHelper.kt`, ej. `Sunday December 27th 2026`), temporizador sincronizado en vivo con ajustes `-15`, `-5`, `+5`, `+15`, `+30` y notificaciones en vivo (`ActiveSessionNotificationHelper.kt`, API 36+ Live Updates / HyperIsland / Now Bar / Fluid Cloud).
 
 ### 2. Guía técnica y catálogo biomecánico
 - **`ExerciseGuideSheet.kt` + `ExerciseGuideBottomSheet.kt`:** Reproductor offline con prioridad `<motionType>.webp`/`.gif` (Glide), `<motionType>.json` (Lottie) y respaldo vectorial (`ExerciseVectorMotionView`).
@@ -98,8 +98,8 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
 ### 5. Enlaces compartibles y exportación PDF / Excel formal
 - **Cloudflare Worker (`cloudflare-worker/`):** `gymcore-links` en `https://gymcore-links.gymcore-app.workers.dev` sirviendo `/.well-known/assetlinks.json` y `/s?d=...` (OpenGraph + redirección a `gymcore://share?d=...`).
 - **Exportación (`ReportExportManager.kt` + `ShareActionBottomSheet.kt`):**
-  - **PDF vectorial (Claro y Oscuro neón)** para reportes generales, rutinas individuales y sesiones ejecutadas del historial.
-  - **Excel `.xlsx` formal multi-hoja (OpenXML)** con un registro por fila, anchos ajustados, `wrapText`, rayado cebra, bordes limpios y encabezados inmovilizados (`freezePane`).
+  - **PDF vectorial (Claro y Oscuro neón)** para reportes generales, rutinas individuales, sesiones ejecutadas del historial y **reportes de nutrición por periodo (`Día`, `Semana`, `Mes`, `Año`)**, con soporte de **impresión directa** vía Android `PrintManager`.
+  - **Excel `.xlsx` formal multi-hoja (OpenXML)** con un registro por fila, anchos ajustados, `wrapText`, rayado cebra, bordes limpios y encabezados inmovilizados (`freezePane`), incluyendo resumen y desglose diario de nutrición por periodo.
 
 ---
 
@@ -118,9 +118,9 @@ La arquitectura de análisis nutricional opera **100 % en el dispositivo** bajo 
 ```powershell
 .\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 ```
-- **Suites y pruebas verificadas en `app/src/test/`:** **38 suites / 169 pruebas JVM** (`0` fallos, `0` errores), incluyendo:
+- **Suites y pruebas verificadas en `app/src/test/`:** **39 suites / 174 pruebas JVM** (`0` fallos, `0` errores), incluyendo:
   - IA On-Device: `LiteRtMexicanFoodEngineTest`, `FoodVisionRouterTest`, `FoodScanViewModelTest`, `DeviceAiCapabilityDetectorTest`, `OnDeviceModelManagerTest`, `GemmaTextMealParserTest`, `AiBenchmarkMetricsTest`.
-  - Core / Persistencia / Exportación: `RoomMigrationTest`, `EntitlementsManagerTest`, `FirebaseSyncLifecycleTest`, `ReportExportManagerTest`, `WorkoutTimerControllerTest`, `PastSessionEditorEngineTest`, `BodyFatCalculatorTest`, `MuscleVolumeCalculatorTest`, `WeeklyCrossSummaryEngineTest`, `BackupManagerTest`.
+  - Core / Persistencia / Exportación: `RoomMigrationTest`, `EntitlementsManagerTest`, `FirebaseSyncLifecycleTest`, `ReportExportManagerTest`, `DateTimeFormatHelperTest`, `WorkoutTimerControllerTest`, `PastSessionEditorEngineTest`, `BodyFatCalculatorTest`, `MuscleVolumeCalculatorTest`, `WeeklyCrossSummaryEngineTest`, `BackupManagerTest`.
 - **APK Release generado:** `app\build\outputs\apk\release\app-release.apk`
 - **Reportes JUnit XML:** `app\build\test-results\testDebugUnitTest\*.xml`
 

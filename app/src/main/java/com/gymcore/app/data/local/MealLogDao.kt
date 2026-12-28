@@ -18,6 +18,13 @@ interface MealLogDao {
 
     @Query(
         "SELECT * FROM meal_logs WHERE isDeleted = 0 " +
+            "AND dateEpochMillis >= :startEpochMillis AND dateEpochMillis < :endEpochMillis " +
+            "ORDER BY dateEpochMillis ASC, id ASC"
+    )
+    fun getForRangeSync(startEpochMillis: Long, endEpochMillis: Long): List<MealLogEntity>
+
+    @Query(
+        "SELECT * FROM meal_logs WHERE isDeleted = 0 " +
             "AND dateEpochMillis >= :sinceEpochMillis " +
             "ORDER BY dateEpochMillis ASC, id ASC"
     )
