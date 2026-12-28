@@ -864,7 +864,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const supportEmail = (env && env.SUPPORT_EMAIL) ? String(env.SUPPORT_EMAIL).trim() : "tu-correo-real@ejemplo.com";
+    const supportEmail = (env && env.SUPPORT_EMAIL) ? String(env.SUPPORT_EMAIL).trim() : "veganaim17@gmail.com";
 
     if (path === "/api/verify-subscription" && request.method === "POST") {
       return handleVerifySubscription(request, env);
