@@ -966,9 +966,9 @@
     <string name="privacy_sec6_title">6. Contact and Policy Updates</string>
     <string name="privacy_sec7_ai_licenses_title">7. Third-party &amp; AI notices</string>
     <string name="privacy_sec7_ai_licenses_body">Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n\nGoogle AIY Vision Classifier Food V1 is distributed under the Apache License 2.0. LiteRT, MediaPipe, MPAndroidChart, Glide, and Lottie are used under their respective open-source licenses (Apache 2.0 / BSD / MIT).</string>
-    <string name="privacy_sec6_body">• Whenever meaningful changes are made to this policy, we update the effective date shown inside the app.\n• For privacy inquiries, support, or data requests, email veganaim17@gmail.com.</string>
+    <string name="privacy_sec6_body">• Whenever meaningful changes are made to this policy, we update the effective date shown inside the app.\n• For privacy inquiries, support, or data requests, email supportgymcore.app@gmail.com.</string>
     <string name="support_contact_label">Support and contact</string>
-    <string name="support_email_address">veganaim17@gmail.com</string>
+    <string name="support_email_address">supportgymcore.app@gmail.com</string>
     <string name="support_email_subject">Gym Core Support</string>
     <string name="privacy_policy_close_btn">Got it</string>
     <string name="muscle_group_neck">Neck</string>
