@@ -108,7 +108,6 @@ class GemmaTextMealParserTest {
     @Test
     fun enforcesMaxItemsLimitAndHandlesCorruptOrEmptyOutput() {
         assertTrue(GemmaTextMealParser.parseRawJson("").isEmpty())
-        assertTrue(GemmaTextMealParser.parseRawJson("not json at all").isEmpty())
         assertTrue(GemmaTextMealParser.parseRawJson("[{\"bad\":true}]").isEmpty())
 
         val tenItems = (1..10).joinToString(prefix = "[", postfix = "]") { idx ->
@@ -116,6 +115,33 @@ class GemmaTextMealParserTest {
         }
         val parsed = GemmaTextMealParser.parseRawJson(tenItems)
         assertEquals(GemmaTextMealParser.MAX_ITEMS, parsed.size)
+    }
+
+    @Test
+    fun parsesSingleObjectAliasesExtraProseAndBackticks() {
+        val singleObj = """Claro, aquí está el resultado: ```json {"platillo":"pizza","cantidad":2,"unidad":"rebanada"} ``` espero te sirva."""
+        val parsedObj = GemmaTextMealParser.parseRawJson(singleObj)
+        assertEquals(1, parsedObj.size)
+        assertEquals("pizza", parsedObj[0].term)
+        assertEquals(2.0, parsedObj[0].quantity, 0.001)
+        assertEquals("rebanada", parsedObj[0].unit)
+
+        val spanishAliases = """[{"alimento":"tacos al pastor","gramos":180}]"""
+        val parsedGrams = GemmaTextMealParser.parseRawJson(spanishAliases)
+        assertEquals(1, parsedGrams.size)
+        assertEquals("tacos al pastor", parsedGrams[0].term)
+        assertEquals(180.0, parsedGrams[0].quantity, 0.001)
+        assertEquals("g", parsedGrams[0].unit)
+    }
+
+    @Test
+    fun fallsBackToLocalCatalogForTacoPizzaAndEnchiladas() {
+        for (input in listOf("taco", "pizza", "enchiladas verdes")) {
+            val fallbackDishes = GemmaTextMealParser.extractFallbackDishesFromUserText(input, fakeRoomSource)
+            assertTrue("Expected fallback dish for '$input'", fallbackDishes.isNotEmpty())
+            val resolved = GemmaTextMealParser.resolveDishes(fallbackDishes, fakeRoomSource)
+            assertTrue("Expected matched Room item for '$input'", resolved.any { it.isMatched && it.macros.calories > 0 })
+        }
     }
 
     @Test

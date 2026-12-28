@@ -304,9 +304,38 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
         workerExecutor.execute {
             when (val outcome = engine.extractMealDishesJson(text, state.english)) {
                 is OnDeviceLlmEngine.LlmOutcome.Success -> {
-                    val extracted = GemmaTextMealParser.parseRawJson(outcome.rawJsonText)
-                    val resolved = GemmaTextMealParser.resolveDishes(extracted, catalogSource)
+                    val raw = outcome.rawJsonText
+                    android.util.Log.i(
+                        "OnDeviceLlmEngine",
+                        "Parsing Gemma output for \"$text\" (backend=${outcome.backendUsed}, len=${raw.length}): $raw"
+                    )
+                    var extracted = GemmaTextMealParser.parseRawJson(raw)
+                    var usedCatalogFallback = false
+                    if (extracted.isEmpty()) {
+                        android.util.Log.w(
+                            "OnDeviceLlmEngine",
+                            "Parser discarded empty/unparseable output for \"$text\"; trying local catalog fallback."
+                        )
+                        extracted = GemmaTextMealParser.extractFallbackDishesFromUserText(text, catalogSource)
+                        usedCatalogFallback = extracted.isNotEmpty()
+                    }
+                    var resolved = GemmaTextMealParser.resolveDishes(extracted, catalogSource)
+                    if (resolved.none { it.isMatched } && !usedCatalogFallback) {
+                        val fallbackDishes = GemmaTextMealParser.extractFallbackDishesFromUserText(text, catalogSource)
+                        if (fallbackDishes.isNotEmpty()) {
+                            android.util.Log.w(
+                                "OnDeviceLlmEngine",
+                                "Gemma items had no Room match for \"$text\"; using direct local catalog fallback."
+                            )
+                            resolved = GemmaTextMealParser.resolveDishes(fallbackDishes, catalogSource)
+                            usedCatalogFallback = true
+                        }
+                    }
                     if (resolved.isEmpty()) {
+                        android.util.Log.w(
+                            "OnDeviceLlmEngine",
+                            "No dishes resolved (Gemma + local fallback empty) for \"$text\"."
+                        )
                         uiState.update {
                             it.copy(
                                 isAnalyzing = false,
@@ -319,10 +348,15 @@ class QuickTextMealBottomSheet : BottomSheetDialogFragment() {
                             )
                         }
                     } else {
+                        val badge = if (usedCatalogFallback) {
+                            if (state.english) "Local catalog · fallback" else "Catálogo local · respaldo"
+                        } else {
+                            "Gemma 3 1B · ${outcome.backendUsed}"
+                        }
                         uiState.update {
                             it.copy(
                                 isAnalyzing = false,
-                                backendBadge = "Gemma 3 1B · ${outcome.backendUsed}",
+                                backendBadge = badge,
                                 items = resolved,
                                 errorMessage = null
                             )

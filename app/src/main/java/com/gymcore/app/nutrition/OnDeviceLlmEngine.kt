@@ -110,10 +110,15 @@ class OnDeviceLlmEngine(
 
         return try {
             val raw = future.get(INFERENCE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            val latencyMs = System.currentTimeMillis() - startMs
+            Log.i(
+                TAG,
+                "Raw Gemma output (input=\"$userText\", backend=$activeBackendLabel, latency=${latencyMs}ms, len=${raw.length}): $raw"
+            )
             LlmOutcome.Success(
                 rawJsonText = raw,
                 backendUsed = activeBackendLabel,
-                latencyMs = System.currentTimeMillis() - startMs
+                latencyMs = latencyMs
             )
         } catch (_: TimeoutException) {
             future.cancel(true)

@@ -46,57 +46,168 @@ object GemmaTextMealParser {
     }
 
     /**
-     * Compact system prompt instructing Gemma 3 1B to emit ONLY a strict JSON array of
-     * dish terms and quantities (never calories or macronutrients).
+     * Compact 2-shot system prompt tuned for Gemma 3 1B to emit ONLY a valid JSON array
+     * of dish terms and quantities (never calories or macronutrients).
      */
     @JvmStatic
     fun buildSystemPrompt(english: Boolean): String = if (english) {
-        "You are a meal text extractor. Extract up to $MAX_ITEMS foods from the user's message. " +
-            "Respond ONLY with a valid JSON array using exact keys: term (string), quantity (number), unit (string). " +
-            "Example format: [{\"term\":\"eggs\",\"quantity\":2,\"unit\":\"piece\"}]. " +
-            "Do NOT include calories, macros, explanations, or markdown."
+        "Extract foods as JSON array ONLY. Keys: term, quantity, unit. No prose, no calories.\n" +
+            "Input: taco\nOutput: [{\"term\":\"taco\",\"quantity\":1,\"unit\":\"taco\"}]\n" +
+            "Input: 2 eggs and 1 slice pizza\nOutput: [{\"term\":\"eggs\",\"quantity\":2,\"unit\":\"piece\"},{\"term\":\"pizza\",\"quantity\":1,\"unit\":\"slice\"}]"
     } else {
-        "Eres un extractor de platillos. Extrae hasta $MAX_ITEMS alimentos del mensaje del usuario. " +
-            "Responde ÚNICAMENTE con un arreglo JSON válido usando las claves exactas: term (texto), quantity (número), unit (texto). " +
-            "Formato: [{\"term\":\"molletes\",\"quantity\":2,\"unit\":\"pieza\"}]. " +
-            "NO incluyas calorías, macros, explicaciones ni markdown."
+        "Extrae alimentos SOLO como arreglo JSON. Claves: term, quantity, unit. Sin texto ni calorías.\n" +
+            "Entrada: taco\nSalida: [{\"term\":\"taco\",\"quantity\":1,\"unit\":\"taco\"}]\n" +
+            "Entrada: 2 molletes y 1 pizza\nSalida: [{\"term\":\"molletes\",\"quantity\":2,\"unit\":\"pieza\"},{\"term\":\"pizza\",\"quantity\":1,\"unit\":\"rebanada\"}]"
     }
 
     @JvmStatic
     fun buildUserPrompt(userText: String, english: Boolean): String {
         val clean = userText.trim().take(320)
         return if (english) {
-            "Extract the foods from this meal description as a JSON array: $clean"
+            "Input: $clean\nOutput:"
         } else {
-            "Extrae los alimentos de esta descripción de comida como arreglo JSON: $clean"
+            "Entrada: $clean\nSalida:"
         }
     }
 
     /**
      * Extracts and sanitizes up to [MAX_ITEMS] dishes from raw LLM text.
-     * Tolerates markdown ```json fences and surrounding prose, and strictly discards
+     * Tolerates markdown ```json fences, surrounding prose, single `{...}` objects,
+     * Spanish/English key aliases, and plain short lists, while strictly discarding
      * any hallucinated calorie/macro fields.
      */
     @JvmStatic
     fun parseRawJson(rawOutput: String?): List<ExtractedDish> {
         if (rawOutput.isNullOrBlank()) return emptyList()
-        val arraySlice = extractJsonArraySlice(rawOutput) ?: return emptyList()
-        val arr = try {
-            JSONArray(arraySlice)
-        } catch (_: JSONException) {
-            return emptyList()
+        val cleaned = stripMarkdownFences(rawOutput)
+
+        // 1. Try JSON array `[...]`
+        val arraySlice = extractBalancedSlice(cleaned, '[', ']')
+        if (arraySlice != null) {
+            try {
+                val arr = JSONArray(arraySlice)
+                return parseJsonArray(arr)
+            } catch (_: JSONException) {
+            }
         }
 
+        // 2. Try single JSON object `{...}` (common 1B model output for single-item input)
+        val objSlice = extractBalancedSlice(cleaned, '{', '}')
+        if (objSlice != null) {
+            try {
+                val obj = JSONObject(objSlice)
+                val single = parseJsonObject(obj)
+                return if (single != null) listOf(single) else emptyList()
+            } catch (_: JSONException) {
+            }
+        }
+
+        // 3. Last-resort short plain-text list extraction (only if no valid JSON was emitted)
+        return parsePlainTextCandidates(cleaned)
+    }
+
+    /**
+     * Smart local catalog fallback used when Gemma 3 1B returns empty or unparseable output,
+     * ensuring inputs like `"taco"`, `"pizza"`, or `"enchiladas verdes"` always resolve cleanly.
+     */
+    @JvmStatic
+    fun extractFallbackDishesFromUserText(
+        userText: String,
+        catalogSource: FoodScanCatalogSource
+    ): List<ExtractedDish> {
+        val clean = userText.trim()
+        if (clean.length < 2) return emptyList()
+
+        // First try splitting natural phrases into parts (e.g. "2 tacos y 1 pizza")
+        val parts = clean
+            .split(Regex("\\s*(?:,|;|\\n|\\by\\b|\\be\\b|\\band\\b|\\+)\\s*", RegexOption.IGNORE_CASE))
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .take(MAX_ITEMS)
+
+        val dishes = ArrayList<ExtractedDish>()
+        for (part in parts) {
+            val parsed = parseQuantityAndTerm(part) ?: continue
+            val norm = OfflineFoodMatcher.normalize(parsed.term)
+            if (findBestRoomMatch(norm, catalogSource) != null) {
+                dishes.add(parsed)
+            }
+        }
+        if (dishes.isNotEmpty()) return dishes
+
+        // Fallback to searching the whole raw phrase directly
+        val whole = parseQuantityAndTerm(clean) ?: return emptyList()
+        val normWhole = OfflineFoodMatcher.normalize(whole.term)
+        return if (findBestRoomMatch(normWhole, catalogSource) != null) listOf(whole) else emptyList()
+    }
+
+    private fun parseJsonArray(arr: JSONArray): List<ExtractedDish> {
         val result = ArrayList<ExtractedDish>(minOf(arr.length(), MAX_ITEMS))
         for (i in 0 until arr.length()) {
             if (result.size >= MAX_ITEMS) break
             val obj = arr.optJSONObject(i) ?: continue
-            val term = extractTerm(obj) ?: continue
-            val qty = extractQuantity(obj)
-            val unit = normalizeUnit(obj.optString("unit", "porcion"))
-            result.add(ExtractedDish(term = term, quantity = qty, unit = unit))
+            parseJsonObject(obj)?.let { result.add(it) }
         }
         return result
+    }
+
+    private fun parseJsonObject(obj: JSONObject): ExtractedDish? {
+        val term = extractTerm(obj) ?: return null
+        val explicitGrams = extractPositiveNumber(obj, "grams", "gramos", "g")
+        if (explicitGrams != null) {
+            return ExtractedDish(term = term, quantity = explicitGrams, unit = "g")
+        }
+        val qty = extractQuantity(obj)
+        val unitRaw = extractString(obj, "unit", "unidad").orEmpty()
+        val unit = normalizeUnit(unitRaw.ifBlank { if (term.lowercase(Locale.ROOT).contains("taco")) "taco" else "porcion" })
+        return ExtractedDish(term = term, quantity = qty, unit = unit)
+    }
+
+    private fun parsePlainTextCandidates(raw: String): List<ExtractedDish> {
+        val withoutNoise = raw.trim()
+        if (withoutNoise.isEmpty() || withoutNoise.length > 220) return emptyList()
+        // Avoid treating arbitrary long prose sentences as food lists
+        val lines = withoutNoise
+            .split(Regex("[,\\n;]+"))
+            .map { it.replace(Regex("^[-*•\\d.)\\s]+"), "").trim() }
+            .filter { it.length in 2..40 && it.split(' ').size <= 5 }
+            .take(MAX_ITEMS)
+        if (lines.isEmpty()) return emptyList()
+        val out = ArrayList<ExtractedDish>(lines.size)
+        for (line in lines) {
+            val lower = line.lowercase(Locale.ROOT)
+            if (lower.startsWith("http") ||
+                lower.contains("json") ||
+                lower.contains("lo siento") ||
+                lower.contains("sorry") ||
+                line.contains('{') ||
+                line.contains('}') ||
+                line.contains('[') ||
+                line.contains(']')
+            ) {
+                continue
+            }
+            parseQuantityAndTerm(line)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    private fun parseQuantityAndTerm(rawPart: String): ExtractedDish? {
+        val trimmed = rawPart.trim().take(80)
+        if (trimmed.length < 2) return null
+        val match = Regex("^(\\d+(?:[.,]\\d+)?)\\s*(g|gr|grs|gramos?|kg|ml|oz|tazas?|vasos?|piezas?|pzas?|rebanadas?|tacos?|platos?)?\\s+(.+)$", RegexOption.IGNORE_CASE)
+            .find(trimmed)
+        return if (match != null) {
+            val qty = match.groupValues[1].replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 } ?: 1.0
+            val rawUnit = match.groupValues[2]
+            val term = match.groupValues[3].trim()
+            if (term.length < 2) return null
+            val unit = normalizeUnit(rawUnit.ifBlank { if (term.lowercase(Locale.ROOT).contains("taco")) "taco" else "porcion" })
+            ExtractedDish(term = term, quantity = qty.coerceAtMost(2000.0), unit = unit)
+        } else {
+            val unit = if (trimmed.lowercase(Locale.ROOT).contains("taco")) "taco" else "porcion"
+            ExtractedDish(term = trimmed, quantity = 1.0, unit = unit)
+        }
     }
 
     /**
@@ -211,34 +322,73 @@ object GemmaTextMealParser {
     }
 
     private fun extractTerm(obj: JSONObject): String? {
-        val raw = obj.optString("term", "")
-            .ifBlank { obj.optString("name", "") }
-            .ifBlank { obj.optString("food", "") }
-            .trim()
+        val raw = extractString(obj, "term", "name", "dish", "food", "platillo", "alimento").orEmpty().trim()
         return raw.takeIf { it.length >= 2 }?.take(80)
     }
 
-    private fun extractQuantity(obj: JSONObject): Double {
-        val raw = obj.optDouble("quantity", Double.NaN)
-        if (raw.isFinite() && raw > 0.0) return raw.coerceAtMost(2000.0)
-        val rawStr = obj.optString("quantity", "").trim().replace(',', '.')
-        val parsed = rawStr.toDoubleOrNull()
-        return if (parsed != null && parsed.isFinite() && parsed > 0.0) {
-            parsed.coerceAtMost(2000.0)
-        } else {
-            1.0
+    private fun extractString(obj: JSONObject, vararg keys: String): String? {
+        for (k in keys) {
+            if (obj.has(k) && !obj.isNull(k)) {
+                val v = obj.optString(k, "").trim()
+                if (v.isNotEmpty()) return v
+            }
         }
+        return null
     }
 
-    private fun extractJsonArraySlice(raw: String): String? {
-        // Strip markdown code fences if present
-        val cleaned = raw
-            .replace("```json", "", ignoreCase = true)
+    private fun extractPositiveNumber(obj: JSONObject, vararg keys: String): Double? {
+        for (k in keys) {
+            if (!obj.has(k) || obj.isNull(k)) continue
+            val d = obj.optDouble(k, Double.NaN)
+            if (d.isFinite() && d > 0.0) return d.coerceAtMost(2000.0)
+            val s = obj.optString(k, "").trim().replace(',', '.')
+            val parsed = s.toDoubleOrNull()
+            if (parsed != null && parsed.isFinite() && parsed > 0.0) {
+                return parsed.coerceAtMost(2000.0)
+            }
+        }
+        return null
+    }
+
+    private fun extractQuantity(obj: JSONObject): Double {
+        return extractPositiveNumber(obj, "quantity", "qty", "cantidad") ?: 1.0
+    }
+
+    private fun stripMarkdownFences(raw: String): String =
+        raw.replace("```json", "", ignoreCase = true)
             .replace("```", "")
             .trim()
-        val start = cleaned.indexOf('[')
-        val end = cleaned.lastIndexOf(']')
-        if (start < 0 || end <= start) return null
-        return cleaned.substring(start, end + 1)
+
+    private fun extractBalancedSlice(raw: String, openChar: Char, closeChar: Char): String? {
+        val start = raw.indexOf(openChar)
+        if (start < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until raw.length) {
+            val ch = raw[i]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            if (ch == '\\') {
+                escaped = true
+                continue
+            }
+            if (ch == '"') {
+                inString = !inString
+                continue
+            }
+            if (!inString) {
+                if (ch == openChar) depth++
+                else if (ch == closeChar) {
+                    depth--
+                    if (depth == 0) {
+                        return raw.substring(start, i + 1)
+                    }
+                }
+            }
+        }
+        return null
     }
 }
