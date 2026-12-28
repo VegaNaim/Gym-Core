@@ -1020,8 +1020,9 @@ class FirebaseSyncManager private constructor(context: Context, userId: String) 
 
     /**
      * Permanently deletes every Firestore document belonging to the signed-in user
-     * across all 6 subcollections plus the root user document, pauses continuous sync,
-     * and clears local sync watermarks.
+     * across all 6 subcollections, `account/entitlement`, and the root user document.
+     * If any read or delete fails, sync is re-enabled and the error is propagated so
+     * the caller MUST abort Firebase Auth deletion (preventing orphaned cloud data).
      */
     fun deleteAllUserCloudData(callback: Consumer<Exception?>) {
         syncPaused = true
@@ -1031,26 +1032,86 @@ class FirebaseSyncManager private constructor(context: Context, userId: String) 
         )
         val fetchTasks = allCollections.map { it.get() }
         Tasks.whenAllComplete(fetchTasks).addOnCompleteListener {
-            val deleteTasks = ArrayList<Task<Void>>()
+            var fetchError: Exception? = null
             for (snapTask in fetchTasks) {
-                if (snapTask.isSuccessful && snapTask.result != null) {
-                    for (doc in snapTask.result.documents) {
-                        deleteTasks.add(doc.reference.delete())
-                    }
+                if (!snapTask.isSuccessful) {
+                    fetchError = snapTask.exception
+                        ?: IllegalStateException("Failed to read cloud collection before deletion.")
+                    break
                 }
             }
-            routines.parent?.let { deleteTasks.add(it.delete()) }
+            if (fetchError != null) {
+                syncPaused = false
+                val err = fetchError
+                mainHandler.post { callback.accept(err) }
+                return@addOnCompleteListener
+            }
+
+            val deleteTasks = ArrayList<Task<Void>>()
+            for (snapTask in fetchTasks) {
+                val snap = snapTask.result ?: continue
+                for (doc in snap.documents) {
+                    deleteTasks.add(doc.reference.delete())
+                }
+            }
+            routines.parent?.let { userDoc ->
+                deleteTasks.add(userDoc.collection("account").document("entitlement").delete())
+                deleteTasks.add(userDoc.delete())
+            }
             Tasks.whenAllComplete(deleteTasks).addOnCompleteListener {
-                syncPreferences.edit().clear().apply()
                 var firstError: Exception? = null
                 for (dt in deleteTasks) {
-                    if (!dt.isSuccessful && dt.exception != null) {
+                    if (!dt.isSuccessful) {
                         firstError = dt.exception
+                            ?: IllegalStateException("Failed to delete cloud document.")
                         break
                     }
                 }
+                if (firstError == null) {
+                    syncPreferences.edit().clear().apply()
+                } else {
+                    syncPaused = false
+                }
                 val finalError = firstError
                 mainHandler.post { callback.accept(finalError) }
+            }
+        }
+    }
+
+    sealed interface AccountDeletionResult {
+        data object Success : AccountDeletionResult
+        data class CloudDeleteFailed(val error: Exception) : AccountDeletionResult
+        data class RecentLoginRequired(val error: Exception) : AccountDeletionResult
+        data class AuthDeleteFailed(val error: Exception) : AccountDeletionResult
+    }
+
+    /**
+     * Pure, JVM-testable coordinator guaranteeing that Firebase Auth deletion is NEVER
+     * invoked if Firestore cloud data deletion fails (zero orphaned cloud data).
+     */
+    class AccountDeletionCoordinator {
+        fun execute(
+            deleteCloudData: (onDone: (Exception?) -> Unit) -> Unit,
+            deleteAuthAccount: (onDone: (Exception?) -> Unit) -> Unit,
+            isRecentLoginError: (Exception) -> Boolean = { err ->
+                err.javaClass.simpleName.contains("RecentLoginRequired", ignoreCase = true) ||
+                    (err.message?.contains("RECENT_LOGIN_REQUIRED", ignoreCase = true) == true)
+            },
+            onComplete: (AccountDeletionResult) -> Unit
+        ) {
+            deleteCloudData { cloudError ->
+                if (cloudError != null) {
+                    onComplete(AccountDeletionResult.CloudDeleteFailed(cloudError))
+                    return@deleteCloudData
+                }
+                deleteAuthAccount { authError ->
+                    when {
+                        authError == null -> onComplete(AccountDeletionResult.Success)
+                        isRecentLoginError(authError) ->
+                            onComplete(AccountDeletionResult.RecentLoginRequired(authError))
+                        else -> onComplete(AccountDeletionResult.AuthDeleteFailed(authError))
+                    }
+                }
             }
         }
     }

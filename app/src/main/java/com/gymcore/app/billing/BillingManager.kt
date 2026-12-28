@@ -238,6 +238,7 @@ class BillingManager private constructor(context: Context) : PurchasesUpdatedLis
             hasActiveSubscription = true
             if (purchase.isAcknowledged) {
                 saveProEntitlement(true)
+                verifyPurchaseOnServerAsync(purchase)
             } else {
                 acknowledgePurchase(purchase)
             }
@@ -255,6 +256,7 @@ class BillingManager private constructor(context: Context) : PurchasesUpdatedLis
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 saveProEntitlement(true)
                 publishMessage(str(R.string.billing_pro_activated))
+                verifyPurchaseOnServerAsync(purchase)
             } else {
                 Log.e(TAG, "Purchase acknowledgment failed: ${billingResult.debugMessage}")
                 publishMessage(str(R.string.billing_ack_failed))
@@ -262,13 +264,81 @@ class BillingManager private constructor(context: Context) : PurchasesUpdatedLis
         }
     }
 
+    private fun verifyPurchaseOnServerAsync(purchase: Purchase) {
+        val productId = purchase.products.firstOrNull { it in SUBSCRIPTION_IDS } ?: return
+        val token = purchase.purchaseToken
+        if (token.isBlank()) return
+
+        val currentUser = try {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        } catch (_: Exception) {
+            null
+        }
+        if (currentUser != null) {
+            currentUser.getIdToken(false).addOnCompleteListener { task ->
+                val idToken = if (task.isSuccessful) task.result?.token else null
+                runServerVerification(token, productId, idToken)
+            }
+        } else {
+            runServerVerification(token, productId, null)
+        }
+    }
+
+    private fun runServerVerification(purchaseToken: String, productId: String, idToken: String?) {
+        VERIFICATION_EXECUTOR.execute {
+            val outcome = SubscriptionVerifier.verifyWithServer(
+                workerBaseUrl = BuildConfig.WORKER_BASE_URL,
+                packageName = appContext.packageName,
+                purchaseToken = purchaseToken,
+                productId = productId,
+                firebaseIdToken = idToken
+            )
+            when (outcome) {
+                is SubscriptionVerifier.VerificationOutcome.VerifiedActive -> {
+                    preferences.edit()
+                        .putBoolean(KEY_PRO_ENTITLED, true)
+                        .putLong(KEY_PRO_EXPIRY_MS, outcome.response.expiryTimeMillis)
+                        .putLong(KEY_PRO_LAST_VERIFIED_MS, System.currentTimeMillis())
+                        .apply()
+                    updateProState()
+                }
+                is SubscriptionVerifier.VerificationOutcome.RevokedOrExpired -> {
+                    Log.w(TAG, "Server revoked subscription (${outcome.response.subscriptionState})")
+                    preferences.edit()
+                        .putBoolean(KEY_PRO_ENTITLED, false)
+                        .putLong(KEY_PRO_EXPIRY_MS, outcome.response.expiryTimeMillis)
+                        .putLong(KEY_PRO_LAST_VERIFIED_MS, System.currentTimeMillis())
+                        .apply()
+                    updateProState()
+                }
+                is SubscriptionVerifier.VerificationOutcome.Unavailable -> {
+                    // Offline grace: preserve last verified state while within expiry window
+                    Log.d(TAG, "Server verification skipped/offline (${outcome.reason}); keeping offline grace.")
+                    updateProState()
+                }
+            }
+        }
+    }
+
     private fun saveProEntitlement(entitled: Boolean) {
-        preferences.edit().putBoolean(KEY_PRO_ENTITLED, entitled).apply()
+        val editor = preferences.edit().putBoolean(KEY_PRO_ENTITLED, entitled)
+        if (!entitled) {
+            editor.remove(KEY_PRO_EXPIRY_MS).remove(KEY_PRO_LAST_VERIFIED_MS)
+        }
+        editor.apply()
         updateProState()
     }
 
     private fun updateProState() {
-        val entitled = preferences.getBoolean(KEY_PRO_ENTITLED, false) ||
+        val rawEntitled = preferences.getBoolean(KEY_PRO_ENTITLED, false)
+        val expiryMs = preferences.getLong(KEY_PRO_EXPIRY_MS, 0L)
+        val lastVerifiedMs = preferences.getLong(KEY_PRO_LAST_VERIFIED_MS, 0L)
+        val validOffline = SubscriptionVerifier.isWithinOfflineGrace(
+            locallyEntitled = rawEntitled,
+            expiryTimeMillis = expiryMs,
+            lastVerifiedAtMs = lastVerifiedMs
+        )
+        val entitled = validOffline ||
             (BuildConfig.DEBUG && preferences.getBoolean(KEY_DEBUG_PRO, false))
         _isProUser.postValue(entitled)
     }
@@ -286,7 +356,10 @@ class BillingManager private constructor(context: Context) : PurchasesUpdatedLis
         private const val TAG = "BillingManager"
         private const val PREFERENCES_NAME = "gymcore_billing_secure"
         private const val KEY_PRO_ENTITLED = "pro_entitled"
+        private const val KEY_PRO_EXPIRY_MS = "pro_expiry_ms"
+        private const val KEY_PRO_LAST_VERIFIED_MS = "pro_last_verified_ms"
         private const val KEY_DEBUG_PRO = "debug_pro_override"
+        private val VERIFICATION_EXECUTOR = java.util.concurrent.Executors.newSingleThreadExecutor()
         private val SUBSCRIPTION_IDS: List<String> = listOf(
             "gymcore_pro_monthly",
             "gymcore_pro_yearly"

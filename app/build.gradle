@@ -32,6 +32,7 @@ android {
 
         // Never embed private AI API keys into release BuildConfig; on-device ML Kit is primary.
         buildConfigField "String", "GEMINI_API_KEY", "\"\""
+        buildConfigField "String", "WORKER_BASE_URL", "\"https://gymcore-links.gymcore-app.workers.dev\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -60,9 +61,9 @@ android {
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release
             }
-            optimization {
-                enable false
-            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
     compileOptions {

@@ -791,6 +791,11 @@
     <string name="pro_delete_account_confirm_msg">¿Deseas eliminar tu cuenta y todos tus datos en la nube (Firestore) de forma permanente? Esta acción es irreversible y cerrará tu sesión.</string>
     <string name="pro_delete_account_done_toast">Cuenta y datos en la nube eliminados correctamente.</string>
     <string name="pro_delete_account_reauth_toast">Por seguridad, vuelve a iniciar sesión e inténtalo de nuevo.</string>
+    <string name="pro_delete_account_cloud_failed_toast">No se pudieron eliminar tus datos en la nube. Verifica tu conexión e inténtalo de nuevo; tu cuenta no fue eliminada.</string>
+    <string name="pro_delete_reauth_title">Confirma tu contraseña</string>
+    <string name="pro_delete_reauth_msg">Por seguridad, ingresa tu contraseña actual antes de eliminar permanentemente tus datos en la nube y tu cuenta.</string>
+    <string name="pro_delete_reauth_password_required">Ingresa tu contraseña para continuar.</string>
+    <string name="pro_delete_reauth_failed_toast">Contraseña incorrecta o sesión expirada. Inténtalo de nuevo.</string>
     <string name="pro_delete_local_title">¿Limpiar también datos locales?</string>
     <string name="pro_delete_local_msg">Tu cuenta en la nube fue eliminada. ¿Deseas borrar también la copia local guardada en este teléfono?</string>
     <string name="pro_delete_local_yes">Sí, limpiar datos locales</string>
@@ -959,6 +964,8 @@
     <string name="privacy_sec5_title">5. Tus derechos y eliminación de cuenta</string>
     <string name="privacy_sec5_body">• Acceso y portabilidad: Puedes exportar e importar copias de seguridad completas en JSON o reportes en PDF/Excel en cualquier momento.\n• Eliminación permanente: Puedes solicitar el borrado definitivo de tu cuenta y de todos tus datos en la nube directamente desde Cuenta → Preferencias y privacidad.</string>
     <string name="privacy_sec6_title">6. Contacto y cambios a esta política</string>
+    <string name="privacy_sec7_ai_licenses_title">7. Licencias y avisos de IA</string>
+    <string name="privacy_sec7_ai_licenses_body">Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n\nGoogle AIY Vision Classifier Food V1 se distribuye bajo licencia Apache 2.0. Las bibliotecas LiteRT, MediaPipe, MPAndroidChart, Glide y Lottie se usan conforme a sus licencias de código abierto (Apache 2.0 / BSD / MIT).</string>
     <string name="privacy_sec6_body">• Si realizamos cambios relevantes a esta política, actualizaremos la fecha de vigencia dentro de la aplicación.\n• Para consultas sobre privacidad o soporte, contáctanos a través de la ficha oficial de Gym Core en Google Play.</string>
     <string name="privacy_policy_close_btn">Entendido</string>
     <string name="muscle_group_neck">Cuello</string>

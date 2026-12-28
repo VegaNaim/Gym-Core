@@ -429,35 +429,119 @@ class ProFragment : Fragment() {
                 .show()
             return
         }
+
+        val hasPasswordProvider = user.providerData.any {
+            it.providerId == com.google.firebase.auth.EmailAuthProvider.PROVIDER_ID
+        }
         AlertDialog.Builder(context)
             .setTitle(R.string.pro_delete_account_btn)
             .setMessage(R.string.pro_delete_account_confirm_msg)
             .setNegativeButton(R.string.common_cancel, null)
             .setPositiveButton(R.string.common_delete) { _, _ ->
-                val syncManager = FirebaseSyncManager.getInstance(
-                    context.applicationContext, user.uid
-                )
-                syncManager.deleteAllUserCloudData {
-                    if (!isAdded) return@deleteAllUserCloudData
-                    user.delete().addOnCompleteListener { task ->
-                        if (!isAdded) return@addOnCompleteListener
-                        if (task.isSuccessful) {
-                            UiHelper.vibrateSuccess(requireContext())
-                            UiHelper.showToast(
-                                requireContext(),
-                                getString(R.string.pro_delete_account_done_toast)
-                            )
-                            promptOptionalLocalCleanupAndSignOut()
-                        } else {
-                            UiHelper.showToast(
-                                requireContext(),
-                                getString(R.string.pro_delete_account_reauth_toast)
-                            )
-                        }
+                if (hasPasswordProvider && !user.email.isNullOrBlank()) {
+                    promptPasswordReauthThenDelete(user)
+                } else {
+                    executeCloudAndAuthAccountDeletion(user)
+                }
+            }
+            .show()
+    }
+
+    private fun promptPasswordReauthThenDelete(user: com.google.firebase.auth.FirebaseUser) {
+        if (!isAdded) return
+        val context = requireContext()
+        val email = user.email ?: return executeCloudAndAuthAccountDeletion(user)
+        val input = android.widget.EditText(context).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.auth_password_hint)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_primary))
+            setHintTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_muted))
+        }
+        val container = android.widget.FrameLayout(context).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pro_delete_reauth_title)
+            .setMessage(R.string.pro_delete_reauth_msg)
+            .setView(container)
+            .setNegativeButton(R.string.common_cancel, null)
+            .setPositiveButton(R.string.common_delete) { _, _ ->
+                val password = input.text?.toString().orEmpty()
+                if (password.isBlank()) {
+                    UiHelper.showToast(context, getString(R.string.pro_delete_reauth_password_required))
+                    return@setPositiveButton
+                }
+                val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
+                user.reauthenticate(credential).addOnCompleteListener { reauthTask ->
+                    if (!isAdded) return@addOnCompleteListener
+                    if (reauthTask.isSuccessful) {
+                        executeCloudAndAuthAccountDeletion(user)
+                    } else {
+                        UiHelper.showToast(
+                            requireContext(),
+                            getString(R.string.pro_delete_reauth_failed_toast)
+                        )
                     }
                 }
             }
             .show()
+    }
+
+    private fun executeCloudAndAuthAccountDeletion(user: com.google.firebase.auth.FirebaseUser) {
+        if (!isAdded) return
+        val appContext = requireContext().applicationContext
+        val syncManager = FirebaseSyncManager.getInstance(appContext, user.uid)
+        val coordinator = FirebaseSyncManager.AccountDeletionCoordinator()
+        coordinator.execute(
+            deleteCloudData = { onCloudDone ->
+                syncManager.deleteAllUserCloudData { err -> onCloudDone(err) }
+            },
+            deleteAuthAccount = { onAuthDone ->
+                user.delete().addOnCompleteListener { task ->
+                    onAuthDone(
+                        if (task.isSuccessful) null
+                        else task.exception ?: IllegalStateException("Auth account deletion failed")
+                    )
+                }
+            },
+            isRecentLoginError = { err ->
+                err is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException ||
+                    err.javaClass.simpleName.contains("RecentLoginRequired", ignoreCase = true)
+            }
+        ) { result ->
+            if (!isAdded) return@execute
+            when (result) {
+                is FirebaseSyncManager.AccountDeletionResult.Success -> {
+                    UiHelper.vibrateSuccess(requireContext())
+                    UiHelper.showToast(
+                        requireContext(),
+                        getString(R.string.pro_delete_account_done_toast)
+                    )
+                    promptOptionalLocalCleanupAndSignOut()
+                }
+                is FirebaseSyncManager.AccountDeletionResult.CloudDeleteFailed -> {
+                    UiHelper.showToast(
+                        requireContext(),
+                        getString(R.string.pro_delete_account_cloud_failed_toast)
+                    )
+                }
+                is FirebaseSyncManager.AccountDeletionResult.RecentLoginRequired -> {
+                    UiHelper.showToast(
+                        requireContext(),
+                        getString(R.string.pro_delete_account_reauth_toast)
+                    )
+                }
+                is FirebaseSyncManager.AccountDeletionResult.AuthDeleteFailed -> {
+                    UiHelper.showToast(
+                        requireContext(),
+                        getString(R.string.pro_delete_account_reauth_toast)
+                    )
+                }
+            }
+        }
     }
 
     private fun promptOptionalLocalCleanupAndSignOut() {

@@ -101,4 +101,52 @@ class FirebaseSyncLifecycleTest {
             FirebaseSyncManager.classifyError(RuntimeException("generic failure"))
         )
     }
+
+    @Test
+    fun accountDeletionAbortsAuthDeleteWhenCloudDeleteFails() {
+        val coordinator = FirebaseSyncManager.AccountDeletionCoordinator()
+        val authDeleteCalled = AtomicInteger(0)
+        val resultRef = AtomicReference<FirebaseSyncManager.AccountDeletionResult?>()
+
+        coordinator.execute(
+            deleteCloudData = { done -> done(RuntimeException("Firestore PERMISSION_DENIED")) },
+            deleteAuthAccount = { done ->
+                authDeleteCalled.incrementAndGet()
+                done(null)
+            },
+            onComplete = { resultRef.set(it) }
+        )
+
+        assertEquals("Auth account must NOT be deleted if cloud delete fails", 0, authDeleteCalled.get())
+        val result = resultRef.get()
+        assertNotNull(result)
+        assertEquals(
+            FirebaseSyncManager.AccountDeletionResult.CloudDeleteFailed::class.java,
+            result!!.javaClass
+        )
+    }
+
+    @Test
+    fun accountDeletionHandlesRecentLoginRequiredAndSuccess() {
+        val coordinator = FirebaseSyncManager.AccountDeletionCoordinator()
+        val reauthResult = AtomicReference<FirebaseSyncManager.AccountDeletionResult?>()
+
+        coordinator.execute(
+            deleteCloudData = { done -> done(null) },
+            deleteAuthAccount = { done -> done(RuntimeException("RECENT_LOGIN_REQUIRED")) },
+            onComplete = { reauthResult.set(it) }
+        )
+        assertEquals(
+            FirebaseSyncManager.AccountDeletionResult.RecentLoginRequired::class.java,
+            reauthResult.get()!!.javaClass
+        )
+
+        val okResult = AtomicReference<FirebaseSyncManager.AccountDeletionResult?>()
+        coordinator.execute(
+            deleteCloudData = { done -> done(null) },
+            deleteAuthAccount = { done -> done(null) },
+            onComplete = { okResult.set(it) }
+        )
+        assertEquals(FirebaseSyncManager.AccountDeletionResult.Success, okResult.get())
+    }
 }

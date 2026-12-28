@@ -101,7 +101,8 @@ fun PrivacyPolicySheet(
             PrivacySectionUi(R.string.privacy_sec3_title, R.string.privacy_sec3_body),
             PrivacySectionUi(R.string.privacy_sec4_title, R.string.privacy_sec4_body),
             PrivacySectionUi(R.string.privacy_sec5_title, R.string.privacy_sec5_body),
-            PrivacySectionUi(R.string.privacy_sec6_title, R.string.privacy_sec6_body)
+            PrivacySectionUi(R.string.privacy_sec6_title, R.string.privacy_sec6_body),
+            PrivacySectionUi(R.string.privacy_sec7_ai_licenses_title, R.string.privacy_sec7_ai_licenses_body)
         )
     }
 
