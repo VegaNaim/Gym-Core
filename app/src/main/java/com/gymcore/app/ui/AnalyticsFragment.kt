@@ -624,11 +624,18 @@ class AnalyticsFragment : Fragment() {
                 1 -> R.string.muscle_tier_secondary
                 else -> R.string.muscle_tier_low
             }
+            val isSingular = abs(sets - 1.0) < 0.001
+            val setsFormatted = MuscleDetailBottomSheet.formatEffectiveSets(sets)
+            val setsLabel = if (isSingular) {
+                getString(R.string.muscle_row_sets_percent_singular, setsFormatted, pct)
+            } else {
+                getString(R.string.muscle_row_sets_percent, setsFormatted, pct)
+            }
             MuscleRowUi(
                 b.muscleGroup.name,
                 initial,
                 muscleName,
-                getString(R.string.muscle_row_sets_percent, MuscleDetailBottomSheet.formatEffectiveSets(sets), pct),
+                setsLabel,
                 getString(tierLabelRes),
                 tierType,
                 max(0.06f, ratio)
@@ -1597,7 +1604,7 @@ class AnalyticsFragment : Fragment() {
                 )
             }
         }
-        StoryShareCardGenerator.generateAndShareAsync(
+        StoryShareCardGenerator.generatePreviewAsync(
             context,
             getString(R.string.story_card_default_title),
             DateTimeFormatHelper.formatDateTime(System.currentTimeMillis()),
@@ -1606,10 +1613,38 @@ class AnalyticsFragment : Fragment() {
             unit.lowercase(Locale.US),
             topPrTitle,
             topPrValue
-        ) { error ->
-            if (isAdded && error != null) {
-                UiHelper.showToast(context, getString(R.string.story_card_error_toast))
+        ) { bitmap, file, error ->
+            if (!isAdded) {
+                bitmap?.recycle()
+                return@generatePreviewAsync
             }
+            if (error != null || bitmap == null || file == null) {
+                bitmap?.recycle()
+                UiHelper.showToast(context, getString(R.string.story_card_error_toast))
+                return@generatePreviewAsync
+            }
+            val density = resources.displayMetrics.density
+            val previewImage = android.widget.ImageView(context).apply {
+                setImageBitmap(bitmap)
+                adjustViewBounds = true
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                val pad = (12 * density).toInt()
+                setPadding(pad, pad, pad, pad)
+                maxHeight = (440 * density).toInt()
+            }
+            val dialog = AlertDialog.Builder(context)
+                .setTitle(R.string.story_card_preview_title)
+                .setView(previewImage)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.cd_share) { _, _ ->
+                    StoryShareCardGenerator.shareGeneratedFile(context, file)
+                }
+                .create()
+            dialog.setOnDismissListener {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+            dialog.show()
+            com.gymcore.app.utils.DialogInsetsHelper.configureCenteredAlertDialog(dialog)
         }
     }
 

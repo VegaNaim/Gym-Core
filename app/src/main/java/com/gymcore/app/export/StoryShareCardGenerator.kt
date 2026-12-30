@@ -34,6 +34,79 @@ object StoryShareCardGenerator {
         fun onComplete(error: Throwable?)
     }
 
+    fun interface PreviewCallback {
+        fun onReady(bitmap: Bitmap?, file: File?, error: Throwable?)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun generatePreviewAsync(
+        context: Context,
+        title: String,
+        dateLabel: String,
+        sessionsCount: Int,
+        totalVolumeDisplay: Double,
+        unitLabel: String,
+        topPrExercise: String?,
+        topPrValue: String?,
+        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context),
+        callback: PreviewCallback
+    ) {
+        val appCtx = context.applicationContext
+        val bgColor = if (isDarkTheme) 0xFF09090B.toInt() else 0xFFFFFFFF.toInt()
+        val cardColor = if (isDarkTheme) 0xFF121216.toInt() else 0xFFF2F2F7.toInt()
+        val borderColor = if (isDarkTheme) 0xFF262632.toInt() else 0xFFE2E2EC.toInt()
+        val textPrimary = if (isDarkTheme) 0xFFFFFFFF.toInt() else 0xFF09090B.toInt()
+        val textSecondary = if (isDarkTheme) 0xFFD4D4DD.toInt() else 0xFF3F3F46.toInt()
+        val accentWorkout = if (isDarkTheme) 0xFF00B4FF.toInt() else 0xFF0070F3.toInt()
+        val accentAnalytics = if (isDarkTheme) 0xFFB55CFF.toInt() else 0xFF7C2AE8.toInt()
+        val accentPro = if (isDarkTheme) 0xFFFFD600.toInt() else 0xFFE6A800.toInt()
+        val appName = context.getString(R.string.app_name)
+        val sessionsLabel = context.getString(R.string.story_card_sessions_label)
+        val volumeLabel = context.getString(R.string.story_card_volume_label)
+        val prBadgeLabel = context.getString(R.string.story_card_pr_badge)
+
+        EXECUTOR.execute {
+            try {
+                val outDir = File(appCtx.cacheDir, "exports")
+                if (!outDir.exists() && !outDir.mkdirs()) {
+                    throw IOException("Cannot create exports cache directory")
+                }
+                val outFile = File(outDir, "GymCore_Story_${System.currentTimeMillis()}.png")
+                val bitmap = renderBitmap(
+                    appName, title, dateLabel,
+                    sessionsLabel, sessionsCount.toString(),
+                    volumeLabel, String.format(Locale.US, "%.0f %s", totalVolumeDisplay, unitLabel),
+                    prBadgeLabel, topPrExercise, topPrValue,
+                    bgColor, cardColor, borderColor, textPrimary, textSecondary,
+                    accentWorkout, accentAnalytics, accentPro
+                )
+                FileOutputStream(outFile).use { fos ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                    fos.flush()
+                }
+                MAIN.post { callback.onReady(bitmap, outFile, null) }
+            } catch (e: Exception) {
+                MAIN.post { callback.onReady(null, null, e) }
+            }
+        }
+    }
+
+    @JvmStatic
+    fun shareGeneratedFile(context: Context, file: File) {
+        val appCtx = context.applicationContext
+        val uri = FileProvider.getUriForFile(appCtx, "${appCtx.packageName}.fileprovider", file)
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(share, context.getString(R.string.story_card_share_chooser)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }
+
     @JvmStatic
     @JvmOverloads
     fun generateAndShareAsync(

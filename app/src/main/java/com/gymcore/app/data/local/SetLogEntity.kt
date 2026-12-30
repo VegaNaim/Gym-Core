@@ -6,7 +6,13 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.util.UUID
 
-@Entity(tableName = "set_logs", indices = [Index(value = ["uuid"], unique = true)])
+@Entity(
+    tableName = "set_logs",
+    indices = [
+        Index(value = ["uuid"], unique = true),
+        Index(value = ["exercise_id"])
+    ]
+)
 class SetLogEntity {
     @PrimaryKey(autoGenerate = true)
     @JvmField
@@ -19,6 +25,10 @@ class SetLogEntity {
     @ColumnInfo(name = "session_uuid", defaultValue = "''")
     @JvmField
     var sessionUuid: String = ""
+
+    @ColumnInfo(name = "exercise_id", defaultValue = "0")
+    @JvmField
+    var exerciseId: Long = 0L
 
     @ColumnInfo(name = "exercise_name")
     @JvmField

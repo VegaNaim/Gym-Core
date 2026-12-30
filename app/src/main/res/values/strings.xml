@@ -1007,4 +1007,26 @@
     <string name="share_period_month">Mes</string>
     <string name="share_period_year">Año</string>
     <string name="share_action_print">Imprimir reporte</string>
+    <!-- Catálogo estilo Hevy, vista previa 9:16, analítica y medidas bilaterales -->
+    <string name="exercise_picker_title">Añadir ejercicio</string>
+    <string name="exercise_picker_search_hint">Buscar ejercicio</string>
+    <string name="exercise_picker_filter_all">Todos</string>
+    <string name="exercise_picker_empty_results">No se encontraron ejercicios con ese filtro.</string>
+    <string name="exercise_picker_create_cta">Crear ejercicio: %1$s</string>
+    <string name="exercise_rename_link_title">Ejercicio encontrado en catálogo</string>
+    <string name="exercise_rename_link_message">\"%1$s\" ya existe en el catálogo (%2$s). ¿Quieres vincularlo para heredar sus músculos e historial?</string>
+    <string name="exercise_rename_link_confirm">Vincular al catálogo</string>
+    <string name="exercise_rename_keep_text">Conservar texto</string>
+    <string name="set_type_warmup_compact">Calent.</string>
+    <string name="story_card_preview_title">Vista previa para compartir (9:16)</string>
+    <string name="muscle_row_sets_percent_singular">%1$s serie efectiva · %2$d%%</string>
+    <string name="muscle_detail_exercise_meta_singular">%1$s serie efectiva (%2$d de trabajo)</string>
+    <string name="muscle_detail_legend_volume">Volumen efectivo (%1$s)</string>
+    <string name="muscle_detail_exercise_1rm_title">1RM estimado · %1$s</string>
+    <string name="muscle_detail_back_to_muscle">← Vista del músculo</string>
+    <string name="muscle_detail_tap_exercise_hint">Toca un ejercicio para ver su 1RM estimado</string>
+    <string name="body_measurements_side_left">Izquierdo</string>
+    <string name="body_measurements_side_right">Derecho</string>
+    <string name="body_measurements_side_left_short">Izq.</string>
+    <string name="body_measurements_side_right_short">Der.</string>
 </resources>

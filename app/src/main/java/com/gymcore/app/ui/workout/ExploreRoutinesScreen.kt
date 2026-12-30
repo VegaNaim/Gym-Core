@@ -180,7 +180,7 @@ fun ExploreRoutinesScreen(
                 item(key = "explore_categories") {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(items = state.categories, key = { it.id }) { cat ->
@@ -247,7 +247,8 @@ private fun ExploreCategoryChip(
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = if (selected) colorScheme.onSecondary else colorScheme.onSurface,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

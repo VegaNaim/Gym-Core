@@ -37,6 +37,7 @@ import com.gymcore.app.models.RoutineExerciseConfig
 import com.gymcore.app.share.ShareLinkCodec
 import com.gymcore.app.ui.WorkoutTimerController
 import com.gymcore.app.util.DateTimeFormatHelper
+import com.gymcore.app.util.WorkoutVolumeCalculator
 import com.gymcore.app.utils.ThemePreferences
 import com.gymcore.app.utils.UnitConverter
 import java.io.ByteArrayOutputStream
@@ -175,7 +176,8 @@ object ReportExportManager {
         val dir = getExportsDir(context)
         val name = (if (english) "GymCore_Report_" else "GymCore_Reporte_") + todaySlug() + ".pdf"
         val file = File(dir, name)
-        writeAccountReportPdf(file, snapshot, english, isDarkTheme)
+        val weightUnit = UnitConverter.getPreferredUnit(context)
+        writeAccountReportPdf(file, snapshot, english, isDarkTheme, weightUnit)
         return file
     }
 
@@ -186,33 +188,18 @@ object ReportExportManager {
         outputFile: File,
         snapshot: GymRepository.BackupSnapshot,
         english: Boolean,
-        isDarkTheme: Boolean = false
+        isDarkTheme: Boolean = false,
+        weightUnit: String = UnitConverter.UNIT_KG
     ) {
-        val sharedMeals = ArrayList<ShareLinkCodec.SharedMeal>()
-        var totalCal = 0.0
-        var totalPro = 0.0
-        var totalCarb = 0.0
-        var totalFat = 0.0
-        for (m in snapshot.meals) {
-            if (m.isDeleted) continue
-            sharedMeals.add(
-                ShareLinkCodec.SharedMeal(
-                    m.mealType, m.foodName, m.calories, m.proteinGrams, m.carbsGrams, m.fatGrams
-                )
-            )
-            totalCal += m.calories
-            totalPro += m.proteinGrams
-            totalCarb += m.carbsGrams
-            totalFat += m.fatGrams
-        }
+        val unitLabel = if (UnitConverter.UNIT_LB.equals(weightUnit, ignoreCase = true)) "lb" else "kg"
+        val activeMealsSorted = WorkoutVolumeCalculator.sortMealsChronologically(
+            snapshot.meals.filterNot { it.isDeleted }
+        )
         val activeRoutines = snapshot.routines.count { !it.isDeleted }
         val finishedSessions = snapshot.sessions.count { !it.isDeleted && it.isFinished }
-        var totalVolumeKg = 0.0
-        for (set in snapshot.sets) {
-            if (!set.isDeleted && set.isCompleted) {
-                totalVolumeKg += set.weightKg * set.reps
-            }
-        }
+        val totalRoundedVol = WorkoutVolumeCalculator.sumRoundedDisplayVolumes(
+            snapshot.sets, unitLabel, includeWarmups = false
+        )
 
         try {
             val document = PdfDocument()
@@ -237,8 +224,8 @@ object ReportExportManager {
                     arrayOf(
                         activeRoutines.toString(),
                         finishedSessions.toString(),
-                        sharedMeals.size.toString(),
-                        String.format(Locale.US, "%.0f kg", totalVolumeKg)
+                        activeMealsSorted.size.toString(),
+                        "$totalRoundedVol $unitLabel"
                     ),
                     COLOR_BLUE
                 )
@@ -326,7 +313,8 @@ object ReportExportManager {
                         }
                         val sessionTitle = session.sessionName?.takeIf { it.isNotBlank() }
                             ?: if (english) "Workout Session" else "Sesión de entrenamiento"
-                        cur.drawSubSectionHeader(sessionTitle, "$dateStr$durStr", minFollowingHeight = 98f)
+                        val datePrefix = if (english) "Workout date: " else "Fecha de entrenamiento: "
+                        cur.drawSubSectionHeader(sessionTitle, "$datePrefix$dateStr$durStr", minFollowingHeight = 98f)
 
                         val sessionSets = setsBySessionUuid[session.uuid] ?: emptyList()
                         val grouped = groupSetsByExerciseInExecutionOrder(sessionSets)
@@ -336,25 +324,31 @@ object ReportExportManager {
                             for ((exName, exSets) in grouped) {
                                 val completedSets = exSets.filter { it.isCompleted }
                                 val activeList = completedSets.ifEmpty { exSets }
-                                val exVolume = activeList.sumOf { max(0.0, it.weightKg) * max(0, it.reps) }
-                                val volLabel = String.format(Locale.US, "%.1f kg", exVolume)
+                                val exVolRounded = WorkoutVolumeCalculator.sumRoundedDisplayVolumes(
+                                    activeList, unitLabel, includeWarmups = false
+                                )
+                                val volLabel = "$exVolRounded $unitLabel"
 
-                                // Ensure exercise header + table header + at least 2 set rows fit
-                                cur.drawExerciseHeader(exName, volLabel)
+                                // Atomic pagination for small exercise blocks (<= 6 sets)
+                                cur.drawExerciseHeader(exName, volLabel, activeList.size)
                                 cur.drawTableHeader(sHeaders, sCols, COLOR_DARK, sRightAlign)
 
                                 for (setIdx in activeList.indices) {
                                     val set = activeList[setIdx]
-                                    val safeWeight = max(0.0, set.weightKg)
+                                    val safeWeightKg = max(0.0, set.weightKg)
                                     val safeReps = max(0, set.reps)
-                                    val setVol = safeWeight * safeReps
+                                    val cleanWeight = WorkoutVolumeCalculator.roundDisplayWeight(safeWeightKg, unitLabel)
+                                    val setVol = WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(
+                                        safeWeightKg, safeReps, unitLabel
+                                    )
+                                    val weightStr = formatCleanPdfWeight(cleanWeight, unitLabel)
                                     cur.drawTableRow(
                                         arrayOf(
                                             (setIdx + 1).toString(),
                                             formatSetTypeLabel(set.setType, english),
-                                            String.format(Locale.US, "%.1f kg", safeWeight),
+                                            weightStr,
                                             safeReps.toString(),
-                                            String.format(Locale.US, "%.1f kg", setVol)
+                                            "$setVol $unitLabel"
                                         ),
                                         sCols,
                                         false,
@@ -371,26 +365,28 @@ object ReportExportManager {
                 }
 
                 cur.drawSectionTitle(if (english) "Recent Meals" else "Comidas Registradas")
-                val mCols = floatArrayOf(132f, 178f, 55f, 52f, 53f, 53f)
+                val mCols = floatArrayOf(136f, 174f, 55f, 52f, 53f, 53f)
                 val mRightAlign = booleanArrayOf(false, false, true, true, true, true)
                 val mHeaders = if (english) {
                     arrayOf("Date", "Food", "Kcal", "Prot", "Carbs", "Fat")
                 } else {
                     arrayOf("Fecha", "Alimento", "Kcal", "Prot", "Carbs", "Grasas")
                 }
-                val activeMeals = snapshot.meals.filterNot { it.isDeleted }
-                if (activeMeals.isEmpty()) {
+                if (activeMealsSorted.isEmpty()) {
                     cur.drawMutedNotice(
                         if (english) "No meals logged" else "Sin comidas registradas"
                     )
                 } else {
                     cur.drawTableHeader(mHeaders, mCols, COLOR_DARK, mRightAlign)
-                    for (m in activeMeals) {
+                    for (m in activeMealsSorted) {
+                        val cal = WorkoutVolumeCalculator.consistentCalories(
+                            m.calories, m.proteinGrams, m.carbsGrams, m.fatGrams
+                        )
                         cur.drawTableRow(
                             arrayOf(
-                                DateTimeFormatHelper.formatDateTime(m.dateEpochMillis),
+                                "${formatMealTypeLabel(m.mealType, english)} · ${DateTimeFormatHelper.formatDateTime(m.dateEpochMillis)}",
                                 m.foodName,
-                                String.format(Locale.US, "%.0f", m.calories),
+                                String.format(Locale.US, "%.0f", cal),
                                 String.format(Locale.US, "%.1f g", m.proteinGrams),
                                 String.format(Locale.US, "%.1f g", m.carbsGrams),
                                 String.format(Locale.US, "%.1f g", m.fatGrams)
@@ -902,13 +898,16 @@ object ReportExportManager {
             isDarkTheme
         )
 
-        var totalVolumeKg = 0.0
+        var totalDisplayVolRounded = 0L
         for (ex in p.sessionExercises) {
             for (s in ex.sets) {
-                totalVolumeKg += s.weightKg * s.reps
+                if (!WorkoutVolumeCalculator.isWarmup(s.setType)) {
+                    totalDisplayVolRounded += WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(
+                        s.weightKg, s.reps, unit
+                    )
+                }
             }
         }
-        val displayTotalVol = convertWeight(totalVolumeKg, unit)
         val durationText = if (p.durationSeconds > 0L) {
             UnitConverter.formatDuration(p.durationSeconds)
         } else {
@@ -917,7 +916,7 @@ object ReportExportManager {
 
         cur.drawKpiRow(
             arrayOf(
-                if (en) "Date" else "Fecha",
+                if (en) "Workout date" else "Fecha de entrenamiento",
                 if (en) "Duration" else "Duración",
                 if (en) "Exercises" else "Ejercicios",
                 if (en) "Total volume" else "Volumen total"
@@ -926,7 +925,7 @@ object ReportExportManager {
                 p.dateLabel.ifEmpty { "—" },
                 durationText,
                 p.sessionExercises.size.toString(),
-                String.format(Locale.US, "%.0f %s", displayTotalVol, unit)
+                "$totalDisplayVolRounded $unit"
             ),
             COLOR_BLUE
         )
@@ -944,26 +943,32 @@ object ReportExportManager {
             }
             for (exIdx in p.sessionExercises.indices) {
                 val ex = p.sessionExercises[exIdx]
-                var exVolKg = 0.0
+                var exVolRounded = 0L
                 for (s in ex.sets) {
-                    exVolKg += s.weightKg * s.reps
+                    if (!WorkoutVolumeCalculator.isWarmup(s.setType)) {
+                        exVolRounded += WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(
+                            s.weightKg, s.reps, unit
+                        )
+                    }
                 }
-                val exVolDisplay = convertWeight(exVolKg, unit)
                 cur.drawExerciseHeader(
                     "${exIdx + 1}. ${ex.name}",
-                    String.format(Locale.US, "%.0f %s", exVolDisplay, unit)
+                    "$exVolRounded $unit",
+                    ex.sets.size
                 )
                 cur.drawTableHeader(headers, colWidths, COLOR_DARK, rightAlign)
                 for (s in ex.sets) {
-                    val dispW = convertWeight(s.weightKg, unit)
-                    val dispVol = convertWeight(s.weightKg * s.reps, unit)
+                    val cleanW = WorkoutVolumeCalculator.roundDisplayWeight(s.weightKg, unit)
+                    val setVol = WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(
+                        s.weightKg, s.reps, unit
+                    )
                     cur.drawTableRow(
                         arrayOf(
                             s.setNumber.toString(),
                             formatSetTypeLabel(s.setType, en),
-                            String.format(Locale.US, "%.1f %s", dispW, unit),
+                            formatCleanPdfWeight(cleanW, unit),
                             s.reps.toString(),
-                            String.format(Locale.US, "%.0f %s", dispVol, unit),
+                            "$setVol $unit",
                             if (s.isPr) "PR" else "—"
                         ),
                         colWidths,
@@ -1046,6 +1051,10 @@ object ReportExportManager {
             isDarkTheme
         )
 
+        val sortedMeals = p.meals.sortedBy { WorkoutVolumeCalculator.mealTypeChronologicalRank(it.mealType) }
+        val consistentTotalCal = WorkoutVolumeCalculator.consistentCalories(
+            p.totalCalories, p.totalProtein, p.totalCarbs, p.totalFat
+        )
         cur.drawKpiRow(
             arrayOf(
                 if (en) "Calories" else "Calorías",
@@ -1054,7 +1063,7 @@ object ReportExportManager {
                 if (en) "Fat" else "Grasas"
             ),
             arrayOf(
-                String.format(Locale.US, "%.0f kcal", p.totalCalories),
+                String.format(Locale.US, "%.0f kcal", consistentTotalCal),
                 String.format(Locale.US, "%.1f g", p.totalProtein),
                 String.format(Locale.US, "%.1f g", p.totalCarbs),
                 String.format(Locale.US, "%.1f g", p.totalFat)
@@ -1072,7 +1081,7 @@ object ReportExportManager {
         }
         cur.drawTableHeader(headers, colWidths, COLOR_DARK)
 
-        if (p.meals.isEmpty()) {
+        if (sortedMeals.isEmpty()) {
             cur.drawTableRow(
                 arrayOf(
                     "-",
@@ -1085,12 +1094,15 @@ object ReportExportManager {
                 COLOR_DARK
             )
         } else {
-            for (i in p.meals.indices) {
-                val m = p.meals[i]
+            for (i in sortedMeals.indices) {
+                val m = sortedMeals[i]
+                val mealCal = WorkoutVolumeCalculator.consistentCalories(
+                    m.calories, m.proteinGrams, m.carbsGrams, m.fatGrams
+                )
                 val row = arrayOf(
                     formatMealTypeLabel(m.mealType, en),
                     m.foodName,
-                    String.format(Locale.US, "%.0f", m.calories),
+                    String.format(Locale.US, "%.0f", mealCal),
                     String.format(Locale.US, "%.1fg", m.proteinGrams),
                     String.format(Locale.US, "%.1fg", m.carbsGrams),
                     String.format(Locale.US, "%.1fg", m.fatGrams)
@@ -1258,12 +1270,13 @@ object ReportExportManager {
             textPaint.textSize = 10.5f
             canvas.drawText(ellipsize(subtitleLine, 56), MARGIN + 62f, MARGIN + 52f, textPaint)
 
-            // Right: date & time displayed exactly once
+            // Right: generated date & time clearly labeled once
+            val genLabel = if (english) "Generated on: " else "Generado el: "
             textPaint.textAlign = Paint.Align.RIGHT
             textPaint.color = 0xFFA1A1AA.toInt()
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            textPaint.textSize = 9.5f
-            canvas.drawText(generatedTimestamp(english), PAGE_WIDTH - MARGIN - 16f, MARGIN + 38f, textPaint)
+            textPaint.textSize = 9.0f
+            canvas.drawText("$genLabel${generatedTimestamp(english)}", PAGE_WIDTH - MARGIN - 16f, MARGIN + 38f, textPaint)
             textPaint.textAlign = Paint.Align.LEFT
 
             y = banner.bottom + 18f
@@ -1605,9 +1618,10 @@ object ReportExportManager {
                 maxVol = max(maxVol, convertWeight(v.volumeKg, unit))
             }
 
-            ensureSpace(124f)
+            ensureSpace(152f)
             drawSectionTitle(
-                if (en) "Recent Session Volume ($unit)" else "Volumen Reciente por Sesión ($unit)"
+                if (en) "Recent Session Volume ($unit)" else "Volumen Reciente por Sesión ($unit)",
+                minFollowingHeight = 114f
             )
             val box = RectF(MARGIN, y, PAGE_WIDTH - MARGIN, y + 96f)
             fillPaint.color = cardBg
@@ -1643,10 +1657,11 @@ object ReportExportManager {
                 textPaint.color = textMutedCol
                 textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 textPaint.textSize = 7.5f
-                val shortDate = if (item.date != null && item.date.length >= 5) {
-                    item.date.substring(0, 5)
+                val cleanDate = (item.date ?: "").replace("$", "").trim()
+                val shortDate = if (cleanDate.length >= 5) {
+                    cleanDate.substring(0, 5)
                 } else {
-                    ""
+                    cleanDate
                 }
                 canvas.drawText(shortDate, cx, chartBottom + 13f, textPaint)
             }
@@ -1659,39 +1674,83 @@ object ReportExportManager {
         }
 
         fun drawSubSectionHeader(title: String, meta: String, minFollowingHeight: Float = 76f) {
-            // Orphan prevention: guarantee header + table header + at least 2 rows fit
-            ensureSpace(20f + minFollowingHeight)
-            textPaint.color = textPrimaryCol
-            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textPaint.textSize = 11.2f
-            canvas.drawText(ellipsize(title, 48), MARGIN, y + 12f, textPaint)
-
-            if (meta.isNotBlank()) {
-                textPaint.textAlign = Paint.Align.RIGHT
-                textPaint.color = textMutedCol
-                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-                textPaint.textSize = 9.0f
-                canvas.drawText(ellipsize(meta, 42), PAGE_WIDTH - MARGIN, y + 12f, textPaint)
-                textPaint.textAlign = Paint.Align.LEFT
+            val contentW = (PAGE_WIDTH - MARGIN * 2f).roundToInt()
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textPrimaryCol
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 11.2f
             }
-            y += 20f
+            val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMutedCol
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textSize = 9.0f
+            }
+            val titleLayout = StaticLayout.Builder
+                .obtain(title, 0, title.length, titlePaint, contentW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(1.0f, 1.08f)
+                .setIncludePad(false)
+                .build()
+            val metaLayout = if (meta.isNotBlank()) {
+                StaticLayout.Builder
+                    .obtain(meta, 0, meta.length, metaPaint, contentW)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(1.0f, 1.06f)
+                    .setIncludePad(false)
+                    .build()
+            } else null
+
+            val headerH = titleLayout.height + (metaLayout?.let { it.height + 3f } ?: 0f) + 6f
+            ensureSpace(headerH + minFollowingHeight)
+
+            canvas.save()
+            canvas.translate(MARGIN, y)
+            titleLayout.draw(canvas)
+            canvas.restore()
+            y += titleLayout.height + 2f
+
+            if (metaLayout != null) {
+                canvas.save()
+                canvas.translate(MARGIN, y)
+                metaLayout.draw(canvas)
+                canvas.restore()
+                y += metaLayout.height + 4f
+            } else {
+                y += 4f
+            }
         }
 
-        fun drawExerciseHeader(name: String, totalVolumeText: String) {
-            // Orphan prevention: exercise header + column header + 2 set rows
-            ensureSpace(20f + 26f + 26f * 2f)
-            textPaint.color = accentBlue
-            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textPaint.textSize = 10.5f
-            canvas.drawText(ellipsize(name, 56), MARGIN + 2f, y + 12f, textPaint)
+        fun drawExerciseHeader(name: String, totalVolumeText: String, expectedSetCount: Int = 2) {
+            val contentW = PAGE_WIDTH - MARGIN * 2f
+            val volW = 92f
+            val nameW = max(120, (contentW - volW - 8f).roundToInt())
+            val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentBlue
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textSize = 10.5f
+            }
+            val nameLayout = StaticLayout.Builder
+                .obtain(name, 0, name.length, namePaint, nameW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(1.0f, 1.08f)
+                .setIncludePad(false)
+                .build()
+            val headerH = max(18f, nameLayout.height + 6f)
+            val rowsToKeepTogether = if (expectedSetCount <= 6) max(1, expectedSetCount) else 3
+            ensureSpace(headerH + 26f + 27f * rowsToKeepTogether)
+
+            canvas.save()
+            canvas.translate(MARGIN + 2f, y)
+            nameLayout.draw(canvas)
+            canvas.restore()
 
             textPaint.textAlign = Paint.Align.RIGHT
             textPaint.color = textPrimaryCol
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textPaint.textSize = 9.5f
-            canvas.drawText(totalVolumeText, PAGE_WIDTH - MARGIN - 2f, y + 12f, textPaint)
+            canvas.drawText(totalVolumeText, PAGE_WIDTH - MARGIN - 2f, y + 11f, textPaint)
             textPaint.textAlign = Paint.Align.LEFT
-            y += 18f
+            y += headerH
         }
 
         fun drawMutedNotice(message: String) {
@@ -3334,5 +3393,14 @@ object ReportExportManager {
             }
         }
         printManager.print(jobName, adapter, PrintAttributes.Builder().build())
+    }
+
+    private fun formatCleanPdfWeight(cleanWeight: Double, unitLabel: String): String {
+        val isWhole = kotlin.math.abs(cleanWeight - kotlin.math.round(cleanWeight)) < 0.05
+        return if (isWhole) {
+            String.format(Locale.US, "%.0f %s", cleanWeight, unitLabel)
+        } else {
+            String.format(Locale.US, "%.1f %s", cleanWeight, unitLabel)
+        }
     }
 }

@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.google.android.material.button.MaterialButton
 import com.gymcore.app.R
 import com.gymcore.app.utils.DialogInsetsHelper
@@ -125,7 +126,7 @@ object LiveRoutineEditorDialog {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    setMargins(0, 0, 0, dp(activity, 8))
+                    setMargins(0, 0, 0, dp(activity, 6))
                 }
             }
 
@@ -133,14 +134,15 @@ object LiveRoutineEditorDialog {
                 isSingleLine = false
                 setHorizontallyScrolling(false)
                 maxLines = 2
+                setLineSpacing(0f, 1.0f)
                 setText(initialName)
                 setHint(R.string.hint_exercise_name)
                 setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
                 setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted))
-                textSize = 13.5f
+                textSize = 13f
                 background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
-                setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
-                minHeight = dp(activity, 40)
+                setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 10), dp(activity, 6))
+                minHeight = dp(activity, 36)
                 layoutParams = LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                 ).apply {
@@ -236,64 +238,35 @@ object LiveRoutineEditorDialog {
             addRow(ex.blockId, ex.name, ex.restSeconds, ex.countCompletedSets())
         }
 
-        val addNewRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, dp(activity, 4), 0, 0)
-            }
-        }
-
-        val etNewExercise = EditText(themedCtx).apply {
-            isSingleLine = true
-            setHint(R.string.hint_new_exercise)
-            setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-            setHintTextColor(ContextCompat.getColor(activity, R.color.text_muted))
-            textSize = 13.5f
-            background = ContextCompat.getDrawable(activity, R.drawable.bg_input_rounded)
-            setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8))
-            layoutParams = LinearLayout.LayoutParams(0, dp(activity, 40), 1f).apply {
-                setMargins(0, 0, dp(activity, 6), 0)
-            }
-            UiHelper.applyModuleEditTextTint(this, R.color.accent_workout, R.drawable.cursor_workout)
-        }
-
         val btnAddEx = MaterialButton(activity).apply {
             isAllCaps = false
-            setText(R.string.btn_add_exercise_short)
-            textSize = 12f
+            setText(R.string.workout_add_exercise)
+            textSize = 13f
             insetTop = 0
             insetBottom = 0
             minWidth = 0
-            setPadding(dp(activity, 12), 0, dp(activity, 12), 0)
+            setPadding(dp(activity, 14), 0, dp(activity, 14), 0)
             cornerRadius = dp(activity, 12)
             backgroundTintList = ContextCompat.getColorStateList(activity, R.color.btn_secondary_bg)
-            setTextColor(ContextCompat.getColor(activity, R.color.btn_secondary_text))
-            setStrokeColorResource(R.color.btn_secondary_stroke)
+            setTextColor(ContextCompat.getColor(activity, R.color.accent_workout))
+            setStrokeColorResource(R.color.accent_workout)
             strokeWidth = dp(activity, 1)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(activity, 40)
-            )
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(activity, 42)
+            ).apply {
+                setMargins(0, dp(activity, 6), 0, 0)
+            }
             setOnClickListener {
-                UiHelper.vibrateClick(activity)
-                val candidate = etNewExercise.text.toString().trim()
-                if (candidate.isEmpty()) {
-                    etNewExercise.error = activity.getString(R.string.error_enter_exercise)
-                    return@setOnClickListener
+                val fa = activity as? FragmentActivity
+                if (fa != null) {
+                    ExercisePickerBottomSheet.show(fa.supportFragmentManager) { _, pickedName ->
+                        addRow(null, pickedName, 90, 0)
+                    }
                 }
-                addRow(null, candidate, 90, 0)
-                etNewExercise.setText("")
-                etNewExercise.error = null
             }
         }
-
-        addNewRow.addView(etNewExercise)
-        addNewRow.addView(btnAddEx)
-        root.addView(addNewRow)
+        root.addView(btnAddEx)
 
         val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.workout_live_edit_title)
@@ -322,11 +295,6 @@ object LiveRoutineEditorDialog {
                         continue
                     }
                     result.add(ActiveWorkoutDraftStore.LiveEditItem(row.blockId, clean, row.restSeconds))
-                }
-
-                val pendingNew = etNewExercise.text.toString().trim()
-                if (pendingNew.isNotEmpty()) {
-                    result.add(ActiveWorkoutDraftStore.LiveEditItem(null, pendingNew, 90))
                 }
 
                 UiHelper.vibrateSuccess(activity)

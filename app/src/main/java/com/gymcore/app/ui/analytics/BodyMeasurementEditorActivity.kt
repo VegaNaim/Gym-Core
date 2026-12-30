@@ -341,14 +341,36 @@ class BodyMeasurementEditorActivity : AppCompatActivity() {
         etChest.hint = formatLengthHint(prev?.chestCm)
         etWaist.hint = formatLengthHint(prev?.waistCm)
         etHip.hint = formatLengthHint(prev?.hipCm)
-        etLeftArm.hint = formatLengthHint(prev?.let { it.leftArmCm ?: it.armCm })
-        etRightArm.hint = formatLengthHint(prev?.let { it.rightArmCm ?: it.armCm })
-        etLeftForearm.hint = formatLengthHint(prev?.leftForearmCm)
-        etRightForearm.hint = formatLengthHint(prev?.rightForearmCm)
-        etLeftThigh.hint = formatLengthHint(prev?.let { it.leftThighCm ?: it.thighCm })
-        etRightThigh.hint = formatLengthHint(prev?.let { it.rightThighCm ?: it.thighCm })
-        etLeftCalf.hint = formatLengthHint(prev?.leftCalfCm)
-        etRightCalf.hint = formatLengthHint(prev?.rightCalfCm)
+        etLeftArm.hint = formatSideLengthHint(true, prev?.let { it.leftArmCm ?: it.armCm })
+        etRightArm.hint = formatSideLengthHint(false, prev?.let { it.rightArmCm ?: it.armCm })
+        etLeftForearm.hint = formatSideLengthHint(true, prev?.leftForearmCm)
+        etRightForearm.hint = formatSideLengthHint(false, prev?.rightForearmCm)
+        etLeftThigh.hint = formatSideLengthHint(true, prev?.let { it.leftThighCm ?: it.thighCm })
+        etRightThigh.hint = formatSideLengthHint(false, prev?.let { it.rightThighCm ?: it.thighCm })
+        etLeftCalf.hint = formatSideLengthHint(true, prev?.leftCalfCm)
+        etRightCalf.hint = formatSideLengthHint(false, prev?.rightCalfCm)
+
+        // Accessibility content descriptions for TalkBack
+        val leftLbl = getString(R.string.body_measurements_side_left)
+        val rightLbl = getString(R.string.body_measurements_side_right)
+        etLeftArm.contentDescription = "${getString(R.string.body_measurements_metric_arm)} $leftLbl"
+        etRightArm.contentDescription = "${getString(R.string.body_measurements_metric_arm)} $rightLbl"
+        etLeftForearm.contentDescription = "${getString(R.string.body_measurements_metric_forearm)} $leftLbl"
+        etRightForearm.contentDescription = "${getString(R.string.body_measurements_metric_forearm)} $rightLbl"
+        etLeftThigh.contentDescription = "${getString(R.string.body_measurements_metric_thigh)} $leftLbl"
+        etRightThigh.contentDescription = "${getString(R.string.body_measurements_metric_thigh)} $rightLbl"
+        etLeftCalf.contentDescription = "${getString(R.string.body_measurements_metric_calf)} $leftLbl"
+        etRightCalf.contentDescription = "${getString(R.string.body_measurements_metric_calf)} $rightLbl"
+    }
+
+    private fun formatSideLengthHint(isLeft: Boolean, canonicalCm: Double?): String {
+        val lenSuffix = if (UnitConverter.UNIT_IN == lengthUnit) "in" else "cm"
+        val sideShort = getString(
+            if (isLeft) R.string.body_measurements_side_left_short
+            else R.string.body_measurements_side_right_short
+        )
+        val prevText = formatLengthHint(canonicalCm)
+        return if (prevText.isNotEmpty()) "$sideShort · $prevText" else "$sideShort ($lenSuffix)"
     }
 
     private fun formatLengthHint(canonicalCm: Double?): String {

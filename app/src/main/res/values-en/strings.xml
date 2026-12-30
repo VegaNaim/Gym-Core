@@ -1007,4 +1007,26 @@
     <string name="share_period_month">Month</string>
     <string name="share_period_year">Year</string>
     <string name="share_action_print">Print report</string>
+    <!-- Hevy-style catalog, 9:16 preview, analytics & bilateral measurements -->
+    <string name="exercise_picker_title">Add exercise</string>
+    <string name="exercise_picker_search_hint">Search exercise</string>
+    <string name="exercise_picker_filter_all">All</string>
+    <string name="exercise_picker_empty_results">No exercises match that filter.</string>
+    <string name="exercise_picker_create_cta">Create exercise: %1$s</string>
+    <string name="exercise_rename_link_title">Exercise found in catalog</string>
+    <string name="exercise_rename_link_message">\"%1$s\" already exists in the catalog (%2$s). Link it to inherit its muscles and history?</string>
+    <string name="exercise_rename_link_confirm">Link to catalog</string>
+    <string name="exercise_rename_keep_text">Keep text</string>
+    <string name="set_type_warmup_compact">Warmup</string>
+    <string name="story_card_preview_title">Share preview (9:16)</string>
+    <string name="muscle_row_sets_percent_singular">%1$s effective set · %2$d%%</string>
+    <string name="muscle_detail_exercise_meta_singular">%1$s effective set (%2$d working)</string>
+    <string name="muscle_detail_legend_volume">Effective volume (%1$s)</string>
+    <string name="muscle_detail_exercise_1rm_title">Estimated 1RM · %1$s</string>
+    <string name="muscle_detail_back_to_muscle">← Muscle view</string>
+    <string name="muscle_detail_tap_exercise_hint">Tap an exercise to view its estimated 1RM</string>
+    <string name="body_measurements_side_left">Left</string>
+    <string name="body_measurements_side_right">Right</string>
+    <string name="body_measurements_side_left_short">Left</string>
+    <string name="body_measurements_side_right_short">Right</string>
 </resources>

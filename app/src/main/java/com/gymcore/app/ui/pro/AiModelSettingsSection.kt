@@ -120,7 +120,7 @@ fun AiModelSettingsSection(
 
                 if (formattedBadge.isNotBlank()) {
                     Spacer(modifier = Modifier.width(10.dp))
-                    val badgeColor = if (state.isSupported) proAccent else accents.textMuted
+                    val badgeColor = if (state.isSupported) accents.nutrition else accents.textMuted
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = badgeColor.copy(alpha = if (isDark) 0.14f else 0.10f),
@@ -344,11 +344,12 @@ fun AiModelSettingsSection(
 
                 is ModelDownloadState.Ready -> {
                     val sizeLabel = OnDeviceModelManager.formatReadableSize(dl.sizeBytes)
+                    val readyAccent = accents.nutrition
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        color = proAccent.copy(alpha = if (isDark) 0.14f else 0.10f),
-                        border = BorderStroke(1.dp, proAccent.copy(alpha = if (isDark) 0.35f else 0.28f))
+                        color = readyAccent.copy(alpha = if (isDark) 0.14f else 0.10f),
+                        border = BorderStroke(1.dp, readyAccent.copy(alpha = if (isDark) 0.35f else 0.28f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -365,12 +366,12 @@ fun AiModelSettingsSection(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(proAccent)
+                                        .background(readyAccent)
                                 )
                                 Text(
                                     text = stringResource(R.string.ai_model_installed_status),
                                     style = GymCoreTextStyles.BodyCompact.copy(fontWeight = FontWeight.SemiBold),
-                                    color = proAccent
+                                    color = readyAccent
                                 )
                             }
                             Text(

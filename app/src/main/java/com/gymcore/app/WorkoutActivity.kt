@@ -43,6 +43,8 @@ import com.gymcore.app.ui.workout.ActiveWorkoutActions
 import com.gymcore.app.ui.workout.ActiveWorkoutComposeHost
 import com.gymcore.app.ui.workout.ActiveWorkoutDraftStore
 import com.gymcore.app.ui.workout.ActiveWorkoutUiState
+import com.gymcore.app.ui.workout.ExerciseCatalogLinkHelper
+import com.gymcore.app.ui.workout.ExercisePickerBottomSheet
 import com.gymcore.app.ui.workout.LiveRoutineEditorDialog
 import com.gymcore.app.ui.workout.RestTimerUiState
 import com.gymcore.app.ui.workout.StopwatchUiState
@@ -71,7 +73,8 @@ class WorkoutActivity : AppCompatActivity() {
         var repsText: String,
         var setType: SetType,
         var notes: String,
-        var isPr: Boolean
+        var isPr: Boolean,
+        var userEditedWeight: Boolean = false
     ) {
         fun toDraft(): ActiveWorkoutDraftStore.SetRowDraft =
             ActiveWorkoutDraftStore.SetRowDraft(
@@ -84,7 +87,8 @@ class WorkoutActivity : AppCompatActivity() {
         var exerciseName: String,
         restSeconds: Int,
         var targetReps: String,
-        targetWeightKg: Double
+        targetWeightKg: Double,
+        var exerciseId: Long = 0L
     ) {
         var restSeconds: Int = max(5, min(600, restSeconds))
         var targetWeightKg: Double = max(0.0, targetWeightKg)
@@ -358,17 +362,17 @@ class WorkoutActivity : AppCompatActivity() {
         }
 
         override fun onAddExercise() {
-            UiHelper.vibrateClick(this@WorkoutActivity)
-            WorkoutDialogsHelper.showAddExerciseDialog(this@WorkoutActivity) { name, restVal ->
+            ExercisePickerBottomSheet.show(supportFragmentManager) { exerciseId, name ->
                 userModifiedRoutineStructure = true
                 addExerciseBlockInternal(
                     UUID.randomUUID().toString(),
                     name,
-                    WorkoutTimerController.parseRestToSeconds(restVal, 90),
+                    90,
                     RoutineExerciseConfig.DEFAULT_TARGET_REPS,
                     0.0,
                     emptyList(),
-                    false
+                    false,
+                    exerciseId
                 )
                 saveDraftNow(false)
                 publishUiState()
@@ -545,6 +549,9 @@ class WorkoutActivity : AppCompatActivity() {
                 this@WorkoutActivity, block.restSeconds
             ) { pickedSec ->
                 block.restSeconds = pickedSec
+                if (::timerController.isInitialized) {
+                    timerController.previewRestForExercise(pickedSec, block.exerciseName)
+                }
                 saveDraftNow(false)
                 publishUiState()
             }
@@ -570,6 +577,20 @@ class WorkoutActivity : AppCompatActivity() {
             if (setIndex !in block.rows.indices) return
             val row = block.rows[setIndex]
             row.weightText = value
+            row.userEditedWeight = true
+            syncCompletedSetIfValid(row, setIndex + 1)
+            scheduleDraftSave()
+            publishUiState()
+        }
+
+        override fun onCopyPreviousSet(blockId: String, setIndex: Int) {
+            val block = findBlockById(blockId) ?: return
+            if (setIndex !in block.rows.indices) return
+            val prev = findPreviousSetForIndex(block.previousSets, setIndex) ?: return
+            val row = block.rows[setIndex]
+            row.weightText = formatCompactWeight(UnitConverter.fromStorageKg(prev.weightKg, currentUnit))
+            row.repsText = prev.reps.toString()
+            row.userEditedWeight = true
             syncCompletedSetIfValid(row, setIndex + 1)
             scheduleDraftSave()
             publishUiState()
@@ -664,8 +685,8 @@ class WorkoutActivity : AppCompatActivity() {
 
         val blockUis = exerciseBlocks.mapIndexed { i, block ->
             val rowUis = block.rows.mapIndexed { rIdx, r ->
-                val prevText = if (rIdx < block.previousSets.size) {
-                    val prev = block.previousSets[rIdx]
+                val prev = findPreviousSetForIndex(block.previousSets, rIdx)
+                val prevText = if (prev != null) {
                     val prevW = UnitConverter.fromStorageKg(prev.weightKg, currentUnit)
                     "${formatCompactWeight(prevW)}×${prev.reps}"
                 } else {
@@ -782,11 +803,10 @@ class WorkoutActivity : AppCompatActivity() {
         HapticFeedbackHelper.setCompleted(this)
         publishUiState()
 
-        val restText = WorkoutTimerController.formatRestSecondsMmSs(block.restSeconds)
-        timerController.startRestForExercise(restText, block.exerciseName)
+        timerController.startRestTimer(block.restSeconds * 1000L, block.exerciseName)
 
         viewModel.logSet(
-            sessionId, block.exerciseName, setNumber, weightKg, reps, row.setType.name
+            sessionId, block.exerciseName, setNumber, weightKg, reps, row.setType.name, block.exerciseId
         ) { result ->
             if (isFinishing || isDestroyed) return@logSet
             if (result != null && result.id > 0L) {
@@ -903,10 +923,14 @@ class WorkoutActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 if (updated != block.exerciseName) {
-                    renameExerciseBlock(block, updated)
-                    userModifiedRoutineStructure = true
-                    saveDraftNow(false)
-                    publishUiState()
+                    dialog.dismiss()
+                    ExerciseCatalogLinkHelper.handleExerciseRename(this, updated) { resolvedId, finalName ->
+                        renameExerciseBlock(block, finalName, resolvedId)
+                        userModifiedRoutineStructure = true
+                        saveDraftNow(false)
+                        publishUiState()
+                    }
+                    return@setOnClickListener
                 }
                 dialog.dismiss()
             }
@@ -914,11 +938,12 @@ class WorkoutActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun renameExerciseBlock(block: ExerciseBlockModel, newName: String) {
+    private fun renameExerciseBlock(block: ExerciseBlockModel, newName: String, newExerciseId: Long = 0L) {
         val oldName = block.exerciseName
         block.exerciseName = newName
+        block.exerciseId = newExerciseId
         if (sessionId > 0L) {
-            viewModel.renameSessionExercise(sessionId, oldName, newName)
+            viewModel.renameSessionExercise(sessionId, oldName, newName, newExerciseId)
         }
         if (routineId > 0L) {
             viewModel.renameRoutineExercise(routineId, oldName, newName)
@@ -943,12 +968,34 @@ class WorkoutActivity : AppCompatActivity() {
         exerciseBlocks.clear()
     }
 
+    private fun findPreviousSetForIndex(previousSets: List<SetLog>, setIndex: Int): SetLog? {
+        if (previousSets.isEmpty()) return null
+        val targetSetNumber = setIndex + 1
+        return previousSets.firstOrNull { it.setNumber == targetSetNumber }
+            ?: previousSets.getOrNull(setIndex)
+    }
+
     private fun attachPreviousSetsObserver(block: ExerciseBlockModel) {
         detachPreviousSetsObserver(block)
         if (sessionId <= 0L || block.exerciseName.trim().isEmpty()) return
-        val ld = viewModel.observePreviousSessionSets(block.exerciseName, sessionId)
+        val ld = viewModel.observePreviousSessionSets(block.exerciseName, sessionId, block.exerciseId)
         val obs = Observer<List<SetLog>> { list ->
-            block.previousSets = list ?: emptyList()
+            val prevList = list ?: emptyList()
+            block.previousSets = prevList
+            // Preload exact per-set-number previous weights into uncompleted, unedited rows
+            if (prevList.isNotEmpty()) {
+                for (rIdx in block.rows.indices) {
+                    val row = block.rows[rIdx]
+                    if (!row.completed && !row.userEditedWeight) {
+                        val prev = findPreviousSetForIndex(prevList, rIdx)
+                        if (prev != null && prev.weightKg > 0.0) {
+                            row.weightText = formatCompactWeight(
+                                UnitConverter.fromStorageKg(prev.weightKg, currentUnit)
+                            )
+                        }
+                    }
+                }
+            }
             publishUiState()
         }
         block.prevLiveData = ld
@@ -972,9 +1019,12 @@ class WorkoutActivity : AppCompatActivity() {
         targetReps: String,
         targetWeightKg: Double,
         initialRows: List<ActiveWorkoutDraftStore.SetRowDraft>,
-        fromDraft: Boolean
+        fromDraft: Boolean,
+        exerciseId: Long = 0L
     ) {
-        val block = ExerciseBlockModel(blockId, exerciseName, restSeconds, targetReps, targetWeightKg)
+        val block = ExerciseBlockModel(
+            blockId, exerciseName, restSeconds, targetReps, targetWeightKg, exerciseId
+        )
         if (initialRows.isNotEmpty()) {
             for (d in initialRows) {
                 block.rows.add(
@@ -986,7 +1036,8 @@ class WorkoutActivity : AppCompatActivity() {
                         d.repsText ?: "",
                         SetType.fromValue(d.setType),
                         d.notes ?: "",
-                        false
+                        false,
+                        userEditedWeight = d.completed
                     )
                 )
             }
@@ -998,7 +1049,11 @@ class WorkoutActivity : AppCompatActivity() {
                 block.rows.add(SetRowModel(nextKey("row"), -1L, false, initialWeight, "", SetType.NORMAL, "", false))
             }
         }
+        val isFirstBlock = exerciseBlocks.isEmpty()
         exerciseBlocks.add(block)
+        if (isFirstBlock && ::timerController.isInitialized) {
+            timerController.previewRestForExercise(block.restSeconds, block.exerciseName)
+        }
         attachPreviousSetsObserver(block)
     }
 
@@ -1017,7 +1072,8 @@ class WorkoutActivity : AppCompatActivity() {
             cfg.targetReps,
             cfg.targetWeightKg,
             rows,
-            true
+            true,
+            cfg.exerciseId
         )
     }
 

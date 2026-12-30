@@ -349,7 +349,7 @@ fun AnalyticsScreen(
             if (state.exerciseFilterChips.size > 2) {
                 item(key = "exercise_filter_chips") {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -939,7 +939,7 @@ private fun MuscleAnalysisCard(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(items = state.unmappedExercises, key = { it }) { exName ->
@@ -1264,11 +1264,11 @@ private fun TrainingActionsRow(
                 .size(44.dp)
                 .semantics { contentDescription = storyCd }
         ) {
-            Text(
-                text = "9:16",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
+            Icon(
+                painter = painterResource(R.drawable.ic_share),
+                contentDescription = storyCd,
+                tint = accents.analytics,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -1852,8 +1852,8 @@ private fun BodyMeasurementsCard(
                 if (state.bodyMetricChips.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         items(items = state.bodyMetricChips, key = { it.key }) { chip ->

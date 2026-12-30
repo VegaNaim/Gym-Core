@@ -16,8 +16,12 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     fun observeSessionSets(sessionId: Long): LiveData<List<SetLogEntity>> =
         repository.observeSessionSets(sessionId)
 
-    fun observePreviousSessionSets(exerciseName: String, sessionId: Long): LiveData<List<SetLog>> =
-        repository.observePreviousSessionSets(exerciseName, sessionId)
+    fun observePreviousSessionSets(
+        exerciseName: String,
+        sessionId: Long,
+        exerciseId: Long = 0L
+    ): LiveData<List<SetLog>> =
+        repository.observePreviousSessionSets(exerciseName, sessionId, exerciseId)
 
     fun startWorkoutSession(routineId: Long?, sessionName: String?, onStarted: Consumer<Long>) {
         repository.startWorkoutSession(routineId, sessionName, onStarted)
@@ -63,9 +67,10 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         weightKg: Double,
         reps: Int,
         setType: String?,
+        exerciseId: Long = 0L,
         onLogged: Consumer<LoggedSetResult>
     ) {
-        repository.logSet(sessionId, exerciseName, setNumber, weightKg, reps, setType, onLogged)
+        repository.logSet(sessionId, exerciseName, setNumber, weightKg, reps, setType, onLogged, exerciseId)
     }
 
     fun updateSet(setId: Long, weightKg: Double, reps: Int, setNumber: Int) {
@@ -100,8 +105,13 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         repository.renameRoutineExercise(routineId, oldName, newName)
     }
 
-    fun renameSessionExercise(sessionId: Long, oldName: String, newName: String) {
-        repository.renameSessionExercise(sessionId, oldName, newName)
+    fun renameSessionExercise(
+        sessionId: Long,
+        oldName: String,
+        newName: String,
+        newExerciseId: Long = 0L
+    ) {
+        repository.renameSessionExercise(sessionId, oldName, newName, newExerciseId)
     }
 
     fun updateWorkoutSessionName(sessionId: Long, name: String?) {

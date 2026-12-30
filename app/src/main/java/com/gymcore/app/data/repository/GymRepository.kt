@@ -11,6 +11,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.gymcore.app.data.local.AppDatabase
 import com.gymcore.app.data.local.BodyMeasurementDao
 import com.gymcore.app.data.local.BodyMeasurementEntity
+import com.gymcore.app.data.local.ExerciseCatalogDao
+import com.gymcore.app.data.local.ExerciseCatalogEntity
 import com.gymcore.app.data.local.MealGroupDao
 import com.gymcore.app.data.local.MealGroupEntity
 import com.gymcore.app.data.local.MealLogDao
@@ -27,11 +29,14 @@ import com.gymcore.app.data.local.WorkoutSessionDao
 import com.gymcore.app.data.local.WorkoutSessionEntity
 import com.gymcore.app.models.AnalyticsData
 import com.gymcore.app.models.ExerciseProgress
+import com.gymcore.app.models.MuscleGroup
 import com.gymcore.app.models.NutritionGoals
 import com.gymcore.app.models.RoutineExerciseConfig
 import com.gymcore.app.models.SetLog
+import com.gymcore.app.util.ExerciseMuscleResolver
 import com.gymcore.app.util.PastSessionEditorEngine
 import com.gymcore.app.util.PrCalculator
+import com.gymcore.app.util.WorkoutVolumeCalculator
 import com.gymcore.app.utils.UnitConverter
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -112,6 +117,7 @@ open class GymRepository(application: Application) {
     private val mealLogDao: MealLogDao
     private val mealGroupDao: MealGroupDao
     private val bodyMeasurementDao: BodyMeasurementDao
+    private val exerciseCatalogDao: ExerciseCatalogDao
     private val database: AppDatabase
     private val syncManager: FirebaseSyncManager
     private val writeExecutor: ExecutorService = AppDatabase.databaseWriteExecutor
@@ -132,6 +138,7 @@ open class GymRepository(application: Application) {
         mealLogDao = database.mealLogDao()
         mealGroupDao = database.mealGroupDao()
         bodyMeasurementDao = database.bodyMeasurementDao()
+        exerciseCatalogDao = database.exerciseCatalogDao()
         syncManager = FirebaseSyncManager.getInstance(application, currentUser.uid)
         ensureDefaultMealGroups()
     }
@@ -144,8 +151,8 @@ open class GymRepository(application: Application) {
             val now = System.currentTimeMillis()
             insertDefaultMealGroup(MealType.DESAYUNO.name, "Desayuno", 0, now)
             insertDefaultMealGroup(MealType.COMIDA.name, "Comida", 1, now)
-            insertDefaultMealGroup(MealType.CENA.name, "Cena", 2, now)
-            insertDefaultMealGroup(MealType.SNACK.name, "Snack", 3, now)
+            insertDefaultMealGroup(MealType.SNACK.name, "Snack", 2, now)
+            insertDefaultMealGroup(MealType.CENA.name, "Cena", 3, now)
         }
     }
 
@@ -691,13 +698,99 @@ open class GymRepository(application: Application) {
         return value?.toDouble() ?: defaultValue
     }
 
+    fun observeExerciseCatalog(): LiveData<List<ExerciseCatalogEntity>> =
+        exerciseCatalogDao.observeAll()
+
+    fun upsertCatalogExercise(
+        name: String,
+        primary: MuscleGroup,
+        secondary: List<MuscleGroup>,
+        equipmentKey: String,
+        onSaved: Consumer<ExerciseCatalogEntity>? = null
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        val normalized = ExerciseMuscleResolver.normalizeName(cleanName)
+        writeExecutor.execute {
+            val now = System.currentTimeMillis()
+            val existing = exerciseCatalogDao.getByNormalizedNameSync(normalized)
+            val secondaryCsv = secondary
+                .filter { it != primary }
+                .distinct()
+                .joinToString(",") { it.key }
+            val entity = if (existing != null) {
+                existing.apply {
+                    this.name = cleanName
+                    this.primaryMuscle = primary.key
+                    this.secondaryMuscles = secondaryCsv
+                    if (equipmentKey.isNotBlank()) this.equipment = equipmentKey.trim()
+                    this.updatedAt = now
+                }
+            } else {
+                ExerciseCatalogEntity().apply {
+                    this.name = cleanName
+                    this.normalizedName = normalized
+                    this.primaryMuscle = primary.key
+                    this.secondaryMuscles = secondaryCsv
+                    this.equipment = equipmentKey.trim()
+                    this.isCustom = true
+                    this.updatedAt = now
+                }
+            }
+            val savedId = if (existing != null) {
+                exerciseCatalogDao.update(entity)
+                existing.id
+            } else {
+                val inserted = exerciseCatalogDao.insert(entity)
+                if (inserted > 0L) inserted else exerciseCatalogDao.getByNormalizedNameSync(normalized)?.id ?: 0L
+            }
+            entity.id = savedId
+            if (savedId > 0L) {
+                setLogDao.backfillExerciseIdByName(cleanName, savedId)
+            }
+            if (onSaved != null) {
+                mainHandler.post { onSaved.accept(entity) }
+            }
+        }
+    }
+
     fun observeSessionSets(sessionId: Long): LiveData<List<SetLogEntity>> =
         setLogDao.observeForSession(sessionId)
 
-    fun observePreviousSessionSets(exerciseName: String, currentSessionId: Long): LiveData<List<SetLog>> {
+    @JvmOverloads
+    fun observePreviousSessionSets(
+        exerciseName: String,
+        currentSessionId: Long,
+        exerciseId: Long = 0L
+    ): LiveData<List<SetLog>> {
         val result = MediatorLiveData<List<SetLog>>()
         writeExecutor.execute {
             val cleanName = exerciseName.trim()
+            val normName = ExerciseMuscleResolver.normalizeName(cleanName)
+            val resolvedExerciseId = if (exerciseId > 0L) {
+                exerciseId
+            } else {
+                exerciseCatalogDao.getByNormalizedNameSync(normName)?.id ?: 0L
+            }
+
+            if (resolvedExerciseId > 0L) {
+                var prevByIdSession = setLogDao.getPreviousFinishedSessionIdByExerciseId(
+                    resolvedExerciseId, currentSessionId
+                )
+                if (prevByIdSession == null) {
+                    prevByIdSession = setLogDao.getPreviousSessionIdByExerciseId(
+                        resolvedExerciseId, currentSessionId
+                    )
+                }
+                if (prevByIdSession != null) {
+                    val setsById = setLogDao.getForExerciseById(prevByIdSession, resolvedExerciseId)
+                    if (setsById.isNotEmpty()) {
+                        result.postValue(mapSetLogs(setsById))
+                        return@execute
+                    }
+                }
+            }
+
             var previousSessionId = setLogDao.getPreviousFinishedSessionId(cleanName, currentSessionId)
             if (previousSessionId == null) {
                 previousSessionId = setLogDao.getPreviousSessionId(cleanName, currentSessionId)
@@ -944,9 +1037,27 @@ open class GymRepository(application: Application) {
         }
     }
 
-    fun renameSessionExercise(sessionId: Long, oldName: String, newName: String) {
+    @JvmOverloads
+    fun renameSessionExercise(
+        sessionId: Long,
+        oldName: String,
+        newName: String,
+        newExerciseId: Long = 0L
+    ) {
         writeExecutor.execute {
-            setLogDao.renameExerciseForSession(sessionId, oldName, newName, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            val resolvedId = if (newExerciseId > 0L) {
+                newExerciseId
+            } else {
+                exerciseCatalogDao.getByNormalizedNameSync(
+                    ExerciseMuscleResolver.normalizeName(newName)
+                )?.id ?: 0L
+            }
+            if (resolvedId > 0L) {
+                setLogDao.renameExerciseForSessionWithId(sessionId, oldName, newName, resolvedId, now)
+            } else {
+                setLogDao.renameExerciseForSession(sessionId, oldName, newName, now)
+            }
             syncManager.syncAll(null)
         }
     }
@@ -1191,11 +1302,19 @@ open class GymRepository(application: Application) {
         reps: Int,
         onLogged: Consumer<Long>
     ) {
-        logSet(sessionId, exerciseName, setNumber, weightKg, reps, SetType.NORMAL.name) { result ->
-            onLogged.accept(result.id)
-        }
+        logSet(
+            sessionId,
+            exerciseName,
+            setNumber,
+            weightKg,
+            reps,
+            SetType.NORMAL.name,
+            Consumer { result -> onLogged.accept(result.id) },
+            0L
+        )
     }
 
+    @JvmOverloads
     fun logSet(
         sessionId: Long,
         exerciseName: String,
@@ -1203,7 +1322,8 @@ open class GymRepository(application: Application) {
         weightKg: Double,
         reps: Int,
         setType: String?,
-        onLogged: Consumer<LoggedSetResult>
+        onLogged: Consumer<LoggedSetResult>,
+        exerciseId: Long = 0L
     ) {
         val setLog = SetLogEntity()
         setLog.sessionId = sessionId
@@ -1223,7 +1343,21 @@ open class GymRepository(application: Application) {
                 return@execute
             }
             setLog.sessionUuid = session.uuid
-            val historicalSets = setLogDao.getCompletedSetsForPrComparison(exerciseName, sessionId)
+            val resolvedExerciseId = if (exerciseId > 0L) {
+                exerciseId
+            } else {
+                exerciseCatalogDao.getByNormalizedNameSync(
+                    ExerciseMuscleResolver.normalizeName(exerciseName)
+                )?.id ?: 0L
+            }
+            setLog.exerciseId = resolvedExerciseId
+            val historicalSets = if (resolvedExerciseId > 0L) {
+                val byId = setLogDao.getAllByExerciseIdSync(resolvedExerciseId)
+                    .filter { it.sessionId != sessionId && it.isCompleted && !it.isDeleted }
+                if (byId.isNotEmpty()) byId else setLogDao.getCompletedSetsForPrComparison(exerciseName, sessionId)
+            } else {
+                setLogDao.getCompletedSetsForPrComparison(exerciseName, sessionId)
+            }
             val personalRecords = PrCalculator.detectPersonalRecords(setLog, historicalSets)
             val id = setLogDao.insert(setLog)
             mainHandler.post { onLogged.accept(LoggedSetResult(id, personalRecords)) }
@@ -1393,8 +1527,8 @@ open class GymRepository(application: Application) {
             for (setLog in setLogs) {
                 val session = sessionsById[setLog.sessionId]
                 val startTs = session?.startTimestamp
-                if (setLog.isDeleted || !setLog.isCompleted || isWarmup(setLog) ||
-                    startTs == null || startTs < cutoffTime || setLog.weightKg <= 0 || setLog.reps <= 0
+                if (startTs == null || startTs < cutoffTime ||
+                    !WorkoutVolumeCalculator.isEffectiveVolumeSet(setLog, includeWarmups = false)
                 ) {
                     continue
                 }
@@ -1413,21 +1547,24 @@ open class GymRepository(application: Application) {
                 if (timestampOrder != 0) timestampOrder else left.sessionId.compareTo(right.sessionId)
             }
 
-            val exerciseNames = LinkedHashSet<String>()
+            // Group exercise history by exerciseId when linked (> 0), fallback to normalized name for legacy rows.
+            val exerciseKeys = LinkedHashMap<String, String>()
             for (setLog in setLogs) {
                 val session = sessionsById[setLog.sessionId]
                 val startTs = session?.startTimestamp
                 if (!setLog.isDeleted && startTs != null && startTs >= cutoffTime) {
-                    exerciseNames.add(setLog.exerciseName)
+                    val key = WorkoutVolumeCalculator.exerciseHistoryKey(setLog.exerciseId, setLog.exerciseName)
+                    exerciseKeys[key] = setLog.exerciseName
                 }
             }
-            // Preserve exact execution order (LinkedHashSet from ORDER BY id ASC), never alphabetical.
-            for (exerciseName in exerciseNames) {
+            // Preserve exact execution order, never alphabetical.
+            for ((exKey, displayExerciseName) in exerciseKeys) {
                 val matchingSessions = ArrayList<WorkoutSessionEntity>()
                 for (setLog in setLogs) {
                     val session = sessionsById[setLog.sessionId]
+                    val logKey = WorkoutVolumeCalculator.exerciseHistoryKey(setLog.exerciseId, setLog.exerciseName)
                     if (!setLog.isDeleted && session != null && session.startTimestamp != null &&
-                        setLog.exerciseName.equals(exerciseName, ignoreCase = true) &&
+                        logKey == exKey &&
                         session !in matchingSessions
                     ) {
                         matchingSessions.add(session)
@@ -1442,16 +1579,16 @@ open class GymRepository(application: Application) {
                 }
 
                 val progress = ExerciseProgress()
-                progress.exerciseName = exerciseName
+                progress.exerciseName = displayExerciseName
                 val latest = matchingSessions[0]
                 progress.latestDate = dateFormat.format(latest.startTimestamp)
-                progress.latestSets = getSessionSets(setLogs, latest.id, exerciseName)
+                progress.latestSets = getSessionSetsByKey(setLogs, latest.id, exKey)
                 addLatestStats(progress)
 
                 if (matchingSessions.size > 1) {
                     val previous = matchingSessions[1]
                     progress.previousDate = dateFormat.format(previous.startTimestamp)
-                    progress.previousSets = getSessionSets(setLogs, previous.id, exerciseName)
+                    progress.previousSets = getSessionSetsByKey(setLogs, previous.id, exKey)
                     addPreviousStats(progress)
                 } else {
                     progress.previousDate = ""
@@ -1459,7 +1596,7 @@ open class GymRepository(application: Application) {
 
                 for (session in matchingSessions) {
                     if ((session.startTimestamp ?: 0L) >= cutoffTime) {
-                        val point = getProgressPoint(setLogs, session, exerciseName, dateFormat)
+                        val point = getProgressPointByKey(setLogs, session, exKey, dateFormat)
                         if (point != null) {
                             progress.history.add(point)
                         }
@@ -1471,10 +1608,10 @@ open class GymRepository(application: Application) {
             return analyticsData
         }
 
-        private fun getProgressPoint(
+        private fun getProgressPointByKey(
             setLogs: List<SetLogEntity>,
             session: WorkoutSessionEntity,
-            exerciseName: String,
+            exerciseKey: String,
             dateFormat: SimpleDateFormat
         ): AnalyticsData.ProgressPoint? {
             val startTs = session.startTimestamp ?: return null
@@ -1483,10 +1620,10 @@ open class GymRepository(application: Application) {
             point.timestamp = startTs
             point.date = dateFormat.format(startTs)
             for (setLog in setLogs) {
-                if (setLog.isDeleted || !setLog.isCompleted || isWarmup(setLog) ||
+                val logKey = WorkoutVolumeCalculator.exerciseHistoryKey(setLog.exerciseId, setLog.exerciseName)
+                if (!WorkoutVolumeCalculator.isEffectiveVolumeSet(setLog, includeWarmups = false) ||
                     setLog.sessionId != session.id ||
-                    !setLog.exerciseName.equals(exerciseName, ignoreCase = true) ||
-                    setLog.weightKg <= 0 || setLog.reps <= 0
+                    logKey != exerciseKey
                 ) {
                     continue
                 }
@@ -1500,7 +1637,7 @@ open class GymRepository(application: Application) {
         }
 
         private fun isWarmup(setLog: SetLogEntity): Boolean =
-            "WARMUP".equals(setLog.setType, ignoreCase = true)
+            WorkoutVolumeCalculator.isWarmup(setLog.setType)
 
         private fun periodCutoffTime(period: String?, now: Long): Long =
             when ((period ?: "DAY").uppercase(Locale.US)) {
@@ -1512,14 +1649,14 @@ open class GymRepository(application: Application) {
                 else -> 0L
             }
 
-        private fun getSessionSets(
+        private fun getSessionSetsByKey(
             entities: List<SetLogEntity>,
             sessionId: Long,
-            exerciseName: String
+            exerciseKey: String
         ): List<SetLog> {
             val matching = entities.filter {
                 !it.isDeleted && it.sessionId == sessionId &&
-                    it.exerciseName.equals(exerciseName, ignoreCase = true)
+                    WorkoutVolumeCalculator.exerciseHistoryKey(it.exerciseId, it.exerciseName) == exerciseKey
             }.sortedWith { left, right ->
                 val setOrder = left.setNumber.compareTo(right.setNumber)
                 if (setOrder != 0) setOrder else left.id.compareTo(right.id)

@@ -316,6 +316,22 @@ class WorkoutTimerController(
         startRestTimer(restMillis, exerciseName)
     }
 
+    /**
+     * Syncs the displayed default rest duration to match the active exercise's configured rest
+     * when the timer is currently idle (neither running nor paused).
+     */
+    fun previewRestForExercise(restSeconds: Int, exerciseName: String?) {
+        val clamped = min(MAX_REST_MILLIS, max(MIN_REST_MILLIS, restSeconds * 1000L))
+        defaultRestMillis = clamped
+        if (!isRestRunning && !isRestPaused && restTimerService?.state?.paused != true) {
+            restRemainingMillis = clamped
+            if (!exerciseName.isNullOrBlank()) {
+                currentRestExerciseName = exerciseName
+            }
+            updateRestDisplay(restRemainingMillis)
+        }
+    }
+
     fun startRestTimer(durationMillis: Long, exerciseName: String?) {
         val clamped = min(MAX_REST_MILLIS, max(MIN_REST_MILLIS, durationMillis))
         defaultRestMillis = clamped

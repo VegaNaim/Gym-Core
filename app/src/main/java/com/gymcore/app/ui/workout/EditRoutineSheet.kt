@@ -131,6 +131,7 @@ interface EditRoutineActions {
     fun onPickDate()
     fun onPickTime()
     fun onExerciseNameChange(index: Int, name: String)
+    fun onExerciseNameCommitted(index: Int) {}
     fun onExerciseWeightChange(index: Int, value: String)
     fun onExerciseSetsChange(index: Int, value: String)
     fun onExerciseRepsChange(index: Int, value: String)
@@ -324,8 +325,8 @@ fun EditRoutineSheet(
                                 color = colorScheme.onSurfaceVariant
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                contentPadding = PaddingValues(start = 2.dp, end = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 items(items = state.categories, key = { it.key }) { cat ->
@@ -441,6 +442,7 @@ fun EditRoutineSheet(
                         isEdit = state.isEdit,
                         unitLabel = state.unitLabel,
                         onNameChange = { actions.onExerciseNameChange(index, it) },
+                        onNameCommitted = { actions.onExerciseNameCommitted(index) },
                         onWeightChange = { actions.onExerciseWeightChange(index, it) },
                         onSetsChange = { actions.onExerciseSetsChange(index, it) },
                         onRepsChange = { actions.onExerciseRepsChange(index, it) },
@@ -453,72 +455,30 @@ fun EditRoutineSheet(
                     )
                 }
 
-                // Add new exercise row
+                // Add exercise via Hevy-style catalog picker button
                 item(key = "add_exercise_input") {
-                    var newExField by rememberStableTextFieldValue(state.newExerciseDraft)
-                    Row(
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus(force = true)
+                            actions.onAddNewExercise()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, accents.workout),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = colorScheme.surfaceVariant,
+                            contentColor = accents.workout
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bringIntoViewOnFocus(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .height(48.dp)
                     ) {
-                        OutlinedTextField(
-                            value = newExField,
-                            onValueChange = { next ->
-                                newExField = next
-                                if (next.text != state.newExerciseDraft) {
-                                    actions.onNewExerciseDraftChange(next.text)
-                                }
-                            },
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.hint_new_exercise),
-                                    color = accents.textMuted,
-                                    fontSize = 13.5.sp
-                                )
-                            },
-                            isError = state.newExerciseError != null,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { actions.onAddNewExercise() }
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accents.workout,
-                                cursorColor = accents.workout,
-                                selectionColors = selectionColors,
-                                unfocusedBorderColor = colorScheme.outlineVariant,
-                                focusedContainerColor = colorScheme.surfaceVariant,
-                                unfocusedContainerColor = colorScheme.surfaceVariant,
-                                focusedTextColor = colorScheme.onSurface,
-                                unfocusedTextColor = colorScheme.onSurface
-                            ),
-                            modifier = Modifier.weight(1f)
+                        Text(
+                            text = stringResource(R.string.workout_add_exercise),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
-
-                        OutlinedButton(
-                            onClick = haptics.wrap(actions::onAddNewExercise),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, accents.workout),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = colorScheme.surfaceVariant,
-                                contentColor = accents.workout
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(48.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.btn_add_exercise_short),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
                     }
                 }
             }
@@ -587,6 +547,7 @@ private fun RoutineExerciseBlockCard(
     isEdit: Boolean,
     unitLabel: String,
     onNameChange: (String) -> Unit,
+    onNameCommitted: () -> Unit,
     onWeightChange: (String) -> Unit,
     onSetsChange: (String) -> Unit,
     onRepsChange: (String) -> Unit,
@@ -609,16 +570,6 @@ private fun RoutineExerciseBlockCard(
             onClick = onEditMuscles
         ),
         GymOverflowMenuItem(
-            label = stringResource(R.string.menu_move_up),
-            enabled = exercise.canMoveUp,
-            onClick = onMoveUp
-        ),
-        GymOverflowMenuItem(
-            label = stringResource(R.string.menu_move_down),
-            enabled = exercise.canMoveDown,
-            onClick = onMoveDown
-        ),
-        GymOverflowMenuItem(
             label = stringResource(R.string.menu_remove_exercise),
             isDestructive = true,
             onClick = onRemove
@@ -634,11 +585,11 @@ private fun RoutineExerciseBlockCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 1: Editable exercise name + clean ⋮ overflow menu
+            // Row 1: Editable exercise name + direct ↑/↓ reorder buttons + clean ⋮ overflow menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -662,6 +613,13 @@ private fun RoutineExerciseBlockCard(
                                     onNameChange(next.text)
                                 }
                             },
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { onNameCommitted() }
+                            ),
                             textStyle = GymCoreTextStyles.CardTitle.copy(
                                 fontSize = 14.sp,
                                 color = colorScheme.onSurface
@@ -679,6 +637,49 @@ private fun RoutineExerciseBlockCard(
                                 }
                                 inner()
                             }
+                        )
+                    }
+                }
+
+                // Direct ↑ / ↓ reorder buttons
+                val moveUpCd = stringResource(R.string.menu_move_up)
+                val moveDownCd = stringResource(R.string.menu_move_down)
+                Surface(
+                    onClick = { if (exercise.canMoveUp) onMoveUp() },
+                    enabled = exercise.canMoveUp,
+                    shape = RoundedCornerShape(10.dp),
+                    color = colorScheme.surface,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .semantics { contentDescription = moveUpCd }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "↑",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (exercise.canMoveUp) colorScheme.onSurface else accents.textMuted.copy(alpha = 0.4f)
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = { if (exercise.canMoveDown) onMoveDown() },
+                    enabled = exercise.canMoveDown,
+                    shape = RoundedCornerShape(10.dp),
+                    color = colorScheme.surface,
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .semantics { contentDescription = moveDownCd }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "↓",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (exercise.canMoveDown) colorScheme.onSurface else accents.textMuted.copy(alpha = 0.4f)
                         )
                     }
                 }

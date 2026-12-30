@@ -17,13 +17,15 @@ class RoutineExerciseConfig @JvmOverloads constructor(
     targetSets: Int = DEFAULT_TARGET_SETS,
     targetReps: String? = DEFAULT_TARGET_REPS,
     restSeconds: Int = DEFAULT_REST_SECONDS,
-    targetWeightKg: Double = 0.0
+    targetWeightKg: Double = 0.0,
+    exerciseId: Long = 0L
 ) {
     @JvmField val name: String = name.trim()
     @JvmField val targetSets: Int = clampSets(targetSets)
     @JvmField val targetReps: String = sanitizeReps(targetReps)
     @JvmField val restSeconds: Int = clampRestSeconds(restSeconds)
     @JvmField val targetWeightKg: Double = sanitizeWeightKg(targetWeightKg)
+    @JvmField val exerciseId: Long = max(0L, exerciseId)
 
     fun getSuggestedNumericReps(fallback: Int): Int {
         val digits = StringBuilder()
@@ -97,6 +99,9 @@ class RoutineExerciseConfig @JvmOverloads constructor(
                     if (config.targetWeightKg > 0.0) {
                         obj.put("weightKg", config.targetWeightKg)
                     }
+                    if (config.exerciseId > 0L) {
+                        obj.put("exerciseId", config.exerciseId)
+                    }
                     array.put(obj)
                 } catch (_: JSONException) {
                 }
@@ -139,7 +144,7 @@ class RoutineExerciseConfig @JvmOverloads constructor(
                 if (existing != null) {
                     RoutineExerciseConfig(
                         csvName, existing.targetSets, existing.targetReps,
-                        existing.restSeconds, existing.targetWeightKg
+                        existing.restSeconds, existing.targetWeightKg, existing.exerciseId
                     )
                 } else {
                     RoutineExerciseConfig(csvName)
@@ -161,7 +166,8 @@ class RoutineExerciseConfig @JvmOverloads constructor(
                     val reps = obj.optString("reps", DEFAULT_TARGET_REPS)
                     val rest = obj.optInt("rest", DEFAULT_REST_SECONDS)
                     val weightKg = obj.optDouble("weightKg", 0.0)
-                    list.add(RoutineExerciseConfig(name, sets, reps, rest, weightKg))
+                    val exerciseId = obj.optLong("exerciseId", 0L)
+                    list.add(RoutineExerciseConfig(name, sets, reps, rest, weightKg, exerciseId))
                 }
             } catch (_: JSONException) {
             }

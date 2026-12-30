@@ -34,6 +34,7 @@ class EditRoutineBottomSheet : DialogFragment() {
 
     private class ExerciseItemModel(
         val rowKey: String,
+        var exerciseId: Long,
         var name: String,
         var exactWeightKg: Double,
         var weightEdited: Boolean,
@@ -116,6 +117,7 @@ class EditRoutineBottomSheet : DialogFragment() {
         val weightStr = formatWeightDisplay(UnitConverter.fromStorageKg(weightKg, activeUnit))
         return ExerciseItemModel(
             rowKey = "ex_${keyCounter.getAndIncrement()}",
+            exerciseId = cfg.exerciseId,
             name = cfg.name ?: "",
             exactWeightKg = weightKg,
             weightEdited = false,
@@ -177,7 +179,22 @@ class EditRoutineBottomSheet : DialogFragment() {
         override fun onExerciseNameChange(index: Int, name: String) {
             if (index !in exercises.indices) return
             exercises[index].name = name
+            exercises[index].exerciseId = 0L
             publishUiState()
+        }
+
+        override fun onExerciseNameCommitted(index: Int) {
+            if (!isAdded || index !in exercises.indices) return
+            val ex = exercises[index]
+            val clean = ex.name.trim()
+            if (clean.isEmpty() || ex.exerciseId > 0L) return
+            ExerciseCatalogLinkHelper.handleExerciseRename(requireContext(), clean) { id, finalName ->
+                if (index in exercises.indices) {
+                    exercises[index].exerciseId = id
+                    exercises[index].name = finalName
+                    publishUiState()
+                }
+            }
         }
 
         override fun onExerciseWeightChange(index: Int, value: String) {
@@ -267,30 +284,19 @@ class EditRoutineBottomSheet : DialogFragment() {
 
         override fun onAddNewExercise() {
             if (!isAdded) return
-            val context = requireContext()
-            val candidate = newExerciseDraft.trim()
-            if (candidate.isEmpty()) {
-                newExerciseError = getString(R.string.error_enter_exercise)
-                publishUiState()
-                return
-            }
-            exercises.add(fromConfig(RoutineExerciseConfig(candidate)))
-            newExerciseDraft = ""
-            newExerciseError = null
-            publishUiState()
-            if (ExerciseMuscleResolver.resolve(context, candidate) == null) {
-                CustomExerciseMusclePickerDialog.showFull(
-                    context, candidate
-                ) { primary, _, _, _ ->
-                    UiHelper.showToast(
-                        context,
-                        getString(
-                            R.string.custom_muscle_picker_saved_toast,
-                            candidate,
-                            getString(primary.labelRes)
+            ExercisePickerBottomSheet.show(childFragmentManager) { exerciseId, exerciseName ->
+                if (!isAdded) return@show
+                exercises.add(
+                    fromConfig(
+                        RoutineExerciseConfig(
+                            name = exerciseName,
+                            exerciseId = exerciseId
                         )
                     )
-                }
+                )
+                newExerciseDraft = ""
+                newExerciseError = null
+                publishUiState()
             }
         }
 
@@ -333,14 +339,12 @@ class EditRoutineBottomSheet : DialogFragment() {
                 } else {
                     ex.exactWeightKg
                 }
-                updatedConfigs.add(RoutineExerciseConfig(cleanEx, sets, reps, restSec, weightKg))
+                updatedConfigs.add(
+                    RoutineExerciseConfig(cleanEx, sets, reps, restSec, weightKg, ex.exerciseId)
+                )
             } else {
-                updatedConfigs.add(RoutineExerciseConfig(cleanEx))
+                updatedConfigs.add(RoutineExerciseConfig(cleanEx, exerciseId = ex.exerciseId))
             }
-        }
-        val pending = newExerciseDraft.trim()
-        if (pending.isNotEmpty()) {
-            updatedConfigs.add(RoutineExerciseConfig(pending))
         }
 
         UiHelper.vibrateSuccess(context)

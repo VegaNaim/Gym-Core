@@ -263,7 +263,7 @@ fun ProScreen(
                             },
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = accents.pro,
+                            color = accents.workout,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -423,7 +423,7 @@ fun ProScreen(
         ProSectionCard(
             title = stringResource(R.string.pro_backups_section_title),
             iconRes = R.drawable.ic_cloud_sync,
-            iconTint = accents.pro
+            iconTint = accents.workout
         ) {
             Text(
                 text = stringResource(R.string.pro_backups_section_desc),
@@ -513,7 +513,7 @@ fun ProScreen(
                     title = stringResource(R.string.support_contact_label),
                     subtitle = stringResource(R.string.support_email_address),
                     trailingText = "›",
-                    trailingColor = accents.pro,
+                    trailingColor = colors.onSurface,
                     showDivider = false,
                     onClick = actions::onContactSupport
                 )

@@ -223,6 +223,60 @@ object Migrations {
     }
 
     @JvmField
+    val MIGRATION_14_15: Migration = object : Migration(14, 15) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            // Additive-only: canonical exercise_catalog table + exercise_id on set_logs (zero DROP TABLE)
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS exercise_catalog (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "name TEXT NOT NULL, " +
+                    "normalized_name TEXT NOT NULL, " +
+                    "primary_muscle TEXT NOT NULL, " +
+                    "secondary_muscles TEXT NOT NULL DEFAULT '', " +
+                    "equipment TEXT NOT NULL DEFAULT '', " +
+                    "is_custom INTEGER NOT NULL DEFAULT 0, " +
+                    "updated_at INTEGER NOT NULL DEFAULT 0)"
+            )
+            database.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS index_exercise_catalog_normalized_name " +
+                    "ON exercise_catalog (normalized_name)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_exercise_catalog_primary_muscle " +
+                    "ON exercise_catalog (primary_muscle)"
+            )
+
+            database.execSQL("ALTER TABLE set_logs ADD COLUMN exercise_id INTEGER NOT NULL DEFAULT 0")
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_set_logs_exercise_id " +
+                    "ON set_logs (exercise_id)"
+            )
+
+            // Normalize legacy misspellings in set_logs and routines without data loss
+            database.execSQL(
+                "UPDATE set_logs SET exercise_name = 'Sentadilla en máquina Smith' " +
+                    "WHERE LOWER(TRIM(exercise_name)) = 'sentadilla libre en máquina smith' " +
+                    "OR LOWER(TRIM(exercise_name)) = 'sentadilla libre en maquina smith'"
+            )
+            database.execSQL(
+                "UPDATE set_logs SET exercise_name = 'Elevación de talones de pie en máquina' " +
+                    "WHERE LOWER(TRIM(exercise_name)) = 'elevacion de talones de pie en máquina' " +
+                    "OR LOWER(TRIM(exercise_name)) = 'elevacion de talones de pie en maquina'"
+            )
+            database.execSQL(
+                "UPDATE routines SET exercise_names = REPLACE(exercise_names, 'Sentadilla libre en máquina smith', 'Sentadilla en máquina Smith'), " +
+                    "exercise_configs_json = REPLACE(exercise_configs_json, 'Sentadilla libre en máquina smith', 'Sentadilla en máquina Smith') " +
+                    "WHERE exercise_names LIKE '%Sentadilla libre en máquina smith%' OR exercise_configs_json LIKE '%Sentadilla libre en máquina smith%'"
+            )
+            database.execSQL(
+                "UPDATE routines SET exercise_names = REPLACE(exercise_names, 'Elevacion de talones de pie en máquina', 'Elevación de talones de pie en máquina'), " +
+                    "exercise_configs_json = REPLACE(exercise_configs_json, 'Elevacion de talones de pie en máquina', 'Elevación de talones de pie en máquina') " +
+                    "WHERE exercise_names LIKE '%Elevacion de talones de pie en máquina%' OR exercise_configs_json LIKE '%Elevacion de talones de pie en máquina%'"
+            )
+        }
+    }
+
+    @JvmField
     val ALL_MIGRATIONS: Array<Migration> = arrayOf(
         MIGRATION_3_4,
         MIGRATION_4_5,
@@ -234,7 +288,8 @@ object Migrations {
         MIGRATION_10_11,
         MIGRATION_11_12,
         MIGRATION_12_13,
-        MIGRATION_13_14
+        MIGRATION_13_14,
+        MIGRATION_14_15
     )
 
     @JvmStatic

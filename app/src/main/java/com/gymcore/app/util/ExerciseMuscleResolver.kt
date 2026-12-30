@@ -24,6 +24,9 @@ object ExerciseMuscleResolver {
     }
 
     @JvmStatic
+    fun normalizeName(raw: String?): String = ExerciseCatalogMatcher.normalize(raw)
+
+    @JvmStatic
     fun resolve(context: Context, exerciseName: String?): ResolvedMuscles? = resolve(
         exerciseName,
         ExerciseCatalogMatcher.getCatalog(context),

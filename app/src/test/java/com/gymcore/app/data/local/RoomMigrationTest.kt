@@ -115,6 +115,23 @@ class RoomMigrationTest {
             // 4f. Execute v13 -> v14 (local deterministic nutrition_foods catalog table)
             Migrations.MIGRATION_13_14.migrate(db)
 
+            // Seed legacy misspelled exercise names before v14 -> v15 normalization
+            exec(
+                conn,
+                "INSERT INTO set_logs (id, session_id, session_uuid, exercise_name, set_number, " +
+                    "weight_kg, reps, set_type, notes, is_completed, uuid, updatedAt, isSynced, isDeleted) " +
+                    "VALUES (31, 20, 'sess-legacy', 'Sentadilla libre en máquina smith', 1, 100.0, 8, 'NORMAL', '', 1, 'set-smith', 1735500001000, 0, 0)"
+            )
+            exec(
+                conn,
+                "INSERT INTO set_logs (id, session_id, session_uuid, exercise_name, set_number, " +
+                    "weight_kg, reps, set_type, notes, is_completed, uuid, updatedAt, isSynced, isDeleted) " +
+                    "VALUES (32, 20, 'sess-legacy', 'Elevacion de talones de pie en máquina', 1, 80.0, 12, 'NORMAL', '', 1, 'set-calf', 1735500001000, 0, 0)"
+            )
+
+            // 4g. Execute v14 -> v15 (exercise_catalog table, set_logs.exercise_id & legacy spelling fix)
+            Migrations.MIGRATION_14_15.migrate(db)
+
             // 5. Verify ZERO DROP TABLE statements anywhere in the migration chain
             assertFalse("Expected migration SQL statements to be recorded", executedSqlLog.isEmpty())
             for (sql in executedSqlLog) {
@@ -125,15 +142,29 @@ class RoomMigrationTest {
                 )
             }
 
-            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 13 -> 14)
-            assertEquals(11, Migrations.ALL_MIGRATIONS.size)
+            // 6. Verify ALL_MIGRATIONS chain continuity (3 -> 4 -> ... -> 14 -> 15)
+            assertEquals(12, Migrations.ALL_MIGRATIONS.size)
             var expectedVersion = 3
             for (m in Migrations.ALL_MIGRATIONS) {
                 assertEquals(expectedVersion, m.startVersion)
                 assertEquals(expectedVersion + 1, m.endVersion)
                 expectedVersion++
             }
-            assertEquals(14, expectedVersion)
+            assertEquals(15, expectedVersion)
+
+            // 6b. Verify legacy exercise spelling normalization in set_logs
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT exercise_name, exercise_id FROM set_logs WHERE id = 31").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("Sentadilla en máquina Smith", rs.getString("exercise_name"))
+                    assertEquals(0L, rs.getLong("exercise_id"))
+                }
+                st.executeQuery("SELECT exercise_name, exercise_id FROM set_logs WHERE id = 32").use { rs ->
+                    assertTrue(rs.next())
+                    assertEquals("Elevación de talones de pie en máquina", rs.getString("exercise_name"))
+                    assertEquals(0L, rs.getLong("exercise_id"))
+                }
+            }
 
             // 7. Verify 100% data preservation of v3 routines -> v13
             val routineUuid: String?
@@ -241,7 +272,15 @@ class RoomMigrationTest {
                 listOf(
                     "id", "session_id", "session_uuid", "exercise_name", "set_number",
                     "weight_kg", "reps", "set_type", "notes", "is_completed",
-                    "uuid", "updatedAt", "isSynced", "isDeleted"
+                    "uuid", "updatedAt", "isSynced", "isDeleted", "exercise_id"
+                )
+            )
+            assertColumnsPresent(
+                conn,
+                "exercise_catalog",
+                listOf(
+                    "id", "name", "normalized_name", "primary_muscle", "secondary_muscles",
+                    "equipment", "is_custom", "updated_at"
                 )
             )
             assertColumnsPresent(

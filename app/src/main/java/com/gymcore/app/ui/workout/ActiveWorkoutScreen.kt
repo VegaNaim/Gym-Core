@@ -179,6 +179,7 @@ interface ActiveWorkoutActions {
     fun onPickExerciseRest(blockId: String)
     fun onPickSetType(blockId: String, setIndex: Int)
     fun onWeightChange(blockId: String, setIndex: Int, value: String)
+    fun onCopyPreviousSet(blockId: String, setIndex: Int) {}
     fun onRepsChange(blockId: String, setIndex: Int, value: String)
     fun onToggleSetCompleted(blockId: String, setIndex: Int)
     fun onSetNoteChange(blockId: String, setIndex: Int, value: String)
@@ -330,6 +331,7 @@ fun ActiveWorkoutScreen(
                         onRemoveExercise = { actions.onRemoveExercise(block.blockId) },
                         onPickRest = { actions.onPickExerciseRest(block.blockId) },
                         onPickSetType = { idx -> actions.onPickSetType(block.blockId, idx) },
+                        onCopyPrevious = { idx -> actions.onCopyPreviousSet(block.blockId, idx) },
                         onWeightChange = { idx, v -> actions.onWeightChange(block.blockId, idx, v) },
                         onRepsChange = { idx, v -> actions.onRepsChange(block.blockId, idx, v) },
                         onToggleCompleted = { idx -> actions.onToggleSetCompleted(block.blockId, idx) },
@@ -1117,6 +1119,7 @@ private fun ActiveExerciseCard(
     onRemoveExercise: () -> Unit,
     onPickRest: () -> Unit,
     onPickSetType: (Int) -> Unit,
+    onCopyPrevious: (Int) -> Unit,
     onWeightChange: (Int, String) -> Unit,
     onRepsChange: (Int, String) -> Unit,
     onToggleCompleted: (Int) -> Unit,
@@ -1224,10 +1227,10 @@ private fun ActiveExerciseCard(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SetTableHeaderCell(stringResource(R.string.col_set), Modifier.weight(0.86f))
-                SetTableHeaderCell(stringResource(R.string.col_previous_short), Modifier.weight(1.10f))
-                SetTableHeaderCell(unitLabel, Modifier.weight(0.92f))
-                SetTableHeaderCell(stringResource(R.string.col_reps), Modifier.weight(0.84f))
+                SetTableHeaderCell(stringResource(R.string.col_set), Modifier.weight(0.96f))
+                SetTableHeaderCell(stringResource(R.string.col_previous_short), Modifier.weight(1.04f))
+                SetTableHeaderCell(unitLabel, Modifier.weight(0.90f))
+                SetTableHeaderCell(stringResource(R.string.col_reps), Modifier.weight(0.82f))
                 SetTableHeaderCell("✓", Modifier.weight(0.63f))
             }
 
@@ -1238,6 +1241,7 @@ private fun ActiveExerciseCard(
                     ActiveSetRowItem(
                         row = row,
                         onPickType = { onPickSetType(idx) },
+                        onCopyPrevious = { onCopyPrevious(idx) },
                         onWeightChange = { onWeightChange(idx, it) },
                         onRepsChange = { onRepsChange(idx, it) },
                         onToggleCompleted = { onToggleCompleted(idx) },
@@ -1296,6 +1300,7 @@ private fun SetTableHeaderCell(
 private fun ActiveSetRowItem(
     row: ActiveSetRowUi,
     onPickType: () -> Unit,
+    onCopyPrevious: () -> Unit,
     onWeightChange: (String) -> Unit,
     onRepsChange: (String) -> Unit,
     onToggleCompleted: () -> Unit,
@@ -1323,11 +1328,16 @@ private fun ActiveSetRowItem(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Col 1: Serie + etiqueta completa ("Efectiva" sin abreviar a Ef.)
+                // Col 1: Serie + etiqueta compacta sin truncarse ("Calent." en vez de "Calentamient")
+                val compactTypeLabel = if (row.isWarmup && row.typeLabel.length > 9) {
+                    stringResource(R.string.set_type_warmup_compact)
+                } else {
+                    row.typeLabel
+                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .weight(0.86f)
+                        .weight(0.96f)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onPickType)
                         .padding(vertical = 2.dp)
@@ -1359,16 +1369,19 @@ private fun ActiveSetRowItem(
                         }
                     }
                     Text(
-                        text = row.typeLabel,
+                        text = compactTypeLabel,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = resolveSetTypeColor(row.typeLabel, row.isWarmup, accents),
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
                         textAlign = TextAlign.Center
                     )
                 }
 
-                // Col 2: Anterior (Previous)
+                // Col 2: Anterior (tap to copy previous weight & reps in 1 tap)
+                val hasPrevious = row.previousText.isNotBlank() && row.previousText != "—"
                 Text(
                     text = row.previousText,
                     style = GymCoreTextStyles.TabularMetric.copy(
@@ -1380,8 +1393,10 @@ private fun ActiveSetRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(1.10f)
-                        .padding(horizontal = 2.dp)
+                        .weight(1.04f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = hasPrevious, onClick = onCopyPrevious)
+                        .padding(horizontal = 2.dp, vertical = 6.dp)
                 )
 
                 // Col 3: Peso (kg/lb)
@@ -1390,7 +1405,7 @@ private fun ActiveSetRowItem(
                     onValueChange = onWeightChange,
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier
-                        .weight(0.92f)
+                        .weight(0.90f)
                         .padding(horizontal = 2.dp)
                 )
 
@@ -1400,7 +1415,7 @@ private fun ActiveSetRowItem(
                     onValueChange = onRepsChange,
                     keyboardType = KeyboardType.Number,
                     modifier = Modifier
-                        .weight(0.84f)
+                        .weight(0.82f)
                         .padding(horizontal = 2.dp)
                 )
 

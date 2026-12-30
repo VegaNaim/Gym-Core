@@ -24,6 +24,24 @@ interface SetLogDao {
     @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId AND LOWER(exercise_name) = LOWER(:exerciseName) ORDER BY set_number ASC, id ASC")
     fun getForExercise(sessionId: Long, exerciseName: String): List<SetLogEntity>
 
+    @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND session_id = :sessionId AND exercise_id = :exerciseId ORDER BY set_number ASC, id ASC")
+    fun getForExerciseById(sessionId: Long, exerciseId: Long): List<SetLogEntity>
+
+    @Query("SELECT DISTINCT s.id FROM sessions s JOIN set_logs sl ON s.id = sl.session_id WHERE sl.isDeleted = 0 AND sl.exercise_id = :exerciseId AND s.id != :currentSessionId AND s.is_finished = 1 ORDER BY s.start_timestamp DESC, s.id DESC LIMIT 1")
+    fun getPreviousFinishedSessionIdByExerciseId(exerciseId: Long, currentSessionId: Long): Long?
+
+    @Query("SELECT DISTINCT s.id FROM sessions s JOIN set_logs sl ON s.id = sl.session_id WHERE sl.isDeleted = 0 AND sl.exercise_id = :exerciseId AND s.id != :currentSessionId ORDER BY s.start_timestamp DESC, s.id DESC LIMIT 1")
+    fun getPreviousSessionIdByExerciseId(exerciseId: Long, currentSessionId: Long): Long?
+
+    @Query("SELECT DISTINCT exercise_name FROM set_logs WHERE isDeleted = 0 AND exercise_id = 0")
+    fun getUnlinkedExerciseNamesSync(): List<String>
+
+    @Query("UPDATE set_logs SET exercise_id = :exerciseId WHERE exercise_id = 0 AND exercise_name = :exerciseName")
+    fun backfillExerciseIdByName(exerciseName: String, exerciseId: Long)
+
+    @Query("SELECT * FROM set_logs WHERE isDeleted = 0 AND exercise_id = :exerciseId ORDER BY id ASC")
+    fun getAllByExerciseIdSync(exerciseId: Long): List<SetLogEntity>
+
     @Query(
         "SELECT sl.* FROM set_logs sl JOIN sessions s ON s.id = sl.session_id " +
             "WHERE sl.isDeleted = 0 AND sl.is_completed = 1 " +
@@ -98,6 +116,18 @@ interface SetLogDao {
             "AND session_id IN (SELECT id FROM sessions WHERE routine_id = :routineId)"
     )
     fun renameExerciseForRoutine(routineId: Long, oldName: String, newName: String, updatedAt: Long)
+
+    @Query(
+        "UPDATE set_logs SET exercise_name = :newName, exercise_id = :exerciseId, updatedAt = :updatedAt, isSynced = 0 " +
+            "WHERE isDeleted = 0 AND session_id = :sessionId AND LOWER(exercise_name) = LOWER(:oldName)"
+    )
+    fun renameExerciseForSessionWithId(
+        sessionId: Long,
+        oldName: String,
+        newName: String,
+        exerciseId: Long,
+        updatedAt: Long
+    )
 
     @Query(
         "UPDATE set_logs SET exercise_name = :newName, updatedAt = :updatedAt, isSynced = 0 " +

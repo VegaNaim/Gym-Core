@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,10 +63,13 @@ data class MuscleDetailUiState(
     val secondarySetsText: String = "0",
     val hasData: Boolean = false,
     val hasEvolutionChart: Boolean = false,
+    val selectedExerciseName: String? = null,
     val exercises: List<MuscleExerciseItemUi> = emptyList()
 )
 
 interface MuscleDetailActions {
+    fun onSelectExercise(exerciseName: String) {}
+    fun onClearExerciseSelection() {}
     fun onClose()
 }
 
@@ -188,11 +192,31 @@ fun MuscleDetailSheet(
                     )
                 } else {
                     // Evolution chart section
-                    Text(
-                        text = stringResource(R.string.muscle_detail_evolution_title),
-                        style = GymCoreTextStyles.SectionTitle,
-                        color = colors.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = state.selectedExerciseName?.let {
+                                stringResource(R.string.muscle_detail_exercise_1rm_title, it)
+                            } ?: stringResource(R.string.muscle_detail_evolution_title),
+                            style = GymCoreTextStyles.SectionTitle,
+                            color = colors.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (state.selectedExerciseName != null) {
+                            Text(
+                                text = stringResource(R.string.muscle_detail_back_to_muscle),
+                                style = GymCoreTextStyles.CaptionMuted.copy(fontWeight = FontWeight.Bold),
+                                color = accents.analytics,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = actions::onClearExerciseSelection)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     if (state.hasEvolutionChart) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -212,17 +236,33 @@ fun MuscleDetailSheet(
                         )
                     }
 
-                    // Exercises list (full names, no truncation)
+                    // Exercises list (full names, tap any exercise to inspect its dedicated 1RM chart)
                     if (state.exercises.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.muscle_detail_exercises_header),
-                            style = GymCoreTextStyles.SectionTitle,
-                            color = colors.onSurface
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.muscle_detail_exercises_header),
+                                style = GymCoreTextStyles.SectionTitle,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.muscle_detail_tap_exercise_hint),
+                                style = GymCoreTextStyles.CaptionMuted,
+                                color = accents.textMuted
+                            )
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             state.exercises.forEachIndexed { index, item ->
+                                val isSelected = state.selectedExerciseName == item.name
                                 Column(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSelected) accents.analytics.copy(alpha = 0.12f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { actions.onSelectExercise(item.name) }
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(

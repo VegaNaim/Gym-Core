@@ -584,6 +584,36 @@
                 android:padding="16dp"
                 android:visibility="gone">
 
+                <!-- Encabezado sutil de columnas Izquierdo / Derecho -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/body_measurements_side_left"
+                        android:textColor="@color/accent_analytics"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="@string/body_measurements_side_right"
+                        android:textColor="@color/accent_analytics"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <!-- Brazos -->
                 <TextView
                     android:id="@+id/lblEditorArms"
