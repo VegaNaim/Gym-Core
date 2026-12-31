@@ -541,17 +541,29 @@ private fun WeeklySummaryCard(
                 .fillMaxWidth()
                 .padding(18.dp)
         ) {
+            // Full title on its own top line (never truncated as "Resumen de últimos 7 ...")
+            Text(
+                text = state.weeklyTitleText.ifBlank { stringResource(R.string.weekly_summary_title) },
+                style = GymCoreTextStyles.CardTitle.copy(fontSize = 16.sp, lineHeight = 21.sp),
+                color = accents.analytics,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Second row: sessions count on the left + compact kg/lb & Ver detalle buttons on the right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = state.weeklyTitleText.ifBlank { stringResource(R.string.weekly_summary_title) },
-                    style = GymCoreTextStyles.CardTitle.copy(fontSize = 15.5.sp),
-                    color = accents.analytics,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    text = state.weeklySessionsText,
+                    style = GymCoreTextStyles.BodyCompact.copy(
+                        lineHeight = 18.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 AnalyticsWeightUnitPill(
@@ -576,18 +588,6 @@ private fun WeeklySummaryCard(
                         maxLines = 1
                     )
                 }
-            }
-
-            if (state.weeklySessionsText.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = state.weeklySessionsText,
-                    style = GymCoreTextStyles.BodyCompact.copy(
-                        lineHeight = 18.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colorScheme.onSurface
-                )
             }
 
             if (state.weeklyMetrics.isNotEmpty()) {
@@ -1781,7 +1781,8 @@ private fun BodyMeasurementsCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = stringResource(R.string.body_measurements_title),
@@ -1789,6 +1790,28 @@ private fun BodyMeasurementsCard(
                     color = colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
+                val toggleWeightCd = stringResource(R.string.cd_toggle_weight_unit)
+                OutlinedButton(
+                    onClick = actions::onToggleWeightUnit,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accents.analytics),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = colorScheme.surfaceVariant,
+                        contentColor = accents.analytics
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(36.dp)
+                        .widthIn(min = 48.dp)
+                        .semantics { contentDescription = toggleWeightCd }
+                ) {
+                    Text(
+                        text = state.weightUnitLabel,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
                 OutlinedButton(
                     onClick = actions::onToggleLengthUnit,
                     shape = RoundedCornerShape(10.dp),
@@ -1805,7 +1828,8 @@ private fun BodyMeasurementsCard(
                     Text(
                         text = state.lengthUnitLabel,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                 }
             }

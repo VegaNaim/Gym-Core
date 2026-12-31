@@ -45,9 +45,14 @@ import java.util.concurrent.Executors
 
 class ShareActionBottomSheet : BottomSheetDialogFragment() {
 
+    enum class ModuleAccent {
+        WORKOUT, NUTRITION, ANALYTICS, PRO
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private lateinit var payload: ShareLinkCodec.SharePayload
+    private var moduleAccent: ModuleAccent = ModuleAccent.WORKOUT
     private var routineId = -1L
     private var anchorDateEpoch = 0L
     private var selectedNutritionPeriod = ReportExportManager.NutritionExportPeriod.DAY
@@ -128,6 +133,16 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
 
         tvSubtitle.text = args.getString(ARG_SUBTITLE, "")
 
+        val explicitAccent = args.getString(ARG_MODULE_ACCENT)?.let { raw ->
+            try { ModuleAccent.valueOf(raw) } catch (_: IllegalArgumentException) { null }
+        }
+        moduleAccent = explicitAccent ?: when (payload.type) {
+            ShareLinkCodec.PayloadType.ANALYTICS, ShareLinkCodec.PayloadType.PR -> ModuleAccent.ANALYTICS
+            ShareLinkCodec.PayloadType.NUTRITION -> ModuleAccent.NUTRITION
+            else -> ModuleAccent.WORKOUT
+        }
+        applyModuleAccentToPrimaryButton()
+
         selectedWeightUnit = UnitConverter.getPreferredUnit(context)
         val weightUnitRow = view.findViewById<View>(R.id.layoutWeightUnitSelector)
         btnReportUnitKg = view.findViewById(R.id.btnReportUnitKg)
@@ -178,14 +193,36 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnPrintPdf.setOnClickListener { runNutritionPrint() }
     }
 
+    private fun resolveAccentColorRes(): Int = when (moduleAccent) {
+        ModuleAccent.ANALYTICS -> R.color.accent_analytics
+        ModuleAccent.NUTRITION -> R.color.accent_nutrition
+        ModuleAccent.PRO -> R.color.accent_pro
+        ModuleAccent.WORKOUT -> R.color.accent_workout
+    }
+
+    private fun applyModuleAccentToPrimaryButton() {
+        val ctx = requireContext()
+        val accentRes = resolveAccentColorRes()
+        val accentState = ContextCompat.getColorStateList(ctx, accentRes)
+        val onAccent = if (moduleAccent == ModuleAccent.PRO) {
+            0xFF09090B.toInt()
+        } else {
+            ContextCompat.getColor(ctx, R.color.bg_dark)
+        }
+        btnShareLink.backgroundTintList = accentState
+        btnShareLink.setTextColor(onAccent)
+        btnShareLink.iconTint = android.content.res.ColorStateList.valueOf(onAccent)
+    }
+
     private fun styleWeightUnitButtons() {
         val ctx = requireContext()
-        val accentRes = when (payload.type) {
-            ShareLinkCodec.PayloadType.ANALYTICS, ShareLinkCodec.PayloadType.PR -> R.color.accent_analytics
-            else -> R.color.accent_workout
-        }
+        val accentRes = resolveAccentColorRes()
         val activeBg = ContextCompat.getColorStateList(ctx, accentRes)
-        val activeText = ContextCompat.getColor(ctx, R.color.bg_dark)
+        val activeText = if (moduleAccent == ModuleAccent.PRO) {
+            0xFF09090B.toInt()
+        } else {
+            ContextCompat.getColor(ctx, R.color.bg_dark)
+        }
         val idleBg = ContextCompat.getColorStateList(ctx, R.color.btn_secondary_bg)
         val idleText = ContextCompat.getColor(ctx, R.color.btn_secondary_text)
         val idleStroke = ContextCompat.getColorStateList(ctx, R.color.btn_secondary_stroke)
@@ -493,6 +530,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         private const val ARG_GOAL_CARB = "arg_goal_carb"
         private const val ARG_GOAL_FAT = "arg_goal_fat"
         private const val ARG_VOLUMES_JSON = "arg_volumes_json"
+        private const val ARG_MODULE_ACCENT = "arg_module_accent"
 
         private val EXPORT_EXECUTOR = Executors.newSingleThreadExecutor()
 
@@ -522,14 +560,20 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         ): ShareActionBottomSheet = newInstanceForRoutine(routineId, payload, subtitle, null, null)
 
         @JvmStatic
+        @JvmOverloads
         fun openForExecutedSession(
             fragment: Fragment,
             sessionId: Long,
-            targetFragmentManager: FragmentManager
+            targetFragmentManager: FragmentManager,
+            accentOverride: ModuleAccent? = null
         ) {
             if (!fragment.isAdded || sessionId <= 0L) return
             val activity = fragment.activity ?: return
             val appContext = activity.applicationContext
+            val resolvedAccent = accentOverride ?: when {
+                fragment is AnalyticsFragment || fragment.parentFragment is AnalyticsFragment -> ModuleAccent.ANALYTICS
+                else -> ModuleAccent.WORKOUT
+            }
             val repo = GymRepository(activity.application)
             repo.loadWorkoutSessionWithSets(sessionId) { snapshot ->
                 if (snapshot?.session == null) return@loadWorkoutSessionWithSets
@@ -555,8 +599,9 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
                 )
                 Handler(Looper.getMainLooper()).post {
                     if (targetFragmentManager.isDestroyed || targetFragmentManager.isStateSaved) return@post
-                    newInstance(payload, subtitle, null, null)
-                        .show(targetFragmentManager, "share_action_session")
+                    newInstance(payload, subtitle, null, null).apply {
+                        arguments?.putString(ARG_MODULE_ACCENT, resolvedAccent.name)
+                    }.show(targetFragmentManager, "share_action_session")
                 }
             }
         }

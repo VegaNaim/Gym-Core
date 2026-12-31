@@ -641,8 +641,8 @@ class ProFragment : Fragment() {
             layoutParams = android.widget.LinearLayout.LayoutParams(dp(52), dp(34))
         }
         fun styleUnits() {
-            val activeBg = androidx.core.content.ContextCompat.getColorStateList(context, R.color.accent_workout)
-            val activeText = androidx.core.content.ContextCompat.getColor(context, R.color.bg_dark)
+            val activeBg = androidx.core.content.ContextCompat.getColorStateList(context, R.color.accent_pro)
+            val activeText = 0xFF09090B.toInt()
             val idleBg = androidx.core.content.ContextCompat.getColorStateList(context, R.color.btn_secondary_bg)
             val idleText = androidx.core.content.ContextCompat.getColor(context, R.color.btn_secondary_text)
             val idleStroke = androidx.core.content.ContextCompat.getColorStateList(context, R.color.btn_secondary_stroke)
@@ -694,8 +694,8 @@ class ProFragment : Fragment() {
             isAllCaps = false
             textSize = 14f
             cornerRadius = dp(12)
-            backgroundTintList = androidx.core.content.ContextCompat.getColorStateList(context, R.color.accent_workout)
-            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.bg_dark))
+            backgroundTintList = androidx.core.content.ContextCompat.getColorStateList(context, R.color.accent_pro)
+            setTextColor(0xFF09090B.toInt())
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
             )
