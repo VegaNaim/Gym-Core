@@ -453,47 +453,47 @@ private fun RoutineCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = routine.name,
-                    style = GymCoreTextStyles.CardTitle,
-                    color = colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 4.dp)
-                        .semantics { contentDescription = renameCd }
-                        .clickable(onClick = onRename)
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = routine.name,
+                        style = GymCoreTextStyles.CardTitle,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .semantics { contentDescription = renameCd }
+                            .clickable(onClick = onRename)
+                    )
+                    if (routine.categoryLabel.isNotBlank()) {
+                        WorkoutCategoryBadge(label = routine.categoryLabel)
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 GymOverflowMenu(items = menuItems)
             }
 
-            if (routine.categoryLabel.isNotBlank() || routine.dateTimeText.isNotBlank()) {
-                Row(
+            if (routine.dateTimeText.isNotBlank()) {
+                Text(
+                    text = routine.dateTimeText,
+                    style = GymCoreTextStyles.CaptionMuted.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = accents.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (routine.categoryLabel.isNotBlank()) {
-                        WorkoutCategoryBadge(label = routine.categoryLabel)
-                    }
-                    if (routine.dateTimeText.isNotBlank()) {
-                        Text(
-                            text = routine.dateTimeText,
-                            style = GymCoreTextStyles.CaptionMuted.copy(
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = accents.textMuted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                        .padding(top = 4.dp)
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -577,55 +577,61 @@ private fun RecentSessionCard(
         border = BorderStroke(1.dp, accents.borderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = session.sessionName,
-                    style = GymCoreTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                    color = colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Text(
+                        text = session.sessionName,
+                        style = GymCoreTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     if (session.categoryLabel.isNotBlank()) {
                         WorkoutCategoryBadge(label = session.categoryLabel)
                     }
-                    Text(
-                        text = "${session.dateTimeText} · ${session.durationText}",
-                        style = GymCoreTextStyles.CaptionMuted.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(4.dp))
 
-            GymOverflowMenu(
-                items = listOf(
-                    GymOverflowMenuItem(
-                        label = stringResource(R.string.cd_share),
-                        onClick = onShare
-                    ),
-                    GymOverflowMenuItem(
-                        label = stringResource(R.string.common_edit),
-                        onClick = onEdit
+                GymOverflowMenu(
+                    items = listOf(
+                        GymOverflowMenuItem(
+                            label = stringResource(R.string.cd_share),
+                            onClick = onShare
+                        ),
+                        GymOverflowMenuItem(
+                            label = stringResource(R.string.common_edit),
+                            onClick = onEdit
+                        )
                     )
                 )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${session.dateTimeText} · ${session.durationText}",
+                style = GymCoreTextStyles.CaptionMuted.copy(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

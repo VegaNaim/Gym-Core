@@ -380,9 +380,9 @@
     <string name="share_link_copied_toast">Link copied to clipboard</string>
     <string name="share_saved_downloads_toast">Saved to Downloads: %1$s</string>
     <string name="share_error_export">Could not generate the file. Please try again.</string>
-    <string name="share_subtitle_routine">%1$s · %2$d exercises</string>
-    <string name="share_subtitle_nutrition">%1$s · %2$d kcal · %3$d meals</string>
-    <string name="share_subtitle_analytics">%1$s period · %2$d sessions · %3$d exercises</string>
+    <string name="share_subtitle_routine">Routine: %1$s\nExercises: %2$d</string>
+    <string name="share_subtitle_nutrition">Date: %1$s\nCalories: %2$d kcal\nMeals: %3$d</string>
+    <string name="share_subtitle_analytics">Period: %1$s\nSessions: %2$d\nExercises: %3$d</string>
     <string name="share_import_dialog_title">Import from link</string>
     <string name="share_import_dialog_hint">Link</string>
     <string name="share_import_dialog_cta">Preview</string>
@@ -391,7 +391,7 @@
     <string name="share_preview_save_as_routine">Save as routine</string>
     <string name="share_preview_badge_routine">Shared routine</string>
     <string name="share_preview_badge_session">Completed workout</string>
-    <string name="share_session_subtitle_format">%1$s · %2$d exercises · %3$d sets</string>
+    <string name="share_session_subtitle_format">Date: %1$s\nTime: %2$s\nExercises: %3$d\nSets: %4$d</string>
     <string name="share_preview_badge_nutrition">Shared nutrition plan</string>
     <string name="share_preview_badge_pr">Personal Record</string>
     <string name="share_preview_badge_analytics">Analytics summary</string>

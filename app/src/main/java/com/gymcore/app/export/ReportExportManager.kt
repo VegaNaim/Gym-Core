@@ -337,7 +337,8 @@ object ReportExportManager {
                                 val volLabel = "$exVolRounded $unitLabel"
 
                                 // Atomic pagination for small exercise blocks (<= 6 sets)
-                                cur.drawExerciseHeader(exName, volLabel, activeList.size)
+                                val displayExName = normalizePdfExerciseName(exName)
+                                cur.drawExerciseHeader(displayExName, "$exVolRounded\u00A0$unitLabel", activeList.size)
                                 cur.drawTableHeader(sHeaders, sCols, COLOR_DARK, sRightAlign)
 
                                 for (setIdx in activeList.indices) {
@@ -355,7 +356,7 @@ object ReportExportManager {
                                             formatSetTypeLabel(set.setType, english),
                                             weightStr,
                                             safeReps.toString(),
-                                            "$setVol $unitLabel"
+                                            "$setVol\u00A0$unitLabel"
                                         ),
                                         sCols,
                                         false,
@@ -887,7 +888,7 @@ object ReportExportManager {
             }
             val row = arrayOf(
                 (i + 1).toString(),
-                ex.name,
+                normalizePdfExerciseName(ex.name),
                 weightText,
                 ex.suggestedSets.toString(),
                 ex.targetReps,
@@ -971,8 +972,8 @@ object ReportExportManager {
                     }
                 }
                 cur.drawExerciseHeader(
-                    "${exIdx + 1}. ${ex.name}",
-                    "$exVolRounded $unit",
+                    "${exIdx + 1}. ${normalizePdfExerciseName(ex.name)}",
+                    "$exVolRounded\u00A0$unit",
                     ex.sets.size
                 )
                 cur.drawTableHeader(headers, colWidths, COLOR_DARK, rightAlign)
@@ -987,7 +988,7 @@ object ReportExportManager {
                             formatSetTypeLabel(s.setType, en),
                             formatCleanPdfWeight(cleanW, unit),
                             s.reps.toString(),
-                            "$setVol $unit",
+                            "$setVol\u00A0$unit",
                             if (s.isPr) "PR" else "—"
                         ),
                         colWidths,
@@ -1143,7 +1144,11 @@ object ReportExportManager {
         weightUnit: String? = null
     ) {
         val unit = resolveEffectiveUnit(weightUnit, p.unit)
-        val displayVol = convertWeight(p.totalVolumeKg, unit)
+        val displayVol = if (!sessionVolumes.isNullOrEmpty()) {
+            sessionVolumes.sumOf { WorkoutVolumeCalculator.roundDisplayWeight(it.volumeKg, unit).roundToLong() }
+        } else {
+            WorkoutVolumeCalculator.roundDisplayWeight(p.totalVolumeKg, unit).roundToLong()
+        }
         val accent = if (isDarkTheme) DARK_VIOLET else COLOR_VIOLET
         val cur = PdfCursor(
             doc,
@@ -1162,7 +1167,7 @@ object ReportExportManager {
             ),
             arrayOf(
                 p.sessionsCompleted.toString(),
-                String.format(Locale.US, "%.0f %s", displayVol, unit),
+                "$displayVol\u00A0$unit",
                 p.analyticsExercises.size.toString()
             ),
             COLOR_VIOLET
@@ -1173,23 +1178,25 @@ object ReportExportManager {
             cur.drawSectionTitle(if (en) "Highlighted Personal Records" else "Récords Personales Destacados")
             for (i in 0 until prCards) {
                 val ex = p.analyticsExercises[i]
-                val maxW = convertWeight(ex.maxWeightKg, unit)
-                val est1RM = convertWeight(ex.estimated1RMKg, unit)
+                val maxW = WorkoutVolumeCalculator.roundDisplayWeight(ex.maxWeightKg, unit)
+                val est1RM = WorkoutVolumeCalculator.roundDisplayWeight(ex.estimated1RMKg, unit)
                 cur.drawPrCardRow(
-                    ex.exerciseName,
-                    String.format(Locale.US, "%.1f %s", maxW, unit),
-                    String.format(Locale.US, "1RM: %.1f %s", est1RM, unit),
+                    normalizePdfExerciseName(ex.exerciseName),
+                    formatCleanPdfWeight(maxW, unit),
+                    "1RM: ${formatCleanPdfWeight(est1RM, unit)}",
                     ex.latestDate
                 )
             }
+            cur.addVerticalGap(10f)
         }
 
         if (!sessionVolumes.isNullOrEmpty()) {
             cur.drawSessionVolumeChart(sessionVolumes, unit, en)
+            cur.addVerticalGap(8f)
         }
 
         cur.drawSectionTitle(if (en) "Exercise Breakdown" else "Detalle por Ejercicio")
-        val colWidths = floatArrayOf(215f, 88f, 92f, 54f, 74f)
+        val colWidths = floatArrayOf(222f, 84f, 86f, 52f, 79f)
         val headers = if (en) {
             arrayOf("Exercise", "Max ($unit)", "Est. 1RM", "Sets", "Date")
         } else {
@@ -1199,10 +1206,12 @@ object ReportExportManager {
 
         for (i in p.analyticsExercises.indices) {
             val ex = p.analyticsExercises[i]
+            val cleanMax = WorkoutVolumeCalculator.roundDisplayWeight(ex.maxWeightKg, unit)
+            val clean1Rm = WorkoutVolumeCalculator.roundDisplayWeight(ex.estimated1RMKg, unit)
             val row = arrayOf(
-                ex.exerciseName,
-                String.format(Locale.US, "%.1f", convertWeight(ex.maxWeightKg, unit)),
-                String.format(Locale.US, "%.1f", convertWeight(ex.estimated1RMKg, unit)),
+                normalizePdfExerciseName(ex.exerciseName),
+                formatCleanPdfNumber(cleanMax),
+                formatCleanPdfNumber(clean1Rm),
                 ex.latestSetsCount.toString(),
                 ex.latestDate.ifEmpty { "-" }
             )
@@ -1279,28 +1288,47 @@ object ReportExportManager {
 
             drawVectorDumbbellLogo(canvas, MARGIN + 20f, MARGIN + 20f, 30f, Color.WHITE)
 
-            // Left: "Gym Core" large + subtitle underneath
+            // Left: "Gym Core" large + subtitle bounded cleanly so timestamp never overlaps
+            val genLabel = if (english) "Generated on: " else "Generado el: "
+            val genFull = "$genLabel${generatedTimestamp(english)}"
+            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textPaint.textSize = 8.8f
+            val genWidth = textPaint.measureText(genFull)
+            val leftMaxW = max(120, (PAGE_WIDTH - MARGIN * 2f - 62f - genWidth - 28f).roundToInt())
+
             textPaint.color = Color.WHITE
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textPaint.textSize = 19f
-            canvas.drawText("Gym Core", MARGIN + 62f, MARGIN + 33f, textPaint)
+            canvas.drawText("Gym Core", MARGIN + 62f, MARGIN + 31f, textPaint)
 
             val subtitleLine = if (docSubtitle.isNotBlank()) "$docTitle · $docSubtitle" else docTitle
-            textPaint.color = 0xFFD4D4DD.toInt()
-            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            textPaint.textSize = 10.5f
-            canvas.drawText(ellipsize(subtitleLine, 56), MARGIN + 62f, MARGIN + 52f, textPaint)
+            val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFD4D4DD.toInt()
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textSize = 9.8f
+            }
+            val subLayout = StaticLayout.Builder
+                .obtain(subtitleLine, 0, subtitleLine.length, subPaint, leftMaxW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(1.0f, 1.05f)
+                .setIncludePad(false)
+                .setMaxLines(2)
+                .build()
+            canvas.save()
+            canvas.translate(MARGIN + 62f, MARGIN + 37f)
+            subLayout.draw(canvas)
+            canvas.restore()
 
-            // Right: generated date & time clearly labeled once
-            val genLabel = if (english) "Generated on: " else "Generado el: "
+            // Right: generated date & time ALWAYS rendered cleanly in the banner
             textPaint.textAlign = Paint.Align.RIGHT
-            textPaint.color = 0xFFA1A1AA.toInt()
+            textPaint.color = 0xFFB8B8C2.toInt()
             textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            textPaint.textSize = 9.0f
-            canvas.drawText("$genLabel${generatedTimestamp(english)}", PAGE_WIDTH - MARGIN - 16f, MARGIN + 38f, textPaint)
+            textPaint.textSize = 8.8f
+            canvas.drawText(genFull, PAGE_WIDTH - MARGIN - 16f, MARGIN + 36f, textPaint)
             textPaint.textAlign = Paint.Align.LEFT
 
-            y = banner.bottom + 18f
+            val headerBottom = max(banner.bottom, MARGIN + 42f + subLayout.height + 10f)
+            y = headerBottom + 18f
         }
 
         private fun drawCompactHeader() {
@@ -1356,13 +1384,52 @@ object ReportExportManager {
         }
 
         fun drawKpiRow(labels: Array<String>, values: Array<String>, accent: Int) {
-            ensureSpace(64f)
             val count = labels.size
             val gap = 10f
             val totalW = PAGE_WIDTH - MARGIN * 2f
             val cardW = (totalW - gap * (count - 1)) / count
-            val cardH = 54f
+            val innerW = max(36, (cardW - 20f).roundToInt())
             val resolvedAccent = if (isDarkTheme) accentColor else accent
+
+            val lblPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMutedCol
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textSize = 8.8f
+            }
+
+            // Pre-measure every card with StaticLayout so dates like "23 de diciembre de 2026" never truncate
+            val valueLayouts = Array(count) { i ->
+                val v = values[i]
+                val vp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (i == 0) resolvedAccent else textPrimaryCol
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textSize = when {
+                        v.length > 20 -> 10.2f
+                        v.length > 14 -> 11.4f
+                        else -> 13.5f
+                    }
+                }
+                StaticLayout.Builder
+                    .obtain(v, 0, v.length, vp, innerW)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(1.0f, 1.08f)
+                    .setIncludePad(false)
+                    .build()
+            }
+            val labelLayouts = Array(count) { i ->
+                val lbl = labels[i]
+                StaticLayout.Builder
+                    .obtain(lbl, 0, lbl.length, lblPaint, innerW)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setLineSpacing(1.0f, 1.05f)
+                    .setIncludePad(false)
+                    .build()
+            }
+            var cardH = 54f
+            for (i in 0 until count) {
+                cardH = max(cardH, 10f + labelLayouts[i].height + 4f + valueLayouts[i].height + 10f)
+            }
+            ensureSpace(cardH + 16f)
 
             for (i in 0 until count) {
                 val left = MARGIN + i * (cardW + gap)
@@ -1373,15 +1440,15 @@ object ReportExportManager {
                 strokePaint.strokeWidth = 1f
                 canvas.drawRoundRect(rect, 9f, 9f, strokePaint)
 
-                textPaint.color = textMutedCol
-                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-                textPaint.textSize = 9.5f
-                canvas.drawText(labels[i], left + 12f, y + 19f, textPaint)
+                canvas.save()
+                canvas.translate(left + 10f, y + 10f)
+                labelLayouts[i].draw(canvas)
+                canvas.restore()
 
-                textPaint.color = if (i == 0) resolvedAccent else textPrimaryCol
-                textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                textPaint.textSize = 14f
-                canvas.drawText(ellipsize(values[i], 18), left + 12f, y + 40f, textPaint)
+                canvas.save()
+                canvas.translate(left + 10f, y + 10f + labelLayouts[i].height + 4f)
+                valueLayouts[i].draw(canvas)
+                canvas.restore()
             }
             y += cardH + 16f
         }
@@ -1636,7 +1703,7 @@ object ReportExportManager {
             val slice = volumes.subList(volumes.size - maxBars, volumes.size)
             var maxVol = 1.0
             for (v in slice) {
-                maxVol = max(maxVol, convertWeight(v.volumeKg, unit))
+                maxVol = max(maxVol, WorkoutVolumeCalculator.roundDisplayWeight(v.volumeKg, unit))
             }
 
             ensureSpace(152f)
@@ -1657,7 +1724,7 @@ object ReportExportManager {
 
             for (i in 0 until maxBars) {
                 val item = slice[i]
-                val value = convertWeight(item.volumeKg, unit)
+                val value = WorkoutVolumeCalculator.roundDisplayWeight(item.volumeKg, unit)
                 val bh = max(4.0, (value / maxVol) * maxBarH).toFloat()
                 val cx = chartLeft + slotW * i + slotW * 0.5f
 
@@ -3435,12 +3502,27 @@ object ReportExportManager {
         return if (UnitConverter.UNIT_LB.equals(chosen?.trim(), ignoreCase = true)) "lb" else "kg"
     }
 
-    private fun formatCleanPdfWeight(cleanWeight: Double, unitLabel: String): String {
-        val isWhole = kotlin.math.abs(cleanWeight - kotlin.math.round(cleanWeight)) < 0.05
+    private fun formatCleanPdfNumber(cleanValue: Double): String {
+        val isWhole = kotlin.math.abs(cleanValue - kotlin.math.round(cleanValue)) < 0.05
         return if (isWhole) {
-            String.format(Locale.US, "%.0f %s", cleanWeight, unitLabel)
+            String.format(Locale.US, "%.0f", cleanValue)
         } else {
-            String.format(Locale.US, "%.1f %s", cleanWeight, unitLabel)
+            String.format(Locale.US, "%.1f", cleanValue)
         }
+    }
+
+    private fun formatCleanPdfWeight(cleanWeight: Double, unitLabel: String): String =
+        "${formatCleanPdfNumber(cleanWeight)}\u00A0$unitLabel"
+
+    private fun normalizePdfExerciseName(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        var text = com.gymcore.app.util.ExerciseCatalogSeeder.canonicalizeLegacyExerciseName(raw.trim())
+        text = text.replace(Regex("\\bbiceps\\b", RegexOption.IGNORE_CASE)) { m ->
+            if (m.value.first().isUpperCase()) "Bíceps" else "bíceps"
+        }
+        text = text.replace(Regex("\\bbarra\\s+z\\b", RegexOption.IGNORE_CASE)) { "barra Z" }
+        text = text.replace(Regex("\\bm[aá]quina\\s+smith\\b", RegexOption.IGNORE_CASE)) { "máquina Smith" }
+        text = text.replace(Regex("\\bElevacion\\s+de\\s+talones\\b"), "Elevación de talones")
+        return text
     }
 }

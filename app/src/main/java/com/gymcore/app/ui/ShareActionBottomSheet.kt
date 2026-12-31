@@ -60,7 +60,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
     private var nutritionGoals: NutritionGoals? = null
     private var sessionVolumes: List<AnalyticsData.SessionVolume>? = null
 
-    private lateinit var tvSubtitle: TextView
+    private lateinit var layoutMeta: android.widget.LinearLayout
     private lateinit var tvBusyStatus: TextView
     private lateinit var btnShareLink: MaterialButton
     private lateinit var btnCopyLink: MaterialButton
@@ -121,7 +121,8 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
             sessionVolumes = deserializeVolumes(it)
         }
 
-        tvSubtitle = view.findViewById(R.id.tvShareActionSubtitle)
+        layoutMeta = view.findViewById(R.id.layoutShareActionMeta)
+        tvBusyStatus = view.findViewById(R.id.tvShareBusyStatus)
         tvBusyStatus = view.findViewById(R.id.tvShareBusyStatus)
         btnShareLink = view.findViewById(R.id.btnShareInteractiveLink)
         btnCopyLink = view.findViewById(R.id.btnCopyInteractiveLink)
@@ -131,7 +132,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnDownloadExcel = view.findViewById(R.id.btnDownloadExcel)
         btnPrintPdf = view.findViewById(R.id.btnPrintPdf)
 
-        tvSubtitle.text = args.getString(ARG_SUBTITLE, "")
+        bindMetaLines(args.getString(ARG_SUBTITLE, ""))
 
         val explicitAccent = args.getString(ARG_MODULE_ACCENT)?.let { raw ->
             try { ModuleAccent.valueOf(raw) } catch (_: IllegalArgumentException) { null }
@@ -191,6 +192,69 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnExportExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = false) }
         btnDownloadExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = true) }
         btnPrintPdf.setOnClickListener { runNutritionPrint() }
+    }
+
+    private fun bindMetaLines(raw: String) {
+        val ctx = requireContext()
+        layoutMeta.removeAllViews()
+        val rawLines = if (raw.contains('\n')) {
+            raw.split('\n')
+        } else if (raw.contains('·')) {
+            raw.split('·')
+        } else {
+            listOf(raw)
+        }
+        val cleanLines = rawLines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanLines.isEmpty()) {
+            layoutMeta.visibility = View.GONE
+            return
+        }
+        layoutMeta.visibility = View.VISIBLE
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+        val labelColor = ContextCompat.getColor(ctx, R.color.text_muted)
+        val valueColor = ContextCompat.getColor(ctx, R.color.text_primary)
+
+        cleanLines.forEachIndexed { idx, line ->
+            val row = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx < cleanLines.lastIndex) bottomMargin = dp(4)
+                }
+            }
+            val colonIdx = line.indexOf(':')
+            if (colonIdx in 1 until line.lastIndex) {
+                val labelText = line.substring(0, colonIdx).trim() + ":"
+                val valueText = line.substring(colonIdx + 1).trim()
+                row.addView(TextView(ctx).apply {
+                    text = labelText
+                    setTextColor(labelColor)
+                    textSize = 13f
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { marginEnd = dp(8) }
+                })
+                row.addView(TextView(ctx).apply {
+                    text = valueText
+                    setTextColor(valueColor)
+                    textSize = 13f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = android.view.Gravity.END
+                })
+            } else {
+                row.addView(TextView(ctx).apply {
+                    text = line
+                    setTextColor(valueColor)
+                    textSize = 13f
+                    setLineSpacing(0f, 1.15f)
+                })
+            }
+            layoutMeta.addView(row)
+        }
     }
 
     private fun resolveAccentColorRes(): Int = when (moduleAccent) {
@@ -580,6 +644,8 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
                 val session = snapshot.session
                 val unit = UnitConverter.getPreferredUnit(appContext)
                 val ts = session.startTimestamp?.takeIf { it > 0L } ?: session.updatedAt
+                val dateOnly = DateTimeFormatHelper.formatDateOnly(ts)
+                val timeOnly = DateTimeFormatHelper.formatTimeOnly(ts)
                 val dateLabel = DateTimeFormatHelper.formatDateTime(ts)
                 val defaultTitle = appContext.getString(R.string.workout_default_session)
                 val payload = ShareLinkCodec.SharePayload.fromExecutedSession(
@@ -593,7 +659,8 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
                 val totalSets = payload.sessionExercises.sumOf { it.sets.size }
                 val subtitle = appContext.getString(
                     R.string.share_session_subtitle_format,
-                    dateLabel,
+                    dateOnly,
+                    timeOnly,
                     exCount,
                     totalSets
                 )

@@ -1853,11 +1853,18 @@ class AnalyticsFragment : Fragment() {
             item.exerciseName, bestWeightKg, bestReps, best1RMKg, currentUnit, item.latestDate ?: ""
         )
         val unitSuffix = if (UnitConverter.UNIT_KG == currentUnit) "kg" else "lb"
-        val subtitle = String.format(
-            Locale.US, "%s · %.1f %s × %d",
-            item.exerciseName, UnitConverter.fromStorageKg(bestWeightKg, currentUnit),
-            unitSuffix, bestReps
-        )
+        val cleanWeight = com.gymcore.app.util.WorkoutVolumeCalculator.roundDisplayWeight(bestWeightKg, currentUnit)
+        val weightLabel = if (kotlin.math.abs(cleanWeight - kotlin.math.round(cleanWeight)) < 0.05) {
+            String.format(Locale.US, "%.0f %s", cleanWeight, unitSuffix)
+        } else {
+            String.format(Locale.US, "%.1f %s", cleanWeight, unitSuffix)
+        }
+        val isEn = com.gymcore.app.utils.LocaleHelper.isEnglish(requireContext())
+        val subtitle = if (isEn) {
+            "Exercise: ${item.exerciseName}\nRecord: $weightLabel × $bestReps"
+        } else {
+            "Ejercicio: ${item.exerciseName}\nRécord: $weightLabel × $bestReps"
+        }
         ShareActionBottomSheet.newInstance(payload, subtitle, null, null)
             .show(childFragmentManager, "share_pr_sheet")
     }

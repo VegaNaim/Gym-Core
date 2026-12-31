@@ -62,14 +62,12 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/tvShareActionSubtitle"
+            <LinearLayout
+                android:id="@+id/layoutShareActionMeta"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:lineSpacingMultiplier="1.15"
-                android:textColor="@color/text_secondary"
-                android:textSize="13.5sp" />
+                android:layout_marginBottom="14dp"
+                android:orientation="vertical" />
 
             <!-- Selector de unidad de peso del reporte (kg | lb) -->
             <LinearLayout
