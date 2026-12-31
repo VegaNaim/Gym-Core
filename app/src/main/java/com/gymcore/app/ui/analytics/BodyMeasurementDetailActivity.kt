@@ -37,6 +37,7 @@ class BodyMeasurementDetailActivity : AppCompatActivity() {
     private var currentEntity: BodyMeasurementEntity? = null
 
     private lateinit var tvDateTime: TextView
+    private lateinit var btnWeightUnitToggle: MaterialButton
     private lateinit var btnUnitToggle: MaterialButton
     private lateinit var layoutCompositionRows: LinearLayout
     private lateinit var layoutTorsoRows: LinearLayout
@@ -61,6 +62,7 @@ class BodyMeasurementDetailActivity : AppCompatActivity() {
 
         val btnBack = findViewById<MaterialButton>(R.id.btnDetailBack)
         tvDateTime = findViewById(R.id.tvDetailDateTime)
+        btnWeightUnitToggle = findViewById(R.id.btnDetailWeightUnitToggle)
         btnUnitToggle = findViewById(R.id.btnDetailUnitToggle)
         layoutCompositionRows = findViewById(R.id.layoutDetailCompositionRows)
         layoutTorsoRows = findViewById(R.id.layoutDetailTorsoRows)
@@ -70,16 +72,21 @@ class BodyMeasurementDetailActivity : AppCompatActivity() {
         val btnDelete = findViewById<MaterialButton>(R.id.btnDetailDelete)
         val btnEdit = findViewById<MaterialButton>(R.id.btnDetailEdit)
 
-        UiHelper.attachPressAnimation(btnBack, btnUnitToggle, btnDelete, btnEdit)
+        UiHelper.attachPressAnimation(btnBack, btnWeightUnitToggle, btnUnitToggle, btnDelete, btnEdit)
         updateUnitButton()
 
         btnBack.setOnClickListener {
-            UiHelper.vibrateClick(this)
             finish()
         }
 
+        btnWeightUnitToggle.setOnClickListener {
+            weightUnit = if (UnitConverter.UNIT_KG == weightUnit) UnitConverter.UNIT_LB else UnitConverter.UNIT_KG
+            UnitConverter.setPreferredUnit(this, weightUnit)
+            updateUnitButton()
+            currentEntity?.let(::renderEntity)
+        }
+
         btnUnitToggle.setOnClickListener {
-            UiHelper.vibrateClick(this)
             lengthUnit = if (UnitConverter.UNIT_CM == lengthUnit) UnitConverter.UNIT_IN else UnitConverter.UNIT_CM
             UnitConverter.setPreferredLengthUnit(this, lengthUnit)
             updateUnitButton()
@@ -129,6 +136,7 @@ class BodyMeasurementDetailActivity : AppCompatActivity() {
     }
 
     private fun updateUnitButton() {
+        btnWeightUnitToggle.text = weightUnit.lowercase(Locale.US)
         btnUnitToggle.text = lengthUnit.lowercase(Locale.US)
     }
 

@@ -44,6 +44,7 @@ import com.gymcore.app.util.DateTimeFormatHelper
 import com.gymcore.app.utils.LocaleHelper
 import com.gymcore.app.utils.ThemePreferences
 import com.gymcore.app.utils.UiHelper
+import com.gymcore.app.utils.UnitConverter
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
@@ -589,25 +590,126 @@ class ProFragment : Fragment() {
 
     private fun showReportFormatDialog() {
         val context = requireContext()
-        AlertDialog.Builder(context)
-            .setTitle(R.string.pro_report_dialog_title)
-            .setItems(
-                arrayOf(
-                    getString(R.string.pro_report_option_excel),
-                    getString(R.string.pro_report_option_pdf)
-                )
-            ) { _, which ->
-                if (which == 1) {
-                    showPdfThemeChooserAndExport()
-                } else {
-                    exportCompleteReport(isPdf = false, isDarkPdf = false)
-                }
+        var selectedUnit = UnitConverter.getPreferredUnit(context)
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        val root = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+
+        // Compact kg | lb segmented selector
+        val unitRow = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        val lblUnit = android.widget.TextView(context).apply {
+            text = getString(R.string.report_weight_unit_label)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary))
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        val btnKg = com.google.android.material.button.MaterialButton(context).apply {
+            text = "kg"
+            isAllCaps = false
+            textSize = 12.5f
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minHeight = 0
+            setPadding(0, 0, 0, 0)
+            cornerRadius = dp(10)
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(52), dp(34)).apply {
+                marginEnd = dp(6)
             }
+        }
+        val btnLb = com.google.android.material.button.MaterialButton(context).apply {
+            text = "lb"
+            isAllCaps = false
+            textSize = 12.5f
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minHeight = 0
+            setPadding(0, 0, 0, 0)
+            cornerRadius = dp(10)
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(52), dp(34))
+        }
+        fun styleUnits() {
+            val activeBg = androidx.core.content.ContextCompat.getColorStateList(context, R.color.accent_workout)
+            val activeText = androidx.core.content.ContextCompat.getColor(context, R.color.bg_dark)
+            val idleBg = androidx.core.content.ContextCompat.getColorStateList(context, R.color.btn_secondary_bg)
+            val idleText = androidx.core.content.ContextCompat.getColor(context, R.color.btn_secondary_text)
+            val idleStroke = androidx.core.content.ContextCompat.getColorStateList(context, R.color.btn_secondary_stroke)
+            val strokePx = density.toInt().coerceAtLeast(1)
+            val isKg = UnitConverter.UNIT_KG == selectedUnit
+            btnKg.backgroundTintList = if (isKg) activeBg else idleBg
+            btnKg.setTextColor(if (isKg) activeText else idleText)
+            btnKg.strokeWidth = if (isKg) 0 else strokePx
+            btnKg.strokeColor = idleStroke
+            btnLb.backgroundTintList = if (!isKg) activeBg else idleBg
+            btnLb.setTextColor(if (!isKg) activeText else idleText)
+            btnLb.strokeWidth = if (!isKg) 0 else strokePx
+            btnLb.strokeColor = idleStroke
+        }
+        btnKg.setOnClickListener { selectedUnit = UnitConverter.UNIT_KG; styleUnits() }
+        btnLb.setOnClickListener { selectedUnit = UnitConverter.UNIT_LB; styleUnits() }
+        styleUnits()
+
+        unitRow.addView(lblUnit)
+        unitRow.addView(btnKg)
+        unitRow.addView(btnLb)
+        root.addView(unitRow)
+
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(R.string.pro_report_dialog_title)
+            .setView(root)
             .setNegativeButton(R.string.common_cancel, null)
-            .show()
+            .create()
+
+        val btnExcel = com.google.android.material.button.MaterialButton(context).apply {
+            text = getString(R.string.pro_report_option_excel)
+            isAllCaps = false
+            textSize = 14f
+            cornerRadius = dp(12)
+            backgroundTintList = androidx.core.content.ContextCompat.getColorStateList(context, R.color.btn_secondary_bg)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.btn_secondary_text))
+            setStrokeColorResource(R.color.btn_secondary_stroke)
+            strokeWidth = density.toInt().coerceAtLeast(1)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { bottomMargin = dp(8) }
+            setOnClickListener {
+                dialog.dismiss()
+                exportCompleteReport(isPdf = false, isDarkPdf = false, weightUnit = selectedUnit)
+            }
+        }
+        val btnPdf = com.google.android.material.button.MaterialButton(context).apply {
+            text = getString(R.string.pro_report_option_pdf)
+            isAllCaps = false
+            textSize = 14f
+            cornerRadius = dp(12)
+            backgroundTintList = androidx.core.content.ContextCompat.getColorStateList(context, R.color.accent_workout)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.bg_dark))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            )
+            setOnClickListener {
+                dialog.dismiss()
+                showPdfThemeChooserAndExport(selectedUnit)
+            }
+        }
+        root.addView(btnExcel)
+        root.addView(btnPdf)
+        dialog.show()
     }
 
-    private fun showPdfThemeChooserAndExport() {
+    private fun showPdfThemeChooserAndExport(weightUnit: String) {
         val context = requireContext()
         AlertDialog.Builder(context)
             .setTitle(R.string.report_theme_dialog_title)
@@ -617,13 +719,17 @@ class ProFragment : Fragment() {
                     getString(R.string.report_theme_option_dark)
                 )
             ) { _, which ->
-                exportCompleteReport(isPdf = true, isDarkPdf = which == 1)
+                exportCompleteReport(isPdf = true, isDarkPdf = which == 1, weightUnit = weightUnit)
             }
             .setNegativeButton(R.string.common_cancel, null)
             .show()
     }
 
-    private fun exportCompleteReport(isPdf: Boolean, isDarkPdf: Boolean) {
+    private fun exportCompleteReport(
+        isPdf: Boolean,
+        isDarkPdf: Boolean,
+        weightUnit: String = UnitConverter.getPreferredUnit(requireContext())
+    ) {
         val appContext = requireContext().applicationContext
         val english = LocaleHelper.isEnglish(appContext)
         UiHelper.showToast(requireContext(), getString(R.string.share_generating_file))
@@ -633,9 +739,9 @@ class ProFragment : Fragment() {
                 val repository = GymRepository(requireActivity().application)
                 val snapshot = repository.backupSnapshot
                 val reportFile = if (isPdf) {
-                    ReportExportManager.exportAccountReportToPdf(appContext, snapshot, english, isDarkPdf)
+                    ReportExportManager.exportAccountReportToPdf(appContext, snapshot, english, isDarkPdf, weightUnit)
                 } else {
-                    ReportExportManager.exportAccountReportToXlsx(appContext, snapshot, english)
+                    ReportExportManager.exportAccountReportToXlsx(appContext, snapshot, english, weightUnit)
                 }
                 val mime = if (isPdf) ReportExportManager.MIME_PDF else ReportExportManager.MIME_XLSX
                 val savedName = ReportExportManager.saveFileToDownloads(appContext, reportFile, mime)

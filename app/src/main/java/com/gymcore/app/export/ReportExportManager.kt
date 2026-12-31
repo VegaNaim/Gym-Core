@@ -116,51 +116,58 @@ object ReportExportManager {
         nutritionGoals: NutritionGoals?,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
         english: Boolean,
-        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context)
+        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context),
+        weightUnit: String? = null
     ): File {
         val dir = getExportsDir(context)
         val file = File(dir, buildFileName(payload, "pdf"))
-        writePayloadPdf(file, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
+        writePayloadPdf(file, payload, nutritionGoals, sessionVolumes, english, isDarkTheme, weightUnit)
         return file
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(IOException::class)
     fun exportPayloadToXlsx(
         context: Context,
         payload: ShareLinkCodec.SharePayload,
         nutritionGoals: NutritionGoals?,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
-        english: Boolean
+        english: Boolean,
+        weightUnit: String? = null
     ): File {
         val dir = getExportsDir(context)
         val file = File(dir, buildFileName(payload, "xlsx"))
-        writePayloadXlsx(file, payload, nutritionGoals, sessionVolumes, english)
+        writePayloadXlsx(file, payload, nutritionGoals, sessionVolumes, english, weightUnit)
         return file
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(IOException::class)
     fun exportAccountReportToXlsx(
         context: Context,
         snapshot: GymRepository.BackupSnapshot,
-        english: Boolean
+        english: Boolean,
+        weightUnit: String = UnitConverter.getPreferredUnit(context)
     ): File {
         val dir = getExportsDir(context)
         val name = (if (english) "GymCore_Report_" else "GymCore_Reporte_") + todaySlug() + ".xlsx"
         val file = File(dir, name)
-        writeAccountReportXlsx(file, snapshot, english)
+        writeAccountReportXlsx(file, snapshot, english, weightUnit)
         return file
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(IOException::class)
     fun writeAccountReportXlsx(
         outputFile: File,
         snapshot: GymRepository.BackupSnapshot,
-        english: Boolean
+        english: Boolean,
+        weightUnit: String = UnitConverter.UNIT_KG
     ) {
-        val sheets = buildAccountReportSheets(snapshot, english)
+        val sheets = buildAccountReportSheets(snapshot, english, weightUnit)
         writeXlsxWorkbook(outputFile, sheets)
     }
 
@@ -171,12 +178,12 @@ object ReportExportManager {
         context: Context,
         snapshot: GymRepository.BackupSnapshot,
         english: Boolean,
-        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context)
+        isDarkTheme: Boolean = ThemePreferences.isDarkActive(context),
+        weightUnit: String = UnitConverter.getPreferredUnit(context)
     ): File {
         val dir = getExportsDir(context)
         val name = (if (english) "GymCore_Report_" else "GymCore_Reporte_") + todaySlug() + ".pdf"
         val file = File(dir, name)
-        val weightUnit = UnitConverter.getPreferredUnit(context)
         writeAccountReportPdf(file, snapshot, english, isDarkTheme, weightUnit)
         return file
     }
@@ -412,9 +419,9 @@ object ReportExportManager {
                 document.close()
             }
         } catch (_: RuntimeException) {
-            writePureJavaAccountPdf(outputFile, snapshot, english)
+            writePureJavaAccountPdf(outputFile, snapshot, english, weightUnit)
         } catch (_: LinkageError) {
-            writePureJavaAccountPdf(outputFile, snapshot, english)
+            writePureJavaAccountPdf(outputFile, snapshot, english, weightUnit)
         }
     }
 
@@ -454,17 +461,21 @@ object ReportExportManager {
 
     private fun buildAccountReportSheets(
         snapshot: GymRepository.BackupSnapshot,
-        en: Boolean
+        en: Boolean,
+        weightUnit: String = UnitConverter.UNIT_KG
     ): List<ExcelSheet> {
+        val unit = resolveEffectiveUnit(weightUnit, null)
         val sheets = ArrayList<ExcelSheet>()
         val activeRoutines = snapshot.routines.filterNot { it.isDeleted }
         val activeSessions = snapshot.sessions
             .filter { !it.isDeleted && it.isFinished }
             .sortedByDescending { it.startTimestamp ?: it.updatedAt }
-        val activeMeals = snapshot.meals.filterNot { it.isDeleted }
-        val totalVolKg = snapshot.sets
-            .filter { !it.isDeleted && it.isCompleted }
-            .sumOf { max(0.0, it.weightKg) * max(0, it.reps) }
+        val activeMeals = WorkoutVolumeCalculator.sortMealsChronologically(
+            snapshot.meals.filterNot { it.isDeleted }
+        )
+        val totalRoundedVol = WorkoutVolumeCalculator.sumRoundedDisplayVolumes(
+            snapshot.sets, unit, includeWarmups = false
+        ).toDouble()
 
         // Sheet 1: Summary / Resumen
         val summarySheet = ExcelSheet(
@@ -491,7 +502,7 @@ object ReportExportManager {
             listOf(ExcelCell.str(if (en) "Logged meals" else "Comidas registradas"), ExcelCell.num(activeMeals.size.toDouble())), 3
         )
         summarySheet.addRow(
-            listOf(ExcelCell.str(if (en) "Total volume (kg)" else "Volumen total (kg)"), ExcelCell.num(round1(totalVolKg))), 4
+            listOf(ExcelCell.str(if (en) "Total volume ($unit)" else "Volumen total ($unit)"), ExcelCell.num(totalRoundedVol)), 4
         )
         sheets.add(summarySheet)
 
@@ -558,8 +569,8 @@ object ReportExportManager {
         )
         workoutsSheet.addEmptyRow()
         workoutsSheet.addHeaderRow(
-            if (en) listOf("Date & time", "Session", "Category", "Exercise", "Set", "Type", "Weight (kg)", "Reps", "Volume (kg)", "Notes")
-            else listOf("Fecha y hora", "Sesión", "Categoría", "Ejercicio", "Serie", "Tipo", "Peso (kg)", "Reps", "Volumen (kg)", "Notas")
+            if (en) listOf("Date & time", "Session", "Category", "Exercise", "Set", "Type", "Weight ($unit)", "Reps", "Volume ($unit)", "Notes")
+            else listOf("Fecha y hora", "Sesión", "Categoría", "Ejercicio", "Serie", "Tipo", "Peso ($unit)", "Reps", "Volumen ($unit)", "Notas")
         )
         val setsBySessionUuid = HashMap<String, MutableList<SetLogEntity>>()
         for (set in snapshot.sets) {
@@ -580,6 +591,8 @@ object ReportExportManager {
             for ((exName, exSets) in grouped) {
                 for (idx in exSets.indices) {
                     val set = exSets[idx]
+                    val cleanW = WorkoutVolumeCalculator.roundDisplayWeight(set.weightKg, unit)
+                    val cleanVol = WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(set.weightKg, set.reps, unit).toDouble()
                     workoutsSheet.addRow(
                         listOf(
                             ExcelCell.str(dateStr),
@@ -588,9 +601,9 @@ object ReportExportManager {
                             ExcelCell.str(exName),
                             ExcelCell.num((idx + 1).toDouble()),
                             ExcelCell.str(formatSetTypeLabel(set.setType, en)),
-                            ExcelCell.num(round1(set.weightKg)),
+                            ExcelCell.num(cleanW),
                             ExcelCell.num(set.reps.toDouble()),
-                            ExcelCell.num(round1(set.weightKg * set.reps)),
+                            ExcelCell.num(cleanVol),
                             ExcelCell.str(set.notes)
                         ),
                         if (sRow % 2 == 1) 3 else 0
@@ -645,28 +658,31 @@ object ReportExportManager {
         nutritionGoals: NutritionGoals?,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
         english: Boolean,
-        isDarkTheme: Boolean = false
+        isDarkTheme: Boolean = false,
+        weightUnit: String? = null
     ) {
         try {
-            writeAndroidPdfDocument(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
+            writeAndroidPdfDocument(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme, weightUnit)
         } catch (_: RuntimeException) {
             // Clean fallback for local JVM unit tests where android.graphics.pdf.PdfDocument is stubbed
-            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
+            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme, weightUnit)
         } catch (_: LinkageError) {
-            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme)
+            writePureJavaPdf(outputFile, payload, nutritionGoals, sessionVolumes, english, isDarkTheme, weightUnit)
         }
     }
 
     @JvmStatic
+    @JvmOverloads
     @Throws(IOException::class)
     fun writePayloadXlsx(
         outputFile: File,
         payload: ShareLinkCodec.SharePayload,
         nutritionGoals: NutritionGoals?,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
-        english: Boolean
+        english: Boolean,
+        weightUnit: String? = null
     ) {
-        val sheets = buildSheetsForPayload(payload, nutritionGoals, sessionVolumes, english)
+        val sheets = buildSheetsForPayload(payload, nutritionGoals, sessionVolumes, english, weightUnit)
         writeXlsxWorkbook(outputFile, sheets)
     }
 
@@ -792,16 +808,17 @@ object ReportExportManager {
         goals: NutritionGoals?,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
         english: Boolean,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        weightUnit: String? = null
     ) {
         val document = PdfDocument()
         try {
             when (payload.type) {
-                ShareLinkCodec.PayloadType.ROUTINE -> renderRoutinePdf(document, payload, english, isDarkTheme)
-                ShareLinkCodec.PayloadType.PR -> renderPrPdf(document, payload, english, isDarkTheme)
+                ShareLinkCodec.PayloadType.ROUTINE -> renderRoutinePdf(document, payload, english, isDarkTheme, weightUnit)
+                ShareLinkCodec.PayloadType.PR -> renderPrPdf(document, payload, english, isDarkTheme, weightUnit)
                 ShareLinkCodec.PayloadType.NUTRITION -> renderNutritionPdf(document, payload, goals, english, isDarkTheme)
-                ShareLinkCodec.PayloadType.ANALYTICS -> renderAnalyticsPdf(document, payload, sessionVolumes, english, isDarkTheme)
-                ShareLinkCodec.PayloadType.SESSION -> renderSessionPdf(document, payload, english, isDarkTheme)
+                ShareLinkCodec.PayloadType.ANALYTICS -> renderAnalyticsPdf(document, payload, sessionVolumes, english, isDarkTheme, weightUnit)
+                ShareLinkCodec.PayloadType.SESSION -> renderSessionPdf(document, payload, english, isDarkTheme, weightUnit)
             }
             val parent = outputFile.parentFile
             if (parent != null && !parent.exists()) {
@@ -819,7 +836,8 @@ object ReportExportManager {
         doc: PdfDocument,
         p: ShareLinkCodec.SharePayload,
         en: Boolean,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        weightUnit: String? = null
     ) {
         val accent = if (isDarkTheme) DARK_BLUE else COLOR_BLUE
         val cur = PdfCursor(
@@ -851,7 +869,7 @@ object ReportExportManager {
         }
 
         val colWidths = floatArrayOf(30f, 210f, 74f, 56f, 74f, 79f)
-        val unitLabel = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val unitLabel = resolveEffectiveUnit(weightUnit, p.unit)
         val headers = if (en) {
             arrayOf("#", "Exercise", "Weight ($unitLabel)", "Sets", "Reps", "Rest")
         } else {
@@ -862,8 +880,8 @@ object ReportExportManager {
         for (i in p.exercises.indices) {
             val ex = p.exercises[i]
             val weightText = if (ex.targetWeightKg > 0.0) {
-                val dispW = convertWeight(ex.targetWeightKg, unitLabel)
-                String.format(Locale.US, "%.1f %s", dispW, unitLabel)
+                val dispW = WorkoutVolumeCalculator.roundDisplayWeight(ex.targetWeightKg, unitLabel)
+                formatCleanPdfWeight(dispW, unitLabel)
             } else {
                 "—"
             }
@@ -885,9 +903,10 @@ object ReportExportManager {
         doc: PdfDocument,
         p: ShareLinkCodec.SharePayload,
         en: Boolean,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        weightUnit: String? = null
     ) {
-        val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val unit = resolveEffectiveUnit(weightUnit, p.unit)
         val accent = if (isDarkTheme) DARK_BLUE else COLOR_BLUE
         val cur = PdfCursor(
             doc,
@@ -989,7 +1008,8 @@ object ReportExportManager {
         doc: PdfDocument,
         p: ShareLinkCodec.SharePayload,
         en: Boolean,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        weightUnit: String? = null
     ) {
         val accent = if (isDarkTheme) DARK_AMBER else COLOR_AMBER
         val cur = PdfCursor(
@@ -1001,9 +1021,9 @@ object ReportExportManager {
             isDarkTheme
         )
 
-        val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
-        val displayW = convertWeight(p.weightKg, unit)
-        val display1RM = convertWeight(p.estimated1RMKg, unit)
+        val unit = resolveEffectiveUnit(weightUnit, p.unit)
+        val displayW = WorkoutVolumeCalculator.roundDisplayWeight(p.weightKg, unit)
+        val display1RM = WorkoutVolumeCalculator.roundDisplayWeight(p.estimated1RMKg, unit)
 
         cur.drawHighlightHeroCard(
             "PR · ${p.title}",
@@ -1119,9 +1139,10 @@ object ReportExportManager {
         p: ShareLinkCodec.SharePayload,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
         en: Boolean,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        weightUnit: String? = null
     ) {
-        val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+        val unit = resolveEffectiveUnit(weightUnit, p.unit)
         val displayVol = convertWeight(p.totalVolumeKg, unit)
         val accent = if (isDarkTheme) DARK_VIOLET else COLOR_VIOLET
         val cur = PdfCursor(
@@ -1930,8 +1951,10 @@ object ReportExportManager {
     private fun writePureJavaAccountPdf(
         outputFile: File,
         snapshot: GymRepository.BackupSnapshot,
-        english: Boolean
+        english: Boolean,
+        weightUnit: String = UnitConverter.UNIT_KG
     ) {
+        val unit = resolveEffectiveUnit(weightUnit, null)
         val lines = ArrayList<String>()
         lines.add(if (english) "Gym Core Complete Report" else "Gym Core Reporte Completo")
         lines.add(generatedTimestamp(english))
@@ -1962,21 +1985,24 @@ object ReportExportManager {
             var idx = 1
             for ((exName, exSets) in grouped) {
                 val activeList = exSets.filter { it.isCompleted }.ifEmpty { exSets }
-                val vol = activeList.sumOf { max(0.0, it.weightKg) * max(0, it.reps) }
-                lines.add(String.format(Locale.US, "  %d. %s | %.1f kg", idx, exName, vol))
+                val exVol = WorkoutVolumeCalculator.sumRoundedDisplayVolumes(activeList, unit, includeWarmups = false)
+                lines.add(String.format(Locale.US, "  %d. %s | %.1f %s", idx, exName, exVol.toDouble(), unit))
                 for (setIdx in activeList.indices) {
                     val s = activeList[setIdx]
-                    val w = max(0.0, s.weightKg)
+                    val w = WorkoutVolumeCalculator.roundDisplayWeight(max(0.0, s.weightKg), unit)
                     val r = max(0, s.reps)
+                    val setVol = WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(max(0.0, s.weightKg), r, unit)
                     lines.add(
                         String.format(
                             Locale.US,
-                            "    Serie %d | %s | %.1f kg | %d reps | %.1f kg",
+                            "    Serie %d | %s | %.1f %s | %d reps | %.1f %s",
                             setIdx + 1,
                             formatSetTypeLabel(s.setType, english),
                             w,
+                            unit,
                             r,
-                            w * r
+                            setVol.toDouble(),
+                            unit
                         )
                     )
                 }
@@ -1985,8 +2011,7 @@ object ReportExportManager {
         }
 
         lines.add(if (english) "Recent Meals" else "Comidas Registradas")
-        for (m in snapshot.meals) {
-            if (m.isDeleted) continue
+        for (m in WorkoutVolumeCalculator.sortMealsChronologically(snapshot.meals.filterNot { it.isDeleted })) {
             lines.add("- ${DateTimeFormatHelper.formatDateTime(m.dateEpochMillis)} | ${m.foodName} (${m.calories.roundToLong()} kcal)")
         }
 
@@ -2000,8 +2025,10 @@ object ReportExportManager {
         @Suppress("UNUSED_PARAMETER") goals: NutritionGoals?,
         @Suppress("UNUSED_PARAMETER") sessionVolumes: List<AnalyticsData.SessionVolume>?,
         english: Boolean,
-        isDarkTheme: Boolean = false
+        isDarkTheme: Boolean = false,
+        weightUnit: String? = null
     ) {
+        val effectiveUnit = resolveEffectiveUnit(weightUnit, payload.unit)
         val lines = ArrayList<String>()
         lines.add("Gym Core Report")
         lines.add("Type: ${payload.type.name}")
@@ -2048,20 +2075,20 @@ object ReportExportManager {
                     val ex = payload.sessionExercises[i]
                     lines.add("${i + 1}. ${ex.name}")
                     for (s in ex.sets) {
-                        val dispW = convertWeight(s.weightKg, unit)
-                        val dispVol = convertWeight(s.weightKg * s.reps, unit)
+                        val dispW = WorkoutVolumeCalculator.roundDisplayWeight(s.weightKg, effectiveUnit)
+                        val dispVol = WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(s.weightKg, s.reps, effectiveUnit)
                         val prSuffix = if (s.isPr) " | PR" else ""
                         lines.add(
                             String.format(
                                 Locale.US,
-                                "  Serie %d | %s | %.1f %s | %d reps | %.0f %s%s",
+                                "  Serie %d | %s | %.1f %s | %d reps | %d %s%s",
                                 s.setNumber,
                                 formatSetTypeLabel(s.setType, english),
                                 dispW,
-                                unit,
+                                effectiveUnit,
                                 s.reps,
                                 dispVol,
-                                unit,
+                                effectiveUnit,
                                 prSuffix
                             )
                         )
@@ -2177,8 +2204,10 @@ object ReportExportManager {
         p: ShareLinkCodec.SharePayload,
         goals: NutritionGoals?,
         sessionVolumes: List<AnalyticsData.SessionVolume>?,
-        en: Boolean
+        en: Boolean,
+        weightUnit: String? = null
     ): List<ExcelSheet> {
+        val resolvedUnit = resolveEffectiveUnit(weightUnit, p.unit)
         val sheets = ArrayList<ExcelSheet>()
         when (p.type) {
             ShareLinkCodec.PayloadType.ROUTINE -> {
@@ -2225,7 +2254,7 @@ object ReportExportManager {
             }
 
             ShareLinkCodec.PayloadType.PR -> {
-                val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+                val unit = resolvedUnit
                 val sheet = ExcelSheet(
                     if (en) "Personal Record" else "Record Personal",
                     doubleArrayOf(30.0, 18.0, 14.0, 18.0, 18.0)
@@ -2339,7 +2368,7 @@ object ReportExportManager {
             }
 
             ShareLinkCodec.PayloadType.ANALYTICS -> {
-                val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+                val unit = resolvedUnit
 
                 // Sheet 1: Summary / Resumen
                 val summary = ExcelSheet(
@@ -2414,11 +2443,17 @@ object ReportExportManager {
             }
 
             ShareLinkCodec.PayloadType.SESSION -> {
-                val unit = if ("LB".equals(p.unit, ignoreCase = true)) "lb" else "kg"
+                val unit = resolvedUnit
                 val totalSets = p.sessionExercises.sumOf { it.sets.size }
-                var totalVolKg = 0.0
+                var totalVolDisplay = 0L
                 for (ex in p.sessionExercises) {
-                    for (s in ex.sets) totalVolKg += s.weightKg * s.reps
+                    for (s in ex.sets) {
+                        if (!WorkoutVolumeCalculator.isWarmup(s.setType)) {
+                            totalVolDisplay += WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(
+                                s.weightKg, s.reps, unit
+                            )
+                        }
+                    }
                 }
 
                 // Sheet 1: Resumen / Summary
@@ -2462,7 +2497,7 @@ object ReportExportManager {
                 summary.addRow(
                     listOf(
                         ExcelCell.str(if (en) "Total volume ($unit)" else "Volumen total ($unit)"),
-                        ExcelCell.num(round1(convertWeight(totalVolKg, unit)))
+                        ExcelCell.num(totalVolDisplay.toDouble())
                     ),
                     4
                 )
@@ -2484,8 +2519,8 @@ object ReportExportManager {
                     if (exIdx > 0) details.addEmptyRow()
                     val ex = p.sessionExercises[exIdx]
                     for (s in ex.sets) {
-                        val dispW = round1(convertWeight(s.weightKg, unit))
-                        val dispVol = round1(convertWeight(s.weightKg * s.reps, unit))
+                        val dispW = WorkoutVolumeCalculator.roundDisplayWeight(s.weightKg, unit)
+                        val dispVol = WorkoutVolumeCalculator.computeRoundedSetDisplayVolume(s.weightKg, s.reps, unit).toDouble()
                         details.addRow(
                             listOf(
                                 ExcelCell.str(ex.name),
@@ -3393,6 +3428,11 @@ object ReportExportManager {
             }
         }
         printManager.print(jobName, adapter, PrintAttributes.Builder().build())
+    }
+
+    private fun resolveEffectiveUnit(explicitUnit: String?, payloadUnit: String?): String {
+        val chosen = explicitUnit?.takeIf { it.isNotBlank() } ?: payloadUnit
+        return if (UnitConverter.UNIT_LB.equals(chosen?.trim(), ignoreCase = true)) "lb" else "kg"
     }
 
     private fun formatCleanPdfWeight(cleanWeight: Double, unitLabel: String): String {

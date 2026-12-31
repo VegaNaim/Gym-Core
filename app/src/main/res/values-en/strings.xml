@@ -1012,7 +1012,9 @@
     <string name="exercise_picker_search_hint">Search exercise</string>
     <string name="exercise_picker_filter_all">All</string>
     <string name="exercise_picker_empty_results">No exercises match that filter.</string>
-    <string name="exercise_picker_create_cta">Create exercise: %1$s</string>
+    <string name="exercise_picker_create_cta">Create exercise: \"%1$s\"</string>
+    <string name="exercise_picker_create_short">+ Create</string>
+    <string name="custom_exercise_name_header">Exercise name</string>
     <string name="exercise_rename_link_title">Exercise found in catalog</string>
     <string name="exercise_rename_link_message">\"%1$s\" already exists in the catalog (%2$s). Link it to inherit its muscles and history?</string>
     <string name="exercise_rename_link_confirm">Link to catalog</string>
@@ -1029,4 +1031,5 @@
     <string name="body_measurements_side_right">Right</string>
     <string name="body_measurements_side_left_short">Left</string>
     <string name="body_measurements_side_right_short">Right</string>
+    <string name="report_weight_unit_label">Report weight unit</string>
 </resources>

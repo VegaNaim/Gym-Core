@@ -51,6 +51,7 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
     private var routineId = -1L
     private var anchorDateEpoch = 0L
     private var selectedNutritionPeriod = ReportExportManager.NutritionExportPeriod.DAY
+    private var selectedWeightUnit = UnitConverter.UNIT_KG
     private var nutritionGoals: NutritionGoals? = null
     private var sessionVolumes: List<AnalyticsData.SessionVolume>? = null
 
@@ -63,6 +64,8 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
     private lateinit var btnExportExcel: MaterialButton
     private lateinit var btnDownloadExcel: MaterialButton
     private lateinit var btnPrintPdf: MaterialButton
+    private var btnReportUnitKg: MaterialButton? = null
+    private var btnReportUnitLb: MaterialButton? = null
     private var periodButtons: List<Pair<ReportExportManager.NutritionExportPeriod, MaterialButton>> = emptyList()
 
     override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
@@ -125,6 +128,23 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
 
         tvSubtitle.text = args.getString(ARG_SUBTITLE, "")
 
+        selectedWeightUnit = UnitConverter.getPreferredUnit(context)
+        val weightUnitRow = view.findViewById<View>(R.id.layoutWeightUnitSelector)
+        btnReportUnitKg = view.findViewById(R.id.btnReportUnitKg)
+        btnReportUnitLb = view.findViewById(R.id.btnReportUnitLb)
+        if (payload.type != ShareLinkCodec.PayloadType.NUTRITION) {
+            weightUnitRow.visibility = View.VISIBLE
+            btnReportUnitKg?.setOnClickListener {
+                selectedWeightUnit = UnitConverter.UNIT_KG
+                styleWeightUnitButtons()
+            }
+            btnReportUnitLb?.setOnClickListener {
+                selectedWeightUnit = UnitConverter.UNIT_LB
+                styleWeightUnitButtons()
+            }
+            styleWeightUnitButtons()
+        }
+
         if (payload.type == ShareLinkCodec.PayloadType.NUTRITION) {
             val periodRow = view.findViewById<View>(R.id.layoutNutritionPeriodSelector)
             periodRow.visibility = View.VISIBLE
@@ -156,6 +176,34 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
         btnExportExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = false) }
         btnDownloadExcel.setOnClickListener { runExport(isPdf = false, saveToDownloadsOnly = true) }
         btnPrintPdf.setOnClickListener { runNutritionPrint() }
+    }
+
+    private fun styleWeightUnitButtons() {
+        val ctx = requireContext()
+        val accentRes = when (payload.type) {
+            ShareLinkCodec.PayloadType.ANALYTICS, ShareLinkCodec.PayloadType.PR -> R.color.accent_analytics
+            else -> R.color.accent_workout
+        }
+        val activeBg = ContextCompat.getColorStateList(ctx, accentRes)
+        val activeText = ContextCompat.getColor(ctx, R.color.bg_dark)
+        val idleBg = ContextCompat.getColorStateList(ctx, R.color.btn_secondary_bg)
+        val idleText = ContextCompat.getColor(ctx, R.color.btn_secondary_text)
+        val idleStroke = ContextCompat.getColorStateList(ctx, R.color.btn_secondary_stroke)
+        val strokePx = (resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
+        val isKg = UnitConverter.UNIT_KG == selectedWeightUnit
+        btnReportUnitKg?.apply {
+            backgroundTintList = if (isKg) activeBg else idleBg
+            setTextColor(if (isKg) activeText else idleText)
+            strokeWidth = if (isKg) 0 else strokePx
+            strokeColor = idleStroke
+        }
+        btnReportUnitLb?.apply {
+            backgroundTintList = if (!isKg) activeBg else idleBg
+            setTextColor(if (!isKg) activeText else idleText)
+            strokeWidth = if (!isKg) 0 else strokePx
+            strokeColor = idleStroke
+        }
     }
 
     private fun styleNutritionPeriodButtons() {
@@ -380,11 +428,11 @@ class ShareActionBottomSheet : BottomSheetDialogFragment() {
                     val freshPayload = resolveFreshPayload(appContext)
                     if (isPdf) {
                         ReportExportManager.exportPayloadToPdf(
-                            appContext, freshPayload, nutritionGoals, sessionVolumes, english, isDarkPdf
+                            appContext, freshPayload, nutritionGoals, sessionVolumes, english, isDarkPdf, selectedWeightUnit
                         )
                     } else {
                         ReportExportManager.exportPayloadToXlsx(
-                            appContext, freshPayload, nutritionGoals, sessionVolumes, english
+                            appContext, freshPayload, nutritionGoals, sessionVolumes, english, selectedWeightUnit
                         )
                     }
                 }

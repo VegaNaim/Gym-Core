@@ -84,9 +84,11 @@ object WorkoutVolumeCalculator {
      */
     @JvmStatic
     fun roundDisplayWeight(weightKg: Double, unit: String): Double {
-        val raw = UnitConverter.fromStorageKg(weightKg, unit)
+        val isLb = UnitConverter.UNIT_LB.equals(unit.trim(), ignoreCase = true)
+        val normalizedUnit = if (isLb) UnitConverter.UNIT_LB else UnitConverter.UNIT_KG
+        val raw = UnitConverter.fromStorageKg(weightKg, normalizedUnit)
         if (!raw.isFinite() || raw <= 0.0) return 0.0
-        return if (UnitConverter.UNIT_LB.equals(unit, ignoreCase = true)) {
+        return if (isLb) {
             val nearestHalf = round(raw * 2.0) / 2.0
             if (abs(nearestHalf - round(nearestHalf)) < 0.05) round(nearestHalf) else nearestHalf
         } else {

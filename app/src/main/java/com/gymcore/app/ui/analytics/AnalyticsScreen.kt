@@ -156,6 +156,7 @@ data class BodyHistoryRowUi(
 @Immutable
 data class AnalyticsUiState(
     val unitHeaderText: String = "",
+    val weightUnitLabel: String = "kg",
     // Unified accumulated period bar
     val unifiedPeriodChips: List<AnalyticsChipUi> = emptyList(),
     // Weekly summary (dynamic per selected period)
@@ -201,6 +202,7 @@ data class AnalyticsUiState(
 
 interface AnalyticsActions {
     fun onOpenWeeklyDetail()
+    fun onToggleWeightUnit()
     fun onSelectUnifiedPeriod(periodKey: String)
     fun onSelectSilhouette(silhouetteKey: String)
     fun onSelectMuscleMode(showRadar: Boolean)
@@ -292,6 +294,7 @@ fun AnalyticsScreen(
             WeeklySummaryCard(
                 state = state,
                 onOpenDetail = haptics.wrap(actions::onOpenWeeklyDetail),
+                onToggleWeightUnit = actions::onToggleWeightUnit,
                 onGoToMuscles = {
                     haptics.click()
                     coroutineScope.launch { listState.animateScrollToItem(2) }
@@ -316,14 +319,25 @@ fun AnalyticsScreen(
             )
         }
 
-        // 3: Training progress header + export/story actions
+        // 3: Training progress header + weight unit toggle + export/story actions
         item(key = "training_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.analytics_training_section_title),
-                    style = GymCoreTextStyles.SectionTitle.copy(fontSize = 13.sp),
-                    color = colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.analytics_training_section_title),
+                        style = GymCoreTextStyles.SectionTitle.copy(fontSize = 13.sp),
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AnalyticsWeightUnitPill(
+                        unitLabel = state.weightUnitLabel,
+                        onClick = actions::onToggleWeightUnit
+                    )
+                }
                 TrainingActionsRow(
                     onExportReport = actions::onExportReport,
                     onShareStoryCard = actions::onShareStoryCard
@@ -472,9 +486,42 @@ private fun AnalyticsHeader(unitHeaderText: String) {
 }
 
 @Composable
+private fun AnalyticsWeightUnitPill(
+    unitLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accents = LocalGymCoreAccents.current
+    val toggleCd = stringResource(R.string.cd_toggle_weight_unit)
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, accents.analytics),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = colorScheme.surfaceVariant,
+            contentColor = accents.analytics
+        ),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+        modifier = modifier
+            .height(32.dp)
+            .widthIn(min = 44.dp)
+            .semantics { contentDescription = toggleCd }
+    ) {
+        Text(
+            text = unitLabel,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun WeeklySummaryCard(
     state: AnalyticsUiState,
     onOpenDetail: () -> Unit,
+    onToggleWeightUnit: () -> Unit,
     onGoToMuscles: () -> Unit,
     onGoToMeasurements: () -> Unit
 ) {
@@ -496,7 +543,8 @@ private fun WeeklySummaryCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = state.weeklyTitleText.ifBlank { stringResource(R.string.weekly_summary_title) },
@@ -504,9 +552,11 @@ private fun WeeklySummaryCard(
                     color = accents.analytics,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
+                    modifier = Modifier.weight(1f)
+                )
+                AnalyticsWeightUnitPill(
+                    unitLabel = state.weightUnitLabel,
+                    onClick = onToggleWeightUnit
                 )
                 OutlinedButton(
                     onClick = onOpenDetail,
@@ -2138,6 +2188,7 @@ private val PreviewAnalyticsState = AnalyticsUiState(
 
 private val NoOpAnalyticsActions = object : AnalyticsActions {
     override fun onOpenWeeklyDetail() = Unit
+    override fun onToggleWeightUnit() = Unit
     override fun onSelectUnifiedPeriod(periodKey: String) = Unit
     override fun onSelectSilhouette(silhouetteKey: String) = Unit
     override fun onSelectMuscleMode(showRadar: Boolean) = Unit

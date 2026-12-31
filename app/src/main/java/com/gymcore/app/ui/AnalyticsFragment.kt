@@ -219,8 +219,7 @@ class AnalyticsFragment : Fragment() {
     private fun buildActions(): AnalyticsActions = object : AnalyticsActions {
         override fun onOpenWeeklyDetail() {
             if (!isAdded) return
-            UiHelper.vibrateClick(requireContext())
-            WeeklySummaryDetailBottomSheet.newInstance(
+            val sheet = WeeklySummaryDetailBottomSheet.newInstance(
                 lastWeeklyTitleText,
                 lastWeeklySubtitleText,
                 lastWeeklyEmptyInsightsText,
@@ -229,7 +228,26 @@ class AnalyticsFragment : Fragment() {
                 ArrayList(lastWeeklyInsightTexts),
                 lastWeeklyInsightColors.clone(),
                 ArrayList(lastWeeklyMissingItems)
-            ).show(childFragmentManager, "weekly_summary_detail")
+            )
+            sheet.setWeightUnitToggleProvider {
+                toggleWeightUnitInternal()
+                WeeklySummaryDetailBottomSheet.DetailSnapshot(
+                    title = lastWeeklyTitleText,
+                    subtitle = lastWeeklySubtitleText,
+                    emptyInsightsText = lastWeeklyEmptyInsightsText,
+                    sessionsSummary = lastWeeklySessionsText,
+                    weightSummary = lastWeeklyWeightText,
+                    insightTexts = ArrayList(lastWeeklyInsightTexts),
+                    insightColors = lastWeeklyInsightColors.clone(),
+                    missingItems = ArrayList(lastWeeklyMissingItems),
+                    weightUnitLabel = currentUnit.lowercase(Locale.US)
+                )
+            }
+            sheet.show(childFragmentManager, "weekly_summary_detail")
+        }
+
+        override fun onToggleWeightUnit() {
+            toggleWeightUnitInternal()
         }
 
         override fun onSelectUnifiedPeriod(periodKey: String) {
@@ -822,6 +840,7 @@ class AnalyticsFragment : Fragment() {
 
         uiStateLiveData.value = AnalyticsUiState(
             getString(R.string.analytics_unit_header, currentUnit),
+            currentUnit.lowercase(Locale.US),
             unifiedPeriodChips,
             lastWeeklyTitleText,
             lastWeeklySessionsText,
@@ -1052,6 +1071,21 @@ class AnalyticsFragment : Fragment() {
             tv.setTextColor(inactiveTextColor)
             tv.typeface = Typeface.DEFAULT
         }
+    }
+
+    private fun toggleWeightUnitInternal() {
+        if (!isAdded) return
+        val context = requireContext()
+        currentUnit = if (UnitConverter.UNIT_KG == currentUnit) {
+            UnitConverter.UNIT_LB
+        } else {
+            UnitConverter.UNIT_KG
+        }
+        UnitConverter.setPreferredUnit(context, currentUnit)
+        sessionVolumeRevision++
+        exerciseChartRevision++
+        bodyChartRevision++
+        publishUiState()
     }
 
     private fun openMuscleDetail(group: MuscleGroup) {
@@ -1585,63 +1619,167 @@ class AnalyticsFragment : Fragment() {
     private fun shareVerticalStoryCard() {
         if (!isAdded) return
         val context = requireContext()
-        val unit = UnitConverter.getPreferredUnit(context)
+        var selectedStoryUnit = currentUnit
         val sessionsCount = latestFinishedSessions.size
-        var totalVolDisplay = 0.0
-        var topPrTitle = ""
-        var topPrValue = ""
-        latestAnalyticsData?.let { data ->
-            for (p in data.sessionVolumes) {
-                totalVolDisplay += UnitConverter.fromStorageKg(p.volumeKg, unit)
+        val dateText = DateTimeFormatHelper.formatDateTime(System.currentTimeMillis())
+        val titleText = getString(R.string.story_card_default_title)
+
+        fun computeStoryMetrics(unit: String): Triple<Double, String, String> {
+            var totalVolDisplay = 0.0
+            var topPrTitle = ""
+            var topPrValue = ""
+            latestAnalyticsData?.let { data ->
+                for (p in data.sessionVolumes) {
+                    totalVolDisplay += UnitConverter.fromStorageKg(p.volumeKg, unit)
+                }
+                if (data.exerciseProgress.isNotEmpty()) {
+                    val best = data.exerciseProgress[0]
+                    topPrTitle = best.exerciseName
+                    val cleanMax = com.gymcore.app.util.WorkoutVolumeCalculator.roundDisplayWeight(
+                        best.latestMaxWeightKg, unit
+                    )
+                    topPrValue = String.format(
+                        Locale.US, "%.1f %s", cleanMax, unit.lowercase(Locale.US)
+                    )
+                }
             }
-            if (data.exerciseProgress.isNotEmpty()) {
-                val best = data.exerciseProgress[0]
-                topPrTitle = best.exerciseName
-                topPrValue = String.format(
-                    Locale.US, "%.1f %s",
-                    UnitConverter.fromStorageKg(best.latestMaxWeightKg, unit),
-                    unit.lowercase(Locale.US)
-                )
+            return Triple(totalVolDisplay, topPrTitle, topPrValue)
+        }
+
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val pad = (12 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+
+        // Compact kg | lb toggle bar inside the 9:16 preview dialog
+        val unitRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * density).toInt() }
+        }
+        val btnStoryKg = com.google.android.material.button.MaterialButton(context).apply {
+            text = "kg"
+            isAllCaps = false
+            textSize = 12.5f
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minHeight = 0
+            setPadding(0, 0, 0, 0)
+            cornerRadius = (10 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams((54 * density).toInt(), (34 * density).toInt()).apply {
+                marginEnd = (8 * density).toInt()
             }
         }
-        StoryShareCardGenerator.generatePreviewAsync(
-            context,
-            getString(R.string.story_card_default_title),
-            DateTimeFormatHelper.formatDateTime(System.currentTimeMillis()),
-            sessionsCount,
-            totalVolDisplay,
-            unit.lowercase(Locale.US),
-            topPrTitle,
-            topPrValue
-        ) { bitmap, file, error ->
-            if (!isAdded) {
-                bitmap?.recycle()
-                return@generatePreviewAsync
+        val btnStoryLb = com.google.android.material.button.MaterialButton(context).apply {
+            text = "lb"
+            isAllCaps = false
+            textSize = 12.5f
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minHeight = 0
+            setPadding(0, 0, 0, 0)
+            cornerRadius = (10 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams((54 * density).toInt(), (34 * density).toInt())
+        }
+        unitRow.addView(btnStoryKg)
+        unitRow.addView(btnStoryLb)
+        container.addView(unitRow)
+
+        val previewImage = android.widget.ImageView(context).apply {
+            adjustViewBounds = true
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            maxHeight = (420 * density).toInt()
+        }
+        container.addView(previewImage)
+
+        var currentBitmap: android.graphics.Bitmap? = null
+        var currentFile: java.io.File? = null
+
+        fun styleStoryUnits() {
+            val activeBg = ContextCompat.getColorStateList(context, R.color.accent_analytics)
+            val activeText = ContextCompat.getColor(context, R.color.bg_dark)
+            val idleBg = ContextCompat.getColorStateList(context, R.color.btn_secondary_bg)
+            val idleText = ContextCompat.getColor(context, R.color.btn_secondary_text)
+            val idleStroke = ContextCompat.getColorStateList(context, R.color.btn_secondary_stroke)
+            val strokePx = density.toInt().coerceAtLeast(1)
+            val isKg = UnitConverter.UNIT_KG == selectedStoryUnit
+            btnStoryKg.backgroundTintList = if (isKg) activeBg else idleBg
+            btnStoryKg.setTextColor(if (isKg) activeText else idleText)
+            btnStoryKg.strokeWidth = if (isKg) 0 else strokePx
+            btnStoryKg.strokeColor = idleStroke
+            btnStoryLb.backgroundTintList = if (!isKg) activeBg else idleBg
+            btnStoryLb.setTextColor(if (!isKg) activeText else idleText)
+            btnStoryLb.strokeWidth = if (!isKg) 0 else strokePx
+            btnStoryLb.strokeColor = idleStroke
+        }
+
+        fun regeneratePreview(onFirstReady: (() -> Unit)? = null) {
+            val (vol, prTitle, prVal) = computeStoryMetrics(selectedStoryUnit)
+            StoryShareCardGenerator.generatePreviewAsync(
+                context,
+                titleText,
+                dateText,
+                sessionsCount,
+                vol,
+                selectedStoryUnit.lowercase(Locale.US),
+                prTitle,
+                prVal
+            ) { bitmap, file, error ->
+                if (!isAdded) {
+                    bitmap?.recycle()
+                    return@generatePreviewAsync
+                }
+                if (error != null || bitmap == null || file == null) {
+                    bitmap?.recycle()
+                    UiHelper.showToast(context, getString(R.string.story_card_error_toast))
+                    return@generatePreviewAsync
+                }
+                val old = currentBitmap
+                currentBitmap = bitmap
+                currentFile = file
+                previewImage.setImageBitmap(bitmap)
+                if (old != null && !old.isRecycled) old.recycle()
+                onFirstReady?.invoke()
             }
-            if (error != null || bitmap == null || file == null) {
-                bitmap?.recycle()
-                UiHelper.showToast(context, getString(R.string.story_card_error_toast))
-                return@generatePreviewAsync
+        }
+
+        styleStoryUnits()
+        btnStoryKg.setOnClickListener {
+            if (selectedStoryUnit != UnitConverter.UNIT_KG) {
+                selectedStoryUnit = UnitConverter.UNIT_KG
+                styleStoryUnits()
+                regeneratePreview()
             }
-            val density = resources.displayMetrics.density
-            val previewImage = android.widget.ImageView(context).apply {
-                setImageBitmap(bitmap)
-                adjustViewBounds = true
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                val pad = (12 * density).toInt()
-                setPadding(pad, pad, pad, pad)
-                maxHeight = (440 * density).toInt()
+        }
+        btnStoryLb.setOnClickListener {
+            if (selectedStoryUnit != UnitConverter.UNIT_LB) {
+                selectedStoryUnit = UnitConverter.UNIT_LB
+                styleStoryUnits()
+                regeneratePreview()
             }
+        }
+
+        regeneratePreview {
+            if (!isAdded) return@regeneratePreview
             val dialog = AlertDialog.Builder(context)
                 .setTitle(R.string.story_card_preview_title)
-                .setView(previewImage)
+                .setView(container)
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.cd_share) { _, _ ->
-                    StoryShareCardGenerator.shareGeneratedFile(context, file)
+                    currentFile?.let { StoryShareCardGenerator.shareGeneratedFile(context, it) }
                 }
                 .create()
             dialog.setOnDismissListener {
-                if (!bitmap.isRecycled) bitmap.recycle()
+                currentBitmap?.let { if (!it.isRecycled) it.recycle() }
+                currentBitmap = null
             }
             dialog.show()
             com.gymcore.app.utils.DialogInsetsHelper.configureCenteredAlertDialog(dialog)

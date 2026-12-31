@@ -14,6 +14,8 @@ import com.gymcore.app.R
 import com.gymcore.app.utils.DialogInsetsHelper
 import com.gymcore.app.utils.HapticFeedbackHelper
 import com.gymcore.app.utils.UiHelper
+import com.gymcore.app.utils.UnitConverter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -21,6 +23,28 @@ import kotlin.math.roundToInt
  * deterministic weekly summary (compared variables + exact missing data variables).
  */
 class WeeklySummaryDetailBottomSheet : BottomSheetDialogFragment() {
+
+    class DetailSnapshot(
+        val title: String,
+        val subtitle: String,
+        val emptyInsightsText: String,
+        val sessionsSummary: String,
+        val weightSummary: String,
+        val insightTexts: ArrayList<String>,
+        val insightColors: IntArray,
+        val missingItems: ArrayList<String>,
+        val weightUnitLabel: String
+    )
+
+    fun interface WeightUnitToggleProvider {
+        fun onToggleWeightUnit(): DetailSnapshot
+    }
+
+    private var weightUnitToggleProvider: WeightUnitToggleProvider? = null
+
+    fun setWeightUnitToggleProvider(provider: WeightUnitToggleProvider) {
+        this.weightUnitToggleProvider = provider
+    }
 
     override fun getTheme(): Int = R.style.ThemeOverlay_GymCore_BottomSheetDialog
 
@@ -52,62 +76,110 @@ class WeeklySummaryDetailBottomSheet : BottomSheetDialogFragment() {
 
         val tvTitle = view.findViewById<TextView?>(R.id.tvWeeklyDetailTitle)
         val tvSubtitle = view.findViewById<TextView?>(R.id.tvWeeklyDetailSubtitle)
+        val btnWeightUnit = view.findViewById<MaterialButton?>(R.id.btnWeeklyDetailWeightUnit)
         val tvSessions = view.findViewById<TextView>(R.id.tvWeeklyDetailSessions)
         val tvWeight = view.findViewById<TextView>(R.id.tvWeeklyDetailWeight)
         val layoutInsights = view.findViewById<LinearLayout>(R.id.layoutWeeklyDetailInsights)
         val layoutMissing = view.findViewById<LinearLayout>(R.id.layoutWeeklyDetailMissing)
         val btnClose = view.findViewById<MaterialButton>(R.id.btnCloseWeeklyDetail)
 
-        if (tvTitle != null && title.isNotEmpty()) {
-            tvTitle.text = title
-        }
-        if (tvSubtitle != null && subtitle.isNotEmpty()) {
-            tvSubtitle.text = subtitle
-        }
-        tvSessions.text = sessions
-        tvWeight.text = weight
-
-        layoutInsights.removeAllViews()
-        if (insightTexts.isNullOrEmpty()) {
-            val fallbackText = emptyInsightsText.ifEmpty {
-                getString(R.string.weekly_summary_detail_no_comparisons)
+        fun bindSnapshot(
+            snapTitle: String,
+            snapSubtitle: String,
+            snapEmptyInsights: String,
+            snapSessions: String,
+            snapWeight: String,
+            snapInsights: ArrayList<String>?,
+            snapColors: IntArray?,
+            snapMissing: ArrayList<String>?,
+            unitLabel: String
+        ) {
+            if (tvTitle != null && snapTitle.isNotEmpty()) {
+                tvTitle.text = snapTitle
             }
-            layoutInsights.addView(
-                createDetailRow(context, fallbackText, R.color.text_muted, false)
-            )
-        } else {
-            for (i in insightTexts.indices) {
-                val colorRes = if (insightColors != null && i < insightColors.size) {
-                    insightColors[i]
-                } else {
-                    R.color.text_primary
+            if (tvSubtitle != null && snapSubtitle.isNotEmpty()) {
+                tvSubtitle.text = snapSubtitle
+            }
+            btnWeightUnit?.text = unitLabel
+            tvSessions.text = snapSessions
+            tvWeight.text = snapWeight
+
+            layoutInsights.removeAllViews()
+            if (snapInsights.isNullOrEmpty()) {
+                val fallbackText = snapEmptyInsights.ifEmpty {
+                    getString(R.string.weekly_summary_detail_no_comparisons)
                 }
-                layoutInsights.addView(createDetailRow(context, insightTexts[i], colorRes, true))
+                layoutInsights.addView(
+                    createDetailRow(context, fallbackText, R.color.text_muted, false)
+                )
+            } else {
+                for (i in snapInsights.indices) {
+                    val colorRes = if (snapColors != null && i < snapColors.size) {
+                        snapColors[i]
+                    } else {
+                        R.color.text_primary
+                    }
+                    layoutInsights.addView(createDetailRow(context, snapInsights[i], colorRes, true))
+                }
+            }
+
+            layoutMissing.removeAllViews()
+            if (snapMissing.isNullOrEmpty()) {
+                layoutMissing.addView(
+                    createDetailRow(
+                        context,
+                        getString(R.string.weekly_summary_detail_all_complete),
+                        R.color.positive_gain,
+                        false
+                    )
+                )
+            } else {
+                for (missing in snapMissing) {
+                    layoutMissing.addView(createDetailRow(context, missing, R.color.text_secondary, true))
+                }
             }
         }
 
-        layoutMissing.removeAllViews()
-        if (missingItems.isNullOrEmpty()) {
-            layoutMissing.addView(
-                createDetailRow(
-                    context,
-                    getString(R.string.weekly_summary_detail_all_complete),
-                    R.color.positive_gain,
-                    false
+        val initialUnit = UnitConverter.getPreferredUnit(context).lowercase(Locale.US)
+        bindSnapshot(
+            title,
+            subtitle,
+            emptyInsightsText,
+            sessions,
+            weight,
+            insightTexts,
+            insightColors,
+            missingItems,
+            initialUnit
+        )
+
+        btnWeightUnit?.setOnClickListener {
+            val provider = weightUnitToggleProvider
+            if (provider != null) {
+                val updated = provider.onToggleWeightUnit()
+                bindSnapshot(
+                    updated.title,
+                    updated.subtitle,
+                    updated.emptyInsightsText,
+                    updated.sessionsSummary,
+                    updated.weightSummary,
+                    updated.insightTexts,
+                    updated.insightColors,
+                    updated.missingItems,
+                    updated.weightUnitLabel
                 )
-            )
-        } else {
-            for (missing in missingItems) {
-                layoutMissing.addView(createDetailRow(context, missing, R.color.text_secondary, true))
+            } else {
+                val cur = UnitConverter.getPreferredUnit(context)
+                val next = if (UnitConverter.UNIT_KG == cur) UnitConverter.UNIT_LB else UnitConverter.UNIT_KG
+                UnitConverter.setPreferredUnit(context, next)
+                btnWeightUnit.text = next.lowercase(Locale.US)
             }
         }
 
         UiHelper.attachPressAnimation(btnClose)
         btnClose.setOnClickListener {
-            UiHelper.vibrateClick(context)
             dismiss()
         }
-        HapticFeedbackHelper.enableGlobalTouchHaptics(view)
     }
 
     private fun createDetailRow(

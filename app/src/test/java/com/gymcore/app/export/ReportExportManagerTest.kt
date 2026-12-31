@@ -528,4 +528,70 @@ class ReportExportManagerTest {
         ReportExportManager.writeNutritionPeriodXlsx(yearXlsx, yearReport, goals, english = false)
         readAndValidateXlsx(yearXlsx, 2)
     }
+
+    @Test
+    fun exportsSameSessionAndAccountConsistentlyInKgAndLbExplicitly() {
+        val session = WorkoutSessionEntity().apply {
+            uuid = "sess-unit-test"
+            sessionName = "Push Día A"
+            category = "PUSH"
+            startTimestamp = 1_735_000_000_000L
+            durationSeconds = 3600L
+            isFinished = true
+        }
+        val set1 = SetLogEntity().apply {
+            uuid = "s1"
+            sessionUuid = session.uuid
+            exerciseName = "Press de banca"
+            setNumber = 1
+            weightKg = 60.0 // 60 kg -> 132.5 lb cleanly
+            reps = 10
+            setType = "NORMAL"
+            isCompleted = true
+        }
+        val payload = ShareLinkCodec.SharePayload.fromExecutedSession(
+            session = session,
+            sets = listOf(set1),
+            unit = "KG",
+            dateLabel = "25 diciembre 2026 · 16:00",
+            defaultTitle = "Entrenamiento"
+        )
+
+        // Same payload exported explicitly in KG vs LB (ignoring payload's default KG)
+        val kgPdf = tempFolder.newFile("session_explicit_kg.pdf")
+        val lbPdf = tempFolder.newFile("session_explicit_lb.pdf")
+        ReportExportManager.writePayloadPdf(kgPdf, payload, null, null, false, isDarkTheme = false, weightUnit = "KG")
+        ReportExportManager.writePayloadPdf(lbPdf, payload, null, null, false, isDarkTheme = false, weightUnit = "LB")
+        assertValidPdf(kgPdf, "60.0 kg | 10 reps | 600 kg")
+        assertValidPdf(lbPdf, "132.5 lb | 10 reps | 1325 lb")
+
+        val kgXlsx = tempFolder.newFile("session_explicit_kg.xlsx")
+        val lbXlsx = tempFolder.newFile("session_explicit_lb.xlsx")
+        ReportExportManager.writePayloadXlsx(kgXlsx, payload, null, null, false, weightUnit = "KG")
+        ReportExportManager.writePayloadXlsx(lbXlsx, payload, null, null, false, weightUnit = "LB")
+        val kgEntries = readAndValidateXlsx(kgXlsx, 2)
+        val lbEntries = readAndValidateXlsx(lbXlsx, 2)
+        assertTrue(kgEntries["xl/worksheets/sheet1.xml"]!!.contains("Volumen total (kg)"))
+        assertTrue(kgEntries["xl/worksheets/sheet2.xml"]!!.contains("Peso (kg)"))
+        assertTrue(lbEntries["xl/worksheets/sheet1.xml"]!!.contains("Volumen total (lb)"))
+        assertTrue(lbEntries["xl/worksheets/sheet2.xml"]!!.contains("Peso (lb)"))
+        assertTrue(lbEntries["xl/worksheets/sheet2.xml"]!!.contains("132.5"))
+        assertTrue(lbEntries["xl/worksheets/sheet2.xml"]!!.contains("1325"))
+
+        // Same consolidated account report exported explicitly in KG vs LB
+        val snapshot = GymRepository.BackupSnapshot(emptyList(), listOf(session), listOf(set1), emptyList())
+        val acctKgPdf = tempFolder.newFile("acct_kg.pdf")
+        val acctLbPdf = tempFolder.newFile("acct_lb.pdf")
+        ReportExportManager.writeAccountReportPdf(acctKgPdf, snapshot, false, isDarkTheme = false, weightUnit = "KG")
+        ReportExportManager.writeAccountReportPdf(acctLbPdf, snapshot, false, isDarkTheme = false, weightUnit = "LB")
+        assertValidPdf(acctKgPdf, "60.0 kg | 10 reps | 600.0 kg")
+        assertValidPdf(acctLbPdf, "132.5 lb | 10 reps | 1325.0 lb")
+
+        val acctLbXlsx = tempFolder.newFile("acct_lb.xlsx")
+        ReportExportManager.writeAccountReportXlsx(acctLbXlsx, snapshot, false, weightUnit = "LB")
+        val acctLbEntries = readAndValidateXlsx(acctLbXlsx, 4)
+        assertTrue(acctLbEntries["xl/worksheets/sheet1.xml"]!!.contains("Volumen total (lb)"))
+        assertTrue(acctLbEntries["xl/worksheets/sheet3.xml"]!!.contains("Peso (lb)"))
+        assertTrue(acctLbEntries["xl/worksheets/sheet3.xml"]!!.contains("132.5"))
+    }
 }

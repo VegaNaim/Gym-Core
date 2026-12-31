@@ -47,31 +47,33 @@ object UnitConverter {
 
     @JvmStatic
     fun fromStorageKg(weightKg: Double, unit: String?): Double =
-        if (UNIT_LB == unit) weightKg * KG_TO_LB else weightKg
+        if (UNIT_LB.equals(unit, ignoreCase = true)) weightKg * KG_TO_LB else weightKg
 
     @JvmStatic
     fun toStorageKg(userInputWeight: Double, unit: String?): Double =
-        if (UNIT_LB == unit) userInputWeight * LB_TO_KG else userInputWeight
+        if (UNIT_LB.equals(unit, ignoreCase = true)) userInputWeight * LB_TO_KG else userInputWeight
 
     @JvmStatic
     fun fromStorageCm(lengthCm: Double, lengthUnit: String?): Double =
-        if (UNIT_IN == lengthUnit) lengthCm * CM_TO_IN else lengthCm
+        if (UNIT_IN.equals(lengthUnit, ignoreCase = true)) lengthCm * CM_TO_IN else lengthCm
 
     @JvmStatic
     fun toStorageCm(userInputLength: Double, lengthUnit: String?): Double =
-        if (UNIT_IN == lengthUnit) userInputLength * IN_TO_CM else userInputLength
+        if (UNIT_IN.equals(lengthUnit, ignoreCase = true)) userInputLength * IN_TO_CM else userInputLength
 
     @JvmStatic
     fun formatWeight(weightKg: Double, unit: String?): String {
+        val isLb = UNIT_LB.equals(unit, ignoreCase = true)
         val value = fromStorageKg(weightKg, unit)
-        val suffix = if (UNIT_LB == unit) "lb" else "kg"
+        val suffix = if (isLb) "lb" else "kg"
         return String.format(Locale.US, "%.1f %s", value, suffix)
     }
 
     @JvmStatic
     fun formatLength(lengthCm: Double, lengthUnit: String?): String {
+        val isIn = UNIT_IN.equals(lengthUnit, ignoreCase = true)
         val value = fromStorageCm(lengthCm, lengthUnit)
-        val suffix = if (UNIT_IN == lengthUnit) "in" else "cm"
+        val suffix = if (isIn) "in" else "cm"
         return String.format(Locale.US, "%.1f %s", value, suffix)
     }
 

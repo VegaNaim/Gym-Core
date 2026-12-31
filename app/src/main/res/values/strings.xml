@@ -1012,7 +1012,9 @@
     <string name="exercise_picker_search_hint">Buscar ejercicio</string>
     <string name="exercise_picker_filter_all">Todos</string>
     <string name="exercise_picker_empty_results">No se encontraron ejercicios con ese filtro.</string>
-    <string name="exercise_picker_create_cta">Crear ejercicio: %1$s</string>
+    <string name="exercise_picker_create_cta">Crear ejercicio: \"%1$s\"</string>
+    <string name="exercise_picker_create_short">+ Crear</string>
+    <string name="custom_exercise_name_header">Nombre del ejercicio</string>
     <string name="exercise_rename_link_title">Ejercicio encontrado en catálogo</string>
     <string name="exercise_rename_link_message">\"%1$s\" ya existe en el catálogo (%2$s). ¿Quieres vincularlo para heredar sus músculos e historial?</string>
     <string name="exercise_rename_link_confirm">Vincular al catálogo</string>
@@ -1029,4 +1031,5 @@
     <string name="body_measurements_side_right">Derecho</string>
     <string name="body_measurements_side_left_short">Izq.</string>
     <string name="body_measurements_side_right_short">Der.</string>
+    <string name="report_weight_unit_label">Unidad de peso del reporte</string>
 </resources>

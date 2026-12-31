@@ -75,6 +75,8 @@ import com.gymcore.app.util.CustomExerciseMuscleStore
 import com.gymcore.app.util.ExerciseCatalogSeeder
 import com.gymcore.app.util.ExerciseMuscleResolver
 import com.gymcore.app.utils.UiHelper
+import java.text.Collator
+import java.util.Locale
 
 /**
  * Hevy-style exercise catalog picker BottomSheet.
@@ -138,12 +140,14 @@ class ExercisePickerBottomSheet : DialogFragment() {
         db: AppDatabase,
         rawName: String
     ) {
-        val cleanName = rawName.trim()
-        if (cleanName.isEmpty()) {
-            UiHelper.showToast(context, getString(R.string.error_enter_exercise))
-            return
-        }
-        CustomExerciseMusclePickerDialog.showFull(context, cleanName) { primary, secondary, equipmentKey, notes ->
+        val initialName = rawName.trim()
+        CustomExerciseMusclePickerDialog.showFullWithName(
+            context,
+            initialExerciseName = initialName,
+            allowEditName = true
+        ) { finalName, primary, secondary, equipmentKey, notes ->
+            val cleanName = finalName.trim()
+            if (cleanName.isEmpty()) return@showFullWithName
             val mainHandler = Handler(Looper.getMainLooper())
             AppDatabase.databaseWriteExecutor.execute {
                 val now = System.currentTimeMillis()
@@ -261,7 +265,14 @@ private fun ExercisePickerSheetContent(
         normQuery.isNotEmpty() && catalog.any { it.normalizedName == normQuery }
     }
 
-    val muscleGroups = remember { MuscleGroup.values().toList() }
+    val muscleGroups = remember(context) {
+        val collator = Collator.getInstance(Locale.getDefault()).apply {
+            strength = Collator.PRIMARY
+        }
+        MuscleGroup.values().sortedWith { a, b ->
+            collator.compare(context.getString(a.labelRes), context.getString(b.labelRes))
+        }
+    }
 
     Surface(
         color = sheetBg,
@@ -272,12 +283,13 @@ private fun ExercisePickerSheetContent(
                 .fillMaxWidth()
                 .navigationBarsPadding()
         ) {
-            // Header
+            // Header: title + always-accessible "+ Crear" button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = stringResource(R.string.exercise_picker_title),
@@ -287,6 +299,31 @@ private fun ExercisePickerSheetContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+
+                Surface(
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        onRequestCreateExercise(query.trim())
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = accents.workout.copy(alpha = if (isDark) 0.18f else 0.12f),
+                    border = BorderStroke(1.dp, accents.workout.copy(alpha = 0.65f)),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.exercise_picker_create_short),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accents.workout,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
 
             // Search input
@@ -376,6 +413,9 @@ private fun ExercisePickerSheetContent(
 
             HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
 
+            val trimmedQuery = query.trim()
+            val showInlineCreateCta = trimmedQuery.isNotEmpty() && !hasExactMatch
+
             // Exercise list
             LazyColumn(
                 state = listState,
@@ -387,12 +427,43 @@ private fun ExercisePickerSheetContent(
             ) {
                 if (filtered.isEmpty()) {
                     item(key = "empty_state") {
-                        Text(
-                            text = stringResource(R.string.exercise_picker_empty_results),
-                            fontSize = 13.5.sp,
-                            color = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 20.dp)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.exercise_picker_empty_results),
+                                fontSize = 13.5.sp,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                            if (showInlineCreateCta) {
+                                Button(
+                                    onClick = {
+                                        focusManager.clearFocus(force = true)
+                                        onRequestCreateExercise(trimmedQuery)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = accents.workout,
+                                        contentColor = colorScheme.onSecondary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.exercise_picker_create_cta, trimmedQuery),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 } else {
                     items(items = filtered, key = { "${it.id}_${it.normalizedName}" }) { entity ->
@@ -436,38 +507,33 @@ private fun ExercisePickerSheetContent(
                             }
                         }
                     }
-                }
-            }
 
-            // Guided create CTA when user typed a non-exact query
-            if (query.trim().isNotEmpty() && !hasExactMatch) {
-                HorizontalDivider(color = accents.borderSubtle, thickness = 1.dp)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            focusManager.clearFocus(force = true)
-                            onRequestCreateExercise(query.trim())
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accents.workout,
-                            contentColor = colorScheme.onSecondary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.exercise_picker_create_cta, query.trim()),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (showInlineCreateCta) {
+                        item(key = "create_partial_cta") {
+                            Button(
+                                onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    onRequestCreateExercise(trimmedQuery)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accents.workout,
+                                    contentColor = colorScheme.onSecondary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .height(48.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.exercise_picker_create_cta, trimmedQuery),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
